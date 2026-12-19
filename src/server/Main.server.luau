@@ -2,8 +2,22 @@
 	Server entry point. Everything real happens in the modules next to this script.
 ]]
 
+local PhysicsService = game:GetService("PhysicsService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage:WaitForChild("Vehicles").Config)
 local VehicleService = require(script.Parent.VehicleService)
 local BuildService = require(script.Parent.BuildService)
+
+-- parts on a swinging arm pass through the rest of the vehicle (and other arms) but hit the world
+local collision = Config.Collision
+for _, name in { collision.Body, collision.Arm } do
+	if not PhysicsService:IsCollisionGroupRegistered(name) then
+		PhysicsService:RegisterCollisionGroup(name)
+	end
+end
+PhysicsService:CollisionGroupSetCollidable(collision.Arm, collision.Body, false)
+PhysicsService:CollisionGroupSetCollidable(collision.Arm, collision.Arm, false)
 
 VehicleService.init()
 BuildService.init()

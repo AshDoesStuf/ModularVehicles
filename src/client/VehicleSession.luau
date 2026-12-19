@@ -85,7 +85,7 @@ local function resetModifiers(ctx)
 	ctx.boost, ctx.boosting, ctx.boostEnergy = 1, false, nil
 end
 
--- input = { throttle, steer, pitch, yaw, boost, handbrake }. Returns the frame context (for the HUD).
+-- input = { throttle, steer, pitch, yaw, boost, handbrake, hinge = { [channel] = -1..1 } }. Returns the frame context (for the HUD).
 function VehicleSession:step(dt: number, input)
 	if self.dirty then
 		self:_rescan()
@@ -100,7 +100,7 @@ function VehicleSession:step(dt: number, input)
 	ctx.cf = cframe
 	ctx.up = cframe.UpVector
 	ctx.forward = cframe.LookVector
-	ctx.mass = body.AssemblyMass
+	ctx.mass = body.AssemblyMass + self.scan.extraMass -- the arms are separate assemblies
 	ctx.velocity = velocity
 	ctx.speed = velocity.Magnitude
 	ctx.forwardSpeed = velocity:Dot(ctx.forward)
@@ -110,6 +110,7 @@ function VehicleSession:step(dt: number, input)
 	ctx.yaw = input.yaw
 	ctx.boostInput = input.boost
 	ctx.handbrakeInput = input.handbrake
+	ctx.hingeInput = input.hinge or {}
 
 	resetModifiers(ctx)
 

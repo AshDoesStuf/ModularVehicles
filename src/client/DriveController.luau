@@ -41,6 +41,15 @@ local function axis(positive: Enum.KeyCode, negative: Enum.KeyCode): number
 	return (if held(positive) then 1 else 0) - (if held(negative) then 1 else 0)
 end
 
+-- One -1..1 value per hinge channel, from that channel's key pair
+local function hingeInput()
+	local list = {}
+	for channel, pair in Config.Keys.Hinge do
+		list[channel] = axis(pair[1], pair[2])
+	end
+	return list
+end
+
 local function driveHints(ctx)
 	local keys = Config.Keys
 	local modules = ctx.scan.modules
@@ -62,6 +71,28 @@ local function driveHints(ctx)
 	end
 	if #modules.handbrake > 0 then
 		add(keys.Handbrake, "Handbrake")
+	end
+	-- one hint per key pair that something on the vehicle listens to, named after what it moves
+	local channels = {}
+	for _, kind in { "hinge", "piston", "motor" } do
+		for _, part in modules[kind] do
+			local channel = part:GetAttribute("Channel") or 1
+			channels[channel] = channels[channel] or {}
+			channels[channel][kind] = true
+		end
+	end
+	for channel, pair in keys.Hinge do
+		local used = channels[channel]
+		if used then
+			local names = {}
+			for _, kind in { "hinge", "piston", "motor" } do
+				if used[kind] then
+					table.insert(names, (kind:gsub("^%l", string.upper)))
+				end
+			end
+			local label = table.concat(names, " / ")
+			add(pair, if channel == 1 then label else `{label} {channel}`)
+		end
 	end
 	add(keys.Reset, "Flip upright")
 	add(keys.Build, "Build mode")
@@ -97,6 +128,7 @@ local function onStep(dt: number)
 		yaw = axis(keys.YawRight, keys.YawLeft),
 		boost = held(keys.Boost),
 		handbrake = held(keys.Handbrake),
+		hinge = hingeInput(),
 	})
 	HUD.update(ctx)
 	Hints.set("drive", driveHints(ctx))

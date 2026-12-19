@@ -17,6 +17,7 @@ local Remotes = require(Shared.Remotes)
 
 local Assembly = require(script.Parent.Assembly)
 local BlockEditor = require(script.Parent.BlockEditor)
+local Hinges = require(script.Parent.Hinges)
 local VehicleService = require(script.Parent.VehicleService)
 
 local BuildService = {}
@@ -151,6 +152,11 @@ local function onRemove(player: Player, target: any, mirror: any)
 	end
 	local part = ownPart(vehicle, target)
 	local kind = part and part:GetAttribute("Kind")
+	if part and kind == "hingehead" then
+		-- the head can't be taken off its base: clicking it removes the whole hinge
+		part = Hinges.baseOf(part)
+		kind = part and part:GetAttribute("Kind")
+	end
 	if not part or kind == nil or kind == "body" or kind == "seat" then
 		return
 	end
@@ -182,6 +188,9 @@ local function onEditBlock(player: Player, kind: any, target: any, mirror: any, 
 		return
 	end
 	local part = ownPart(vehicle, target)
+	if part and part:GetAttribute("Kind") == "hingehead" then
+		part = Hinges.baseOf(part) -- moving a head means moving its hinge (and the arm goes along)
+	end
 	if not part then
 		return
 	end

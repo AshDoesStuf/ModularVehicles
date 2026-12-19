@@ -1,0 +1,213 @@
+--[[
+	Hinges
+	The server side of every joint module: hinge, motor, pivot, piston and slider.
+
+	A joint is two parts: the BASE (Kind = the module, the thing the player places) and a HEAD
+	(Kind "hingehead") that the server creates next to it, joined by a constraint named "Joint". The
+	head is its own physics assembly, so everything welded to it moves with it.
+
+	The Catalog entry says what to build:
+	  Head   { Shape?, Size, Offset, Color }  the head, and where it sits relative to the base at rest
+	  Joint  { Type, Actuator, Axis }
+	           Type      "Hinge" (turns) | "Prismatic" (slides)
+	           Actuator  "Servo"  holds a target set from the keys (hinge, piston)
+	                     "Motor"  spins at a speed set from the keys (motor)
+	                     "Brake"  nothing drives it; `Friction` on the base is how hard it resists
+	           Axis      "X" | "Y": which axis of the base it turns / slides along
+
+	Parts are sorted into GROUPS by the `Group` attribute: 0 is the main body, and every head starts
+	a group of its own (its Group is its Uid). A new part joins the group of the part it was built
+	on, and is only ever welded to parts of that group (see Assembly.weldToTouching), which is what
+	keeps the two halves of a joint from being welded solid.
+
+	While building, the whole vehicle is anchored and every head sits at its rest pose, so the build
+	grid and the placement maths never see a moved arm.
+
+	Head attributes:  Kind = "hingehead", Group = Uid, Rest = CFrame relative to the base.
+	Head children:    "Base" ObjectValue -> the base part.
+	Base children:    the "Joint" constraint (Attachment1 is on the head).
+]]
+
+local CollectionService = game:GetService("CollectionService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Vehicles")
+local Catalog = require(Shared.Catalog)
+local Config = require(Shared.Config)
+
+local Hinges = {}
+
+-- Does this catalog item come with a moving head?
+function Hinges.isJoint(itemId: string): boolean
+	local def = Catalog.Items[itemId]
+	return def ~= nil and def.Joint ~= nil
+end
+
+-- The head that belongs to a base (nil if it has none)
+function Hinges.headOf(base: BasePart): BasePart?
+	local constraint = base:FindFirstChild("Joint")
+	local attachment = constraint
+		and (constraint:IsA("HingeConstraint") or constraint:IsA("PrismaticConstraint"))
+		and constraint.Attachment1
+	local head = attachment and attachment.Parent
+	if head and head:IsA("BasePart") then
+		return head
+	end
+	return nil
+end
+
+-- The base a head belongs to (nil if it can't be found)
+function Hinges.baseOf(head: BasePart): BasePart?
+	local link = head:FindFirstChild("Base")
+	local base = link and link:IsA("ObjectValue") and link.Value
+	if base and base:IsA("BasePart") then
+		return base
+	end
+	return nil
+end
+
+-- Sets up a HingeConstraint the way its Actuator says
+local function configureHinge(constraint: HingeConstraint, joint, base: BasePart)
+	local tuning = Config.Joints
+	if joint.Actuator == "Servo" then
+		constraint.ActuatorType = Enum.ActuatorType.Servo
+		constraint.ServoMaxTorque = tuning.HingeTorque
+		constraint.AngularSpeed = math.rad(tuning.HingeSpeed)
+		constraint.TargetAngle = 0
+	else
+		-- a motor and a brake are both a motor: one turns, the other holds still with a weak grip
+		constraint.ActuatorType = Enum.ActuatorType.Motor
+		constraint.MotorMaxTorque = if joint.Actuator == "Brake" then base:GetAttribute("Friction") or 4000 else tuning.MotorTorque
+		constraint.MotorMaxAcceleration = tuning.MotorAccel
+		constraint.AngularVelocity = 0
+	end
+	local min, max = base:GetAttribute("MinAngle"), base:GetAttribute("MaxAngle")
+	if min and max then
+		constraint.LimitsEnabled = true
+		constraint.LowerAngle = min
+		constraint.UpperAngle = max
+	end
+end
+
+-- Sets up a PrismaticConstraint the way its Actuator says
+local function configurePrismatic(constraint: PrismaticConstraint, joint, base: BasePart)
+	local tuning = Config.Joints
+	if joint.Actuator == "Servo" then
+		constraint.ActuatorType = Enum.ActuatorType.Servo
+		constraint.ServoMaxForce = tuning.PistonForce
+		constraint.Speed = tuning.PistonSpeed
+		constraint.TargetPosition = 0
+	else
+		constraint.ActuatorType = Enum.ActuatorType.Motor
+		constraint.MotorMaxForce = if joint.Actuator == "Brake" then base:GetAttribute("Friction") or 800 else tuning.PistonForce
+		constraint.MotorMaxAcceleration = tuning.MotorAccel
+		constraint.Velocity = 0
+	end
+	local min, max = base:GetAttribute("MinTravel"), base:GetAttribute("MaxTravel")
+	if min and max then
+		constraint.LimitsEnabled = true
+		constraint.LowerLimit = min
+		constraint.UpperLimit = max
+	end
+end
+
+-- Creates the head for a freshly placed base and joins them. `uid` is the head's vehicle Uid.
+function Hinges.create(vehicle: Model, base: BasePart, uid: number): BasePart
+	local def = Catalog.Items[base:GetAttribute("ItemId")]
+	local spec, joint = def.Head, def.Joint
+
+	local head = Instance.new("Part")
+	head.Name = "JointHead"
+	if spec.Shape then
+		head.Shape = spec.Shape
+	end
+	head.Size = spec.Size
+	head.Color = spec.Color
+	head.Material = Enum.Material.Metal
+	head.TopSurface = Enum.SurfaceType.Smooth
+	head.BottomSurface = Enum.SurfaceType.Smooth
+	head.CustomPhysicalProperties = PhysicalProperties.new(Config.Build.Density, 0.3, 0.2)
+	head.CollisionGroup = Config.Collision.Arm
+	head.CFrame = base.CFrame * spec.Offset
+	head.Anchored = true -- parts are only ever placed while building, and then everything is anchored
+
+	head:SetAttribute("Kind", "hingehead")
+	head:SetAttribute("Uid", uid)
+	head:SetAttribute("Group", uid)
+	head:SetAttribute("Rest", spec.Offset)
+
+	local link = Instance.new("ObjectValue")
+	link.Name = "Base"
+	link.Value = base
+	link.Parent = head
+
+	-- Both attachments sit at the pivot (the head's centre) with the same orientation, so the joint
+	-- starts at rest. Constraints turn / slide along their attachments' X axis; for an "Y" joint
+	-- that axis is tipped to point out of the base.
+	local axisFrame = if joint.Axis == "Y" then CFrame.Angles(0, 0, math.pi / 2) else CFrame.new()
+	local pivot = CFrame.new(spec.Offset.Position) * axisFrame
+
+	local baseAttachment = Instance.new("Attachment")
+	baseAttachment.Name = "JointBase"
+	baseAttachment.CFrame = pivot
+	baseAttachment.Parent = base
+
+	local headAttachment = Instance.new("Attachment")
+	headAttachment.Name = "JointHead"
+	headAttachment.CFrame = spec.Offset:Inverse() * pivot
+	headAttachment.Parent = head
+
+	local constraint
+	if joint.Type == "Prismatic" then
+		constraint = Instance.new("PrismaticConstraint")
+		configurePrismatic(constraint, joint, base)
+	else
+		constraint = Instance.new("HingeConstraint")
+		configureHinge(constraint, joint, base)
+	end
+	constraint.Name = "Joint"
+	constraint.Attachment0 = baseAttachment
+	constraint.Attachment1 = headAttachment
+	constraint.Restitution = 0
+	constraint.Visible = false
+	constraint.Parent = base
+
+	head.Parent = vehicle
+	CollectionService:AddTag(head, Config.Tags.Module)
+	return head
+end
+
+-- Every head of the vehicle, parents before the heads built on them
+local function heads(vehicle: Model): { BasePart }
+	local list = {}
+	for _, child in vehicle:GetChildren() do
+		if child:IsA("BasePart") and child:GetAttribute("Kind") == "hingehead" then
+			table.insert(list, child)
+		end
+	end
+	table.sort(list, function(a, b)
+		return a:GetAttribute("Uid") < b:GetAttribute("Uid")
+	end)
+	return list
+end
+
+-- Building starts: every arm goes back to angle 0 and is anchored (the body already is)
+function Hinges.freeze(vehicle: Model)
+	for _, head in heads(vehicle) do
+		local base = Hinges.baseOf(head)
+		if base then
+			-- setting the head's CFrame carries everything welded to it
+			head.CFrame = base.CFrame * head:GetAttribute("Rest")
+		end
+		head.Anchored = true
+	end
+end
+
+-- Building ends: let the arms go, so the servos take over
+function Hinges.release(vehicle: Model)
+	for _, head in heads(vehicle) do
+		head.Anchored = false
+	end
+end
+
+return Hinges

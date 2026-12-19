@@ -128,8 +128,12 @@ function Placement.resolve(
 	if hitPart:GetAttribute("Kind") == "seat" then
 		return invalid("Can't build on the seat")
 	end
-	if hitPart:IsA("Part") and hitPart.Shape ~= Enum.PartType.Block then
+	-- a hinge head is round, but it is the one round part that can be built on
+	if hitPart:IsA("Part") and hitPart.Shape ~= Enum.PartType.Block and hitPart:GetAttribute("Kind") ~= "hingehead" then
 		return invalid("Can't attach to a round part")
+	end
+	if def.Module == "wheel" and (hitPart:GetAttribute("Group") or 0) ~= 0 then
+		return invalid("Wheels can't go on a swinging arm yet")
 	end
 
 	-- everything below happens in the core's own space, where the grid axes are X / Y / Z

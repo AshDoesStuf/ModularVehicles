@@ -12,6 +12,7 @@ local Config = require(Shared.Config)
 local Catalog = require(Shared.Catalog)
 
 local BodyFactory = require(script.Parent.BodyFactory)
+local Hinges = require(script.Parent.Hinges)
 
 local VehicleService = {}
 
@@ -125,9 +126,11 @@ function VehicleService.setBuilding(vehicle: Model, building: boolean)
 		stop(vehicle)
 		alignForBuilding(vehicle)
 		body.Anchored = true
+		Hinges.freeze(vehicle) -- arms back to angle 0, anchored
 		stop(vehicle) -- after anchoring: the server owns it now, so the driver's client can't put the speed back
 	else
 		body.Anchored = false
+		Hinges.release(vehicle)
 		stop(vehicle) -- after unanchoring, so it starts from rest
 	end
 end

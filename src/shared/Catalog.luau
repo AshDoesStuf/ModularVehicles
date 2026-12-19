@@ -69,6 +69,26 @@ local blocks = {
 	},
 }
 
+-- The moving half of a joint (see server/Hinges). `Offset` is where the head sits relative to its
+-- base at rest, and the head's own turn; the joint pivots through the head's centre.
+local ROUND_HEAD = {
+	Shape = Enum.PartType.Cylinder,
+	Size = Vector3.new(2, 1, 1), -- a drum lying along the base's X axis
+	Offset = CFrame.new(0, 1, 0),
+	Color = Color3.fromRGB(70, 74, 86),
+}
+local BLOCK_HEAD = {
+	Size = Vector3.new(2, 1, 2),
+	Offset = CFrame.new(0, 1, 0),
+	Color = Color3.fromRGB(70, 74, 86),
+}
+local DISC_HEAD = {
+	Shape = Enum.PartType.Cylinder,
+	Size = Vector3.new(1, 2, 2), -- a disc: its length (X) is turned to point up out of the base
+	Offset = CFrame.new(0, 1, 0) * CFrame.Angles(0, 0, math.pi / 2),
+	Color = Color3.fromRGB(70, 74, 86),
+}
+
 local modules = {
 	wheel = {
 		Module = "wheel",
@@ -179,6 +199,81 @@ local modules = {
 		-- shorter, stiffer and better damped: flatter in corners, harsher over bumps
 		Attributes = { TravelBonus = -0.5, DampingBonus = 0.15 },
 	},
+	hinge = {
+		Module = "hinge",
+		Name = "Hinge",
+		Mirrorable = true,
+		Size = Vector3.new(2, 1, 2),
+		Axis = "Y",
+		Color = Color3.fromRGB(120, 126, 140),
+		Material = Enum.Material.Metal,
+		-- A fixed base with a round head on top that swings about the base's X axis (G spins it on the
+		-- face, so it can swing the other way). Build onto the head and that part swings with it.
+		-- Channel picks the key pair (Config.Keys.Hinge); Speed is degrees per second.
+		Attributes = { Channel = 1, MinAngle = -90, MaxAngle = 90, Speed = 60 },
+		Head = ROUND_HEAD,
+		Joint = { Type = "Hinge", Actuator = "Servo", Axis = "X" },
+	},
+	motor = {
+		Module = "motor",
+		Name = "Motor",
+		Mirrorable = true,
+		Size = Vector3.new(2, 1, 2),
+		Axis = "Y",
+		Color = Color3.fromRGB(200, 120, 60),
+		Material = Enum.Material.Metal,
+		-- Spins its head about the axis pointing out of the face it is mounted on (rotors, turrets,
+		-- drive shafts). Hold its keys to speed up (one key) or slow down and reverse (the other); it
+		-- keeps spinning when you let go. Speed is the top speed in degrees per second, Accel how
+		-- quickly the keys change it (degrees per second per second).
+		Attributes = { Channel = 1, Speed = 360, Accel = 180 },
+		Head = DISC_HEAD,
+		Joint = { Type = "Hinge", Actuator = "Motor", Axis = "Y" },
+	},
+	pivot = {
+		Module = "pivot",
+		Name = "Pivot",
+		Mirrorable = true,
+		Size = Vector3.new(2, 1, 2),
+		Axis = "Y",
+		Color = Color3.fromRGB(140, 150, 120),
+		Material = Enum.Material.Metal,
+		-- A free hinge: nothing drives it, so it swings under gravity and whatever pushes on it
+		-- (trailers, tails, swinging doors). Friction is how hard it resists swinging; the limits are
+		-- degrees either side of straight.
+		Attributes = { MinAngle = -60, MaxAngle = 60, Friction = 4000 },
+		Head = ROUND_HEAD,
+		Joint = { Type = "Hinge", Actuator = "Brake", Axis = "X" },
+	},
+	piston = {
+		Module = "piston",
+		Name = "Piston",
+		Mirrorable = true,
+		Size = Vector3.new(2, 1, 2),
+		Axis = "Y",
+		Color = Color3.fromRGB(190, 170, 70),
+		Material = Enum.Material.Metal,
+		-- Pushes its head straight out of the face it is mounted on, up to MaxTravel studs. Hold its
+		-- keys to extend / retract; it holds its length when you let go. Speed is studs per second.
+		Attributes = { Channel = 1, MinTravel = 0, MaxTravel = 6, Speed = 6 },
+		Head = BLOCK_HEAD,
+		Joint = { Type = "Prismatic", Actuator = "Servo", Axis = "Y" },
+	},
+	slider = {
+		Module = "slider",
+		Name = "Slider",
+		Mirrorable = true,
+		Size = Vector3.new(2, 1, 2),
+		Axis = "Y",
+		Color = Color3.fromRGB(110, 150, 160),
+		Material = Enum.Material.Metal,
+		-- A free slide: nothing drives it, so its head runs along the base's X axis (G turns it on
+		-- the face) between -MinTravel..MaxTravel studs and goes wherever gravity and pushes send it.
+		-- Friction is how hard it resists sliding.
+		Attributes = { MinTravel = -3, MaxTravel = 3, Friction = 800 },
+		Head = BLOCK_HEAD,
+		Joint = { Type = "Prismatic", Actuator = "Brake", Axis = "X" },
+	},
 	servo = {
 		Module = "servo",
 		Name = "Steering Servo",
@@ -197,6 +292,7 @@ local moduleOrder = {
 	"wing", "propeller", "jet",
 	"spoiler", "turbo", "handbrake",
 	"spring_soft", "spring_sport", "servo",
+	"hinge", "motor", "pivot", "piston", "slider",
 }
 
 Catalog.Items = {}

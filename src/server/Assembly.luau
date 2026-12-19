@@ -18,6 +18,7 @@ local Grid = require(Shared.Grid)
 local ModuleFactory = require(Shared.ModuleFactory)
 local Placement = require(Shared.Placement)
 
+local Hinges = require(script.Parent.Hinges)
 local ModuleSetup = require(script.Parent.ModuleSetup)
 
 local Assembly = {}
@@ -67,11 +68,19 @@ function Assembly.cutWelds(vehicle: Model, part: BasePart)
 	end
 end
 
--- Welds a part (already in the vehicle) to everything it touches. Returns how many welds it made.
+-- Which rigid group a part belongs to: 0 is the main body, anything else is the arm that hangs off
+-- one hinge head (see Hinges). Only parts of the same group are ever welded together.
+local function groupOf(part: BasePart): number
+	return part:GetAttribute("Group") or 0
+end
+
+-- Welds a part (already in the vehicle) to every part of its own group that it touches. Returns how
+-- many welds it made.
 function Assembly.weldToTouching(vehicle: Model, part: BasePart): number
 	local count = 0
+	local group = groupOf(part)
 	for _, neighbour in touching(vehicle, part) do
-		if neighbour ~= part then
+		if neighbour ~= part and groupOf(neighbour) == group then
 			weld(part, neighbour)
 			count += 1
 		end
@@ -89,6 +98,11 @@ local function attach(vehicle: Model, itemId: string, cframe: CFrame, host: Base
 	end
 	part:SetAttribute("Uid", takeUid(vehicle))
 
+	-- a part joins the group of whatever it was built on (see Hinges)
+	local group = groupOf(host)
+	part:SetAttribute("Group", group)
+	part.CollisionGroup = if group ~= 0 then Config.Collision.Arm else Config.Collision.Body
+
 	part.Parent = vehicle
 	if Assembly.weldToTouching(vehicle, part) == 0 then
 		weld(part, host)
@@ -96,6 +110,9 @@ local function attach(vehicle: Model, itemId: string, cframe: CFrame, host: Base
 
 	CollectionService:AddTag(part, Config.Tags.Module)
 	ModuleSetup.setup(vehicle, part)
+	if Hinges.isJoint(itemId) then
+		Hinges.create(vehicle, part, takeUid(vehicle))
+	end
 	return part
 end
 
@@ -131,11 +148,16 @@ local function connectedToCore(vehicle: Model, skip: BasePart?): { [BasePart]: b
 		table.insert(links[b], a)
 	end
 	for _, descendant in vehicle:GetDescendants() do
+		local a, b
 		if descendant:IsA("WeldConstraint") then
-			local a, b = descendant.Part0, descendant.Part1
-			if a and b and a ~= skip and b ~= skip and a:IsDescendantOf(vehicle) and b:IsDescendantOf(vehicle) then
-				link(a, b)
-			end
+			a, b = descendant.Part0, descendant.Part1
+		elseif descendant:IsA("HingeConstraint") or descendant:IsA("PrismaticConstraint") then
+			-- a joint holds its arm on just as well as a weld does
+			a = descendant.Attachment0 and descendant.Attachment0.Parent
+			b = descendant.Attachment1 and descendant.Attachment1.Parent
+		end
+		if a and b and a ~= skip and b ~= skip and a:IsDescendantOf(vehicle) and b:IsDescendantOf(vehicle) then
+			link(a, b)
 		end
 	end
 
@@ -186,6 +208,7 @@ end
 -- Removes a part. Anything that was only attached through it comes loose and is removed too.
 -- Returns how many other parts went with it.
 function Assembly.remove(vehicle: Model, part: BasePart): number
+	local head = Hinges.headOf(part) -- a joint's head goes with its base, and isn't counted as a loose part
 	Assembly.cutWelds(vehicle, part)
 	part:Destroy()
 
@@ -194,7 +217,9 @@ function Assembly.remove(vehicle: Model, part: BasePart): number
 	for _, child in vehicle:GetChildren() do
 		if child:IsA("BasePart") and child:GetAttribute("Uid") ~= nil and not reached[child] then
 			child:Destroy()
-			lost += 1
+			if child ~= head then
+				lost += 1
+			end
 		end
 	end
 	Drivetrain.refresh(vehicle)

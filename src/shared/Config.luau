@@ -39,6 +39,14 @@ Config.Keys = {
         move = Enum.KeyCode.Four
     },
 
+    -- driving: one pair of keys per hinge channel (swing one way / the other). A hinge's `Channel`
+    -- attribute says which pair moves it.
+    Hinge = {
+        {Enum.KeyCode.R, Enum.KeyCode.T},
+        {Enum.KeyCode.G, Enum.KeyCode.H},
+        {Enum.KeyCode.V, Enum.KeyCode.N}
+    },
+
     -- flight: W/S = throttle, A/D = roll while airborne (steer on the ground)
     NoseUp = Enum.KeyCode.Z,
     NoseDown = Enum.KeyCode.X,
@@ -113,6 +121,27 @@ Config.Tyre = {
     LoadSensitivity = 0.15, -- grip per unit load falls as a wheel gets heavier (0 = off)
     SlideLoss = 0.1, -- fraction of grip lost once a tyre is fully sliding
     AntiRoll = 0.5 -- anti-roll bar stiffness as a fraction of the spring stiffness (0 = off)
+}
+
+-- Joints (see server/Hinges): hinge, motor, pivot, piston, slider. Each is a fixed base plus a moving
+-- "head"; everything built onto the head moves with it. What the head looks like, which way it moves
+-- and how it is driven is in the Catalog entry (`Head`, `Joint`); the per-joint numbers (Channel,
+-- limits, Speed, ...) are attributes there too. These are the strengths shared by all of them.
+-- Angles are degrees, like HingeConstraint's; lengths are studs.
+Config.Joints = {
+    HingeTorque = 1e6, -- how hard a hinge servo can push; raise it if a heavy arm sags
+    HingeSpeed = 120, -- deg/s a hinge servo itself can turn at (a joint's Speed is how fast its target moves)
+    MotorTorque = 5e5, -- motor: how hard it can turn
+    MotorAccel = 1e4, -- motor and brakes: rad/s^2 they may change speed by
+    PistonForce = 1e6, -- piston: how hard it can push
+    PistonSpeed = 20 -- studs/s a piston itself can move at
+}
+
+-- Collision groups: parts on a swinging arm never collide with the rest of the vehicle (so an arm
+-- can fold through its own body), but still hit the world.
+Config.Collision = {
+    Body = "VehicleBody",
+    Arm = "VehicleArm"
 }
 
 -- Wings and propellers

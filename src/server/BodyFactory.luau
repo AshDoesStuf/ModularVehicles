@@ -37,6 +37,7 @@ local function createSeat(model: Model, body: BasePart, bodySize: Vector3)
 	seat.MaxSpeed = 0
 	seat.Torque = 0
 	seat.TurnSpeed = 0
+	seat.CollisionGroup = Config.Collision.Body
 	seat:SetAttribute("Kind", "seat")
 	seat:SetAttribute("Uid", 1)
 	seat.Parent = model
@@ -63,6 +64,7 @@ function BodyFactory.create(owner: Player, bodyId: string, cframe: CFrame): Mode
 	body.BottomSurface = Enum.SurfaceType.Smooth
 	body.CustomPhysicalProperties = physics()
 	body.CFrame = cframe
+	body.CollisionGroup = Config.Collision.Body
 	body.Anchored = true -- stays put while the player builds
 	body:SetAttribute("Kind", "body")
 	body:SetAttribute("Uid", 0)

@@ -32,6 +32,7 @@ Rojo maps `src/shared` -> `ReplicatedStorage.Vehicles`, `src/server` -> `ServerS
 | C            | Lock the throttle so you can let go of W (S or C again releases it) |
 | Left Shift   | Boost (needs a Turbo module)                                        |
 | Left Ctrl    | Handbrake (needs a Handbrake module)                                |
+| R / T        | **Driving:** move hinges, motors and pistons on channel 1 (G / H channel 2, V / N channel 3) |
 | Y            | Flip the vehicle upright                                            |
 | Q / E, R / T | **Build mode:** rotate the vehicle, raise / lower it                |
 
@@ -51,6 +52,11 @@ All keys live in `Config.Keys`.
 | Turbo                   | Hold Shift for +60% thrust; drains a tank and recharges. Stacks.                                                                                                                                 |
 | Handbrake               | Hold Ctrl: non-steering wheels lock and lose grip, so the rear slides.                                                                                                                           |
 | Off-road / Sport Spring | Softer / longer or stiffer / shorter suspension for the whole vehicle. Stacks.                                                                                                                   |
+| Hinge                   | A fixed base plus a round head that swings on a servo (hold the channel's keys, it holds its angle when you let go). Build onto the head and that part swings with it: flaps, doors, arms, folding wings. Limits and speed are attributes in `Catalog`. |
+| Motor                   | Spins its head about the axis pointing out of the face it is on. Hold its keys to speed up (one key) or slow down and reverse (the other); it keeps spinning when you let go. Rotors, turrets, drive shafts. |
+| Pivot                   | A free hinge: nothing drives it, so it swings under gravity and pushes, within its limits. Trailers, tails, swinging doors. `Friction` in `Catalog` is how hard it resists. |
+| Piston                  | Pushes its head straight out of the face it is on (up to `MaxTravel` studs). Hold its keys to extend / retract; it holds its length when you let go. |
+| Slider                  | A free slide: its head runs along the base's X axis between `MinTravel` and `MaxTravel`, wherever gravity and pushes send it. |
 | Steering Servo          | Wider steering angle (even at speed) and faster response. Stacks.                                                                                                                                |
 
 ## How building works
@@ -180,6 +186,7 @@ creates the `VectorForce` instances once; the client only writes their `Force` e
 - The real wheel is a rigid, frictionless colliding part (bump stop, kerbs, walls). Spinning, steering and
   suspension droop are drawn by a client-side decoration (`WheelVisuals`), so they are cosmetic only.
   Other players' steering is estimated from the vehicle's yaw rate.
+- Joints (hinge, motor, pivot, piston, slider): wheels can't be built on an arm yet. Servos and motors go back to rest when you leave the seat (the server's copy is never told the angle), while free joints (pivot, slider) stay wherever they end up. Parts on an arm never collide with the rest of the vehicle, only with the world. Every joint uses channel 1 until there is a way to change it in build mode.
 - Only box-shaped blocks for now (no wedges or curves), and parts can't be rotated except in quarter turns.
 - Welds never break: a part is either attached or removed, nothing snaps off in a crash.
 - `MaxPartsPerVehicle` (200) caps the part count. Very big builds will also be heavy for the physics.

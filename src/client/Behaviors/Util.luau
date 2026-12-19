@@ -26,11 +26,22 @@ function Util.force(ctx, part: BasePart): VectorForce?
 	return force
 end
 
--- Stop pushing (used when the driver leaves or the part is no longer counted)
+-- Stop pushing (used when the driver leaves or the part is no longer counted). Joints go back to
+-- rest: motors stop and hinges / pistons return to 0, which is also what the server's copy says.
 function Util.release(part: BasePart)
 	local force = part:FindFirstChild("Force")
 	if force and force:IsA("VectorForce") then
 		force.Force = Vector3.zero
+	end
+	local joint = part:FindFirstChild("Joint")
+	if joint and joint:IsA("HingeConstraint") then
+		if joint.ActuatorType == Enum.ActuatorType.Motor then
+			joint.AngularVelocity = 0
+		elseif joint.ActuatorType == Enum.ActuatorType.Servo then
+			joint.TargetAngle = 0
+		end
+	elseif joint and joint:IsA("PrismaticConstraint") and joint.ActuatorType == Enum.ActuatorType.Servo then
+		joint.TargetPosition = 0
 	end
 end
 
