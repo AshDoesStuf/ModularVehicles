@@ -24,10 +24,22 @@ local SELECTED = Color3.fromRGB(70, 130, 220)
 local ACTION = Color3.fromRGB(60, 150, 100)
 local DANGER = Color3.fromRGB(170, 60, 60)
 
+local STATES = {
+	{ id = "build", label = "1  Build" },
+	{ id = "edit", label = "2  Edit block" },
+	{ id = "wheels", label = "3  Wheels" },
+	{ id = "move", label = "4  Move vehicle" },
+}
+local HINT = Color3.fromRGB(140, 148, 165)
+
 function BuildUI.new(handlers)
 	local self = setmetatable({}, BuildUI)
 	self.toolButtons = {}
 	self.driveButtons = {}
+	self.stateButtons = {}
+	self.mirrorButtons = {}
+	self.sections = {} -- state name -> the gui objects shown only in that state
+	self.section = nil -- state the objects being created belong to (nil = always visible)
 	self.order = 0
 
 	local gui = Instance.new("ScreenGui")
@@ -55,9 +67,28 @@ function BuildUI.new(handlers)
 	list.SortOrder = Enum.SortOrder.LayoutOrder
 	self.panel = panel
 
+	local function mirrorButton(parent: Instance)
+		local button = self:_button(parent, "Mirror: ON", SELECTED, function()
+			self.mirror = not self.mirror
+			self:setMirror(self.mirror)
+			handlers.onMirror(self.mirror)
+		end)
+		table.insert(self.mirrorButtons, button)
+	end
+	self.mirror = true
+
+	-- always visible
 	self:_header("VEHICLE BUILDER   [B]")
 	self.status = self:_label("Pick a core to start", Color3.fromRGB(200, 205, 215))
+	local tabs = self:_grid(2)
+	for _, state in STATES do
+		self.stateButtons[state.id] = self:_button(tabs, state.label, NORMAL, function()
+			handlers.onState(state.id)
+		end)
+	end
 
+	-- 1: BUILD
+	self:_begin("build")
 	self:_header("1. START WITH A CORE")
 	local bodies = self:_grid(3)
 	for _, id in { "core", "chassis", "deck" } do
@@ -65,42 +96,27 @@ function BuildUI.new(handlers)
 			handlers.onSpawn(id)
 		end)
 	end
-
 	self:_header("2. BLOCKS")
 	local blocks = self:_grid(2)
 	for _, id in Catalog.Palette.Blocks do
 		self:_toolButton(blocks, "item:" .. id, Catalog.Items[id].Name, handlers.onTool)
 	end
-
 	self:_header("3. MODULES")
 	local modules = self:_grid(2)
 	for _, id in Catalog.Palette.Modules do
 		self:_toolButton(modules, "item:" .. id, Catalog.Items[id].Name, handlers.onTool)
 	end
-
-	self:_header("DRIVETRAIN")
-	local drivetrain = self:_grid(3)
-	for _, mode in Catalog.DrivetrainModes do
-		self.driveButtons[mode] = self:_button(drivetrain, mode, NORMAL, function()
-			handlers.onDrivetrain(mode)
-		end)
-	end
-
 	self:_header("TOOLS")
 	local tools = self:_grid(2)
 	self:_toolButton(tools, "remove", "Remove", handlers.onTool)
-	self:_toolButton(tools, "edit", "Edit block", handlers.onTool)
-	self:_toolButton(tools, "flag:Driven", "Toggle Driven", handlers.onTool)
-	self:_toolButton(tools, "flag:Steers", "Toggle Steers", handlers.onTool)
-	self.mirrorButton = self:_button(tools, "Mirror: ON", SELECTED, function()
-		self.mirror = not self.mirror
-		self:setMirror(self.mirror)
-		handlers.onMirror(self.mirror)
-	end)
-	self.mirror = true
+	mirrorButton(tools)
 	self:_button(tools, "Turn part  [G]", NORMAL, handlers.onTurn)
+	self:_label("Click any face of any part to attach to it. The ghost goes red when something is in the way. Remove a part and anything only held by it falls off.", HINT)
 
-	self:_header("EDIT SELECTED BLOCK")
+	-- 2: EDIT
+	self:_begin("edit")
+	self:_header("EDIT BLOCK")
+	self:_label("Click a block, then drag a face handle to resize it.", HINT)
 	local edit = self:_grid(2)
 	for _, axis in { "X", "Y", "Z" } do
 		local hint = if axis == "X" then "across" elseif axis == "Y" then "up" else "along"
@@ -114,12 +130,33 @@ function BuildUI.new(handlers)
 	self:_button(edit, "Scale x1/2  [[]", NORMAL, function()
 		handlers.onEdit("scale", 0.5)
 	end)
+	mirrorButton(edit)
 
+	-- 3: WHEELS
+	self:_begin("wheels")
+	self:_header("DRIVETRAIN")
+	local drivetrain = self:_grid(3)
+	for _, mode in Catalog.DrivetrainModes do
+		self.driveButtons[mode] = self:_button(drivetrain, mode, NORMAL, function()
+			handlers.onDrivetrain(mode)
+		end)
+	end
+	self:_header("PER-WHEEL OVERRIDE")
+	local flags = self:_grid(2)
+	self:_toolButton(flags, "flag:Driven", "Toggle Driven", handlers.onTool)
+	self:_toolButton(flags, "flag:Steers", "Toggle Steers", handlers.onTool)
+	self:_label("Click a wheel to override it. Wheels you override are left alone by the drivetrain buttons.", HINT)
+
+	-- 4: MOVE
+	self:_begin("move")
 	self:_header("MOVE VEHICLE")
+	self:_label("Click the ground to drop the vehicle there.", HINT)
 	local move = self:_grid(2)
-	self:_toolButton(move, "move", "Move tool", handlers.onTool)
 	self:_button(move, "Raise  [R]", NORMAL, function()
 		handlers.onTransform("lift", 1)
+	end)
+	self:_button(move, "Lower  [T]", NORMAL, function()
+		handlers.onTransform("lift", -1)
 	end)
 	self:_button(move, "Rotate L  [Q]", NORMAL, function()
 		handlers.onTransform("rotate", 1)
@@ -127,17 +164,38 @@ function BuildUI.new(handlers)
 	self:_button(move, "Rotate R  [E]", NORMAL, function()
 		handlers.onTransform("rotate", -1)
 	end)
-	self:_button(move, "Lower  [T]", NORMAL, function()
-		handlers.onTransform("lift", -1)
-	end)
 
+	-- always visible
+	self:_begin(nil)
 	self:_header("VEHICLE")
 	local actions = self:_grid(1)
 	self:_button(actions, "Get in and drive  [F]", ACTION, handlers.onDrive)
 	self:_button(actions, "Destroy vehicle", DANGER, handlers.onDestroy)
-
-	self:_label("Build anything: click any face of any part to attach a block or module to it. Parts snap to a grid, turn with G, and go red when something is in the way. Mirror copies parts to the other side of the vehicle. Remove a part and anything only held by it falls off. Edit block: click a block, drag a face to resize it, rotate or scale it with the buttons. With the Move tool, click the ground to drop the vehicle there. Y flips it upright.", Color3.fromRGB(140, 148, 165))
 	return self
+end
+
+function BuildUI:_begin(state: string?)
+	self.section = state
+end
+
+function BuildUI:_register(object: GuiObject)
+	local state = self.section
+	if state then
+		self.sections[state] = self.sections[state] or {}
+		table.insert(self.sections[state], object)
+	end
+end
+
+function BuildUI:setState(state: string)
+	for name, objects in self.sections do
+		for _, object in objects do
+			object.Visible = name == state
+		end
+	end
+	for name, button in self.stateButtons do
+		button.BackgroundColor3 = if name == state then SELECTED else NORMAL
+	end
+	self.panel.CanvasPosition = Vector2.zero
 end
 
 function BuildUI:_nextOrder(): number
@@ -155,6 +213,7 @@ function BuildUI:_header(text: string)
 	label.TextColor3 = Color3.fromRGB(130, 170, 240)
 	label.TextXAlignment = Enum.TextXAlignment.Left
 	label.Text = text
+	self._register(label)
 	label.Parent = self.panel
 end
 
@@ -171,6 +230,7 @@ function BuildUI:_label(text: string, color: Color3): TextLabel
 	label.TextXAlignment = Enum.TextXAlignment.Left
 	label.TextYAlignment = Enum.TextYAlignment.Top
 	label.Text = text
+	self._register(label)
 	label.Parent = self.panel
 	return label
 end
@@ -181,6 +241,7 @@ function BuildUI:_grid(columns: number): Frame
 	frame.Size = UDim2.new(1, 0, 0, 0)
 	frame.AutomaticSize = Enum.AutomaticSize.Y
 	frame.BackgroundTransparency = 1
+	self._register(frame)
 	frame.Parent = self.panel
 	local grid = Instance.new("UIGridLayout", frame)
 	grid.CellSize = UDim2.new(1 / columns, -4, 0, 28)
@@ -226,8 +287,10 @@ function BuildUI:setSelected(toolKey: string?)
 end
 
 function BuildUI:setMirror(enabled: boolean)
-	self.mirrorButton.Text = if enabled then "Mirror: ON" else "Mirror: OFF"
-	self.mirrorButton.BackgroundColor3 = if enabled then SELECTED else NORMAL
+	for _, button in self.mirrorButtons do
+		button.Text = if enabled then "Mirror: ON" else "Mirror: OFF"
+		button.BackgroundColor3 = if enabled then SELECTED else NORMAL
+	end
 end
 
 function BuildUI:setDrivetrain(mode: string?)

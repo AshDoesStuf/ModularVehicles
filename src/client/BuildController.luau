@@ -3,14 +3,6 @@
 	Build mode on the client: finds the player's vehicle, shows the palette, previews placements
 	with ghosts, and sends clicks to the server. The server re-validates everything, so this is
 	only about feedback.
-
-	  B   toggle build mode (or just the palette when no vehicle exists yet)
-	  F   get in and drive
-	  Y   flip the vehicle upright
-	  G   turn the part you are about to place a quarter turn
-	  Q / E   rotate the vehicle while building,  R / T   raise / lower it
-	  Move tool: click the ground to put the vehicle there
-	  Edit tool: click a block, drag a face handle to resize it, [ and ] halve / double it
 ]]
 
 local CollectionService = game:GetService("CollectionService")
@@ -40,6 +32,13 @@ local panelOpen = true
 local mirror = true
 local turns = 0 -- quarter turns applied to the part being placed
 local tool = { kind = "item", id = "block" }
+local state = "build"
+local toolKeys = { -- the tool each state remembers
+	build = "item:block",
+	edit = "edit",
+	wheels = "flag:Driven",
+	move = "move",
+}
 local noticeUntil = 0
 
 local function parseTool(key: string)
@@ -54,6 +53,16 @@ local function parseTool(key: string)
 		return { kind = "edit" }
 	end
 	return { kind = "remove" }
+end
+
+local function setState(name: string)
+	if not toolKeys[name] then
+		return
+	end
+	state = name
+	tool = parseTool(toolKeys[name])
+	ui:setState(name)
+	ui:setSelected(toolKeys[name])
 end
 
 local function myVehicle(): Model?
@@ -95,7 +104,7 @@ end
 local function updateGhosts(vehicle: Model)
 	if tool.kind == "move" then
 		Ghost.hideFrom(1)
-		setStatus("Click the ground to move your vehicle there")
+		setStatus("Click the ground to move your vehicle   [Q/E] rotate   [R/T] raise / lower")		
 		return
 	end
 
@@ -220,21 +229,33 @@ local function onKey(keyCode: Enum.KeyCode)
 	elseif keyCode == keys.Reset and vehicle then
 		Remotes.ResetVehicle:FireServer()
 	elseif vehicle and vehicle:GetAttribute("Building") == true then
-		-- build mode only: turn the part in hand, or nudge the anchored vehicle around
-		if tool.kind == "edit" and keyCode == keys.ScaleUp then
-			EditTool.scale(2)
-		elseif tool.kind == "edit" and keyCode == keys.ScaleDown then
-			EditTool.scale(0.5)
-		elseif keyCode == keys.TurnPart then
-			turns = (turns + 1) % 4
-		elseif keyCode == keys.RotateLeft then
-			sendTransform("rotate", 1)
-		elseif keyCode == keys.RotateRight then
-			sendTransform("rotate", -1)
-		elseif keyCode == keys.Raise then
-			sendTransform("lift", 1)
-		elseif keyCode == keys.Lower then
-			sendTransform("lift", -1)
+		for name, key in keys.States do
+			if keyCode == key then
+				setState(name)
+				return
+			end
+		end
+
+		if state == "build" then
+			if keyCode == keys.TurnPart then
+				turns = (turns + 1) % 4
+			end
+		elseif state == "edit" then
+			if keyCode == keys.ScaleUp then
+				EditTool.scale(2)
+			elseif keyCode == keys.ScaleDown then
+				EditTool.scale(0.5)
+			end
+		elseif state == "move" then
+			if keyCode == keys.RotateLeft then
+				sendTransform("rotate", 1)
+			elseif keyCode == keys.RotateRight then
+				sendTransform("rotate", -1)
+			elseif keyCode == keys.Raise then
+				sendTransform("lift", 1)
+			elseif keyCode == keys.Lower then
+				sendTransform("lift", -1)
+			end
 		end
 	end
 end
@@ -246,8 +267,10 @@ function BuildController.init()
 		end,
 		onTool = function(key)
 			tool = parseTool(key)
+			toolKeys[state] = key
 			ui:setSelected(key)
 		end,
+		onState = setState,
 		onMirror = function(enabled)
 			mirror = enabled
 		end,
@@ -275,7 +298,7 @@ function BuildController.init()
 	EditTool.init(ui.gui, function()
 		return mirror
 	end)
-	ui:setSelected("item:block")
+	setState("build")
 	ui:setMirror(mirror)
 
 	Remotes.Notify.OnClientEvent:Connect(function(text)

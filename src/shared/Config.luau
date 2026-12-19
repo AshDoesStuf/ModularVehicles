@@ -2,116 +2,125 @@
 	Config
 	Every tunable number lives here. It is pure data, so server and client can both require it.
 	Units are Roblox studs / seconds / mass units unless noted.
-]]
-
-local Config = {}
+]] local Config = {}
 
 Config.Tags = {
-	Vehicle = "Vehicle",
-	Module = "VehicleModule", -- every placed part, blocks included
+    Vehicle = "Vehicle",
+    Module = "VehicleModule" -- every placed part, blocks included
 }
 
 Config.Keys = {
-	Build = Enum.KeyCode.B,
-	Enter = Enum.KeyCode.F,
-	Reset = Enum.KeyCode.Y, -- flip the vehicle upright where it stands
-	Boost = Enum.KeyCode.LeftShift, -- needs a Turbo module
-	Handbrake = Enum.KeyCode.LeftControl, -- needs a Handbrake module
-	-- build mode: move the (anchored) vehicle around
-	RotateLeft = Enum.KeyCode.Q,
-	RotateRight = Enum.KeyCode.E,
-	Raise = Enum.KeyCode.R,
-	Lower = Enum.KeyCode.T,
-	TurnPart = Enum.KeyCode.G, -- build mode: turn the part you are about to place a quarter turn
-	ScaleUp = Enum.KeyCode.RightBracket, -- build mode, Edit tool: double the selected block
-	ScaleDown = Enum.KeyCode.LeftBracket, -- ... or halve it
-	-- flight: W/S = throttle, A/D = roll while airborne (steer on the ground)
-	NoseUp = Enum.KeyCode.Z,
-	NoseDown = Enum.KeyCode.X,
-	YawLeft = Enum.KeyCode.Q,
-	YawRight = Enum.KeyCode.E,
+    Build = Enum.KeyCode.B,
+    Enter = Enum.KeyCode.F,
+    Reset = Enum.KeyCode.Y, -- flip the vehicle upright where it stands
+    Boost = Enum.KeyCode.LeftShift, -- needs a Turbo module
+    Handbrake = Enum.KeyCode.LeftControl, -- needs a Handbrake module
+    -- build mode: move the (anchored) vehicle around
+    RotateLeft = Enum.KeyCode.Q,
+    RotateRight = Enum.KeyCode.E,
+    Raise = Enum.KeyCode.R,
+    Lower = Enum.KeyCode.T,
+    TurnPart = Enum.KeyCode.G, -- build mode: turn the part you are about to place a quarter turn
+    ScaleUp = Enum.KeyCode.RightBracket, -- build mode, Edit tool: double the selected block
+    ScaleDown = Enum.KeyCode.LeftBracket, -- ... or halve it
+    -- build mode: switch between the palette pages
+    States = {
+        build = Enum.KeyCode.One,
+        edit = Enum.KeyCode.Two,
+        wheels = Enum.KeyCode.Three,
+        move = Enum.KeyCode.Four
+    },
+
+    -- flight: W/S = throttle, A/D = roll while airborne (steer on the ground)
+    NoseUp = Enum.KeyCode.Z,
+    NoseDown = Enum.KeyCode.X,
+    YawLeft = Enum.KeyCode.Q,
+    YawRight = Enum.KeyCode.E
 }
 
 Config.Build = {
-	ReachDistance = 120, -- max distance from the player's character to a placement (server-checked)
-	MaxPartsPerVehicle = 200, -- blocks + modules (the core and seat don't count)
-	Density = 0.7, -- every part uses this density so vehicle mass is predictable
-	Grid = 1, -- studs. Parts snap to this grid, which starts at the core's low corner
-	OverlapShrink = 0.2, -- a part is checked for overlaps at this much smaller than it really is
-	TouchMargin = 0.1, -- parts closer than this count as touching, and get welded together
-	MinBlockSize = 1, -- smallest a block can be resized to along any axis, in studs
-	MaxBlockSize = 32, -- largest
-	EditCooldown = 0.03, -- seconds between block edits (resizing sends a stream of them)
-	PlaceCooldown = 0.08,
-	AxleDeadzone = 1.5, -- studs either side of the centre of mass that count as the "mid" axle
-	DefaultDrivetrain = "AWD", -- "FWD" | "RWD" | "AWD"
+    ReachDistance = 120, -- max distance from the player's character to a placement (server-checked)
+    MaxPartsPerVehicle = 200, -- blocks + modules (the core and seat don't count)
+    Density = 0.7, -- every part uses this density so vehicle mass is predictable
+    Grid = 1, -- studs. Parts snap to this grid, which starts at the core's low corner
+    OverlapShrink = 0.2, -- a part is checked for overlaps at this much smaller than it really is
+    TouchMargin = 0.1, -- parts closer than this count as touching, and get welded together
+    MinBlockSize = 1, -- smallest a block can be resized to along any axis, in studs
+    MaxBlockSize = 32, -- largest
+    EditCooldown = 0.03, -- seconds between block edits (resizing sends a stream of them)
+    PlaceCooldown = 0.08,
+    AxleDeadzone = 1.5, -- studs either side of the centre of mass that count as the "mid" axle
+    DefaultDrivetrain = "AWD" -- "FWD" | "RWD" | "AWD"
 }
 
 -- Moving the vehicle around while building
 Config.Move = {
-	RotateStep = 15, -- degrees per key press / button click
-	LiftStep = 2, -- studs
-	MaxLift = 30, -- how high above the ground you can hold it to look underneath
-	MaxDistance = 250, -- how far from your character you can drop it
+    RotateStep = 15, -- degrees per key press / button click
+    LiftStep = 2, -- studs
+    MaxLift = 30, -- how high above the ground you can hold it to look underneath
+    MaxDistance = 250 -- how far from your character you can drop it
 }
 
 -- Ground handling (raycast suspension + simple tyre model)
 Config.Drive = {
-	-- The wheel itself is a real, colliding part. The spring is sized so that at rest the wheel
-	-- sits RideGap above the ground; the physical wheel acts as the bump stop.
-	SpringTravel = 1.0, -- studs of spring range (more = softer); springs modules add to this
-	RideGap = 0.08,
-	MinTravel = 0.4,
-	MaxTravel = 4,
-	-- no transmission: the engine drives the wheels directly, with these fractions of its output
-	DirectDrive = { Thrust = 0.75, TopSpeed = 0.8 },
-	DampingRatio = 0.65, -- 1 = critically damped
-	Friction = 1.4, -- tyre grip coefficient (traction limit = Friction * suspension load)
-	DiffBias = 0.6, -- 0 = drive force split evenly between driven wheels, 1 = split by how loaded each is
-	RollingResistance = 0.03, -- always-on drag (1/s)
-	CoastBrake = 0.08, -- extra drag when no throttle (1/s)
-	BrakeAccel = 45, -- braking deceleration (studs/s^2) when throttle opposes motion
-	MaxSteerAngle = math.rad(32),
-	MinSteerAngle = math.rad(7), -- steering angle at SteerFadeSpeed and above
-	SteerFadeSpeed = 90,
-	SteerResponse = 10,
-	ReverseSpeedFraction = 0.4,
+    -- The wheel itself is a real, colliding part. The spring is sized so that at rest the wheel
+    -- sits RideGap above the ground; the physical wheel acts as the bump stop.
+    SpringTravel = 1.0, -- studs of spring range (more = softer); springs modules add to this
+    RideGap = 0.08,
+    MinTravel = 0.4,
+    MaxTravel = 4,
+    -- no transmission: the engine drives the wheels directly, with these fractions of its output
+    DirectDrive = {
+        Thrust = 0.75,
+        TopSpeed = 0.8
+    },
+    DampingRatio = 0.65, -- 1 = critically damped
+    Friction = 1.4, -- tyre grip coefficient (traction limit = Friction * suspension load)
+    DiffBias = 0.6, -- 0 = drive force split evenly between driven wheels, 1 = split by how loaded each is
+    RollingResistance = 0.03, -- always-on drag (1/s)
+    CoastBrake = 0.08, -- extra drag when no throttle (1/s)
+    BrakeAccel = 45, -- braking deceleration (studs/s^2) when throttle opposes motion
+    MaxSteerAngle = math.rad(32),
+    MinSteerAngle = math.rad(7), -- steering angle at SteerFadeSpeed and above
+    SteerFadeSpeed = 90,
+    SteerResponse = 10,
+    ReverseSpeedFraction = 0.4
 }
 
 -- Tyre model (see Behaviors/Wheel). Sideways force follows a slip-angle curve: it grows with
 -- slip angle, peaks, then falls a little once the tyre is properly sliding.
 Config.Tyre = {
-	StiffnessB = 7, -- how quickly grip builds with slip angle (higher = sharper, twitchier)
-	ShapeC = 1.4, -- shape of the curve; 1.4 gives a gentle drop after the peak
-	SlipSoftening = 3, -- studs/s added to rolling speed when computing slip angle (calms low speeds)
-	MaxLateralRate = 20, -- 1/s: stability cap on how hard sideways velocity can be cancelled per step
-	LoadSensitivity = 0.15, -- grip per unit load falls as a wheel gets heavier (0 = off)
-	SlideLoss = 0.1, -- fraction of grip lost once a tyre is fully sliding
-	AntiRoll = 0.5, -- anti-roll bar stiffness as a fraction of the spring stiffness (0 = off)
+    StiffnessB = 7, -- how quickly grip builds with slip angle (higher = sharper, twitchier)
+    ShapeC = 1.4, -- shape of the curve; 1.4 gives a gentle drop after the peak
+    SlipSoftening = 3, -- studs/s added to rolling speed when computing slip angle (calms low speeds)
+    MaxLateralRate = 20, -- 1/s: stability cap on how hard sideways velocity can be cancelled per step
+    LoadSensitivity = 0.15, -- grip per unit load falls as a wheel gets heavier (0 = off)
+    SlideLoss = 0.1, -- fraction of grip lost once a tyre is fully sliding
+    AntiRoll = 0.5 -- anti-roll bar stiffness as a fraction of the spring stiffness (0 = off)
 }
 
 -- Wings and propellers
 Config.Air = {
-	Density = 0.15,
-	LiftSlope = 5.5, -- lift coefficient per radian of angle of attack
-	MaxCL = 1.3,
-	StallAngle = math.rad(16),
-	StallRange = math.rad(8), -- lift fades to ~55% over this many radians past the stall angle
-	BaseDrag = 0.03,
-	InducedDrag = 0.09,
-	PropMaxSpeed = 220, -- propeller thrust fades out toward this airspeed
+    Density = 0.15,
+    LiftSlope = 5.5, -- lift coefficient per radian of angle of attack
+    MaxCL = 1.3,
+    StallAngle = math.rad(16),
+    StallRange = math.rad(8), -- lift fades to ~55% over this many radians past the stall angle
+    BaseDrag = 0.03,
+    InducedDrag = 0.09,
+    PropMaxSpeed = 220 -- propeller thrust fades out toward this airspeed
 }
 
 -- Control torques while airborne (angular accelerations, rad/s^2)
 Config.Flight = {
-	InertiaRadius = 5, -- crude: inertia = mass * radius^2
-	PitchAccel = 2.2,
-	RollAccel = 3.0,
-	YawAccel = 1.4,
-	AngularDamping = 2.2,
-	LevelAssist = 1.0, -- gentle roll self-levelling while airborne with no roll input (0 = off)
-	FullAuthoritySpeed = 60,
-	MinAuthority = 0.25,
+    InertiaRadius = 5, -- crude: inertia = mass * radius^2
+    PitchAccel = 2.2,
+    RollAccel = 3.0,
+    YawAccel = 1.4,
+    AngularDamping = 2.2,
+    LevelAssist = 1.0, -- gentle roll self-levelling while airborne with no roll input (0 = off)
+    FullAuthoritySpeed = 60,
+    MinAuthority = 0.25
 }
 
 return Config

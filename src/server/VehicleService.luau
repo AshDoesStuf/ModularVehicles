@@ -80,6 +80,29 @@ function VehicleService.spawn(player: Player, bodyId: string): Model?
 	return vehicle
 end
 
+-- Stands the vehicle upright (keeps its heading), then lifts it if any part is below the ground.
+local function alignForBuilding(vehicle: Model)
+	local body = vehicle.PrimaryPart :: BasePart
+	local forward = flatten(body.CFrame.LookVector) or flatten(body.CFrame.UpVector) or Vector3.new(0, 0, -1)
+	vehicle:PivotTo(CFrame.lookAt(body.Position, body.Position + forward))
+
+	local boxCFrame, boxSize = vehicle:GetBoundingBox()
+	local owner = Players:GetPlayerByUserId(vehicle:GetAttribute("OwnerId") or 0)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { vehicle, owner and owner.Character }
+
+	local origin = boxCFrame.Position + Vector3.new(0, boxSize.Y + 10, 0)
+	local ground = workspace:Raycast(origin, Vector3.new(0, -(boxSize.Y + 510), 0), params)
+	if ground then
+		local bottom = boxCFrame.Position.Y - boxSize.Y / 2
+		local raise = ground.Position.Y + 0.05 - bottom
+		if raise > 0 then -- only ever lift, never drop it out of the air
+			vehicle:PivotTo(vehicle:GetPivot() + Vector3.new(0, raise, 0))
+		end
+	end
+end
+
 function VehicleService.setBuilding(vehicle: Model, building: boolean)
 	local body = vehicle.PrimaryPart :: BasePart
 	vehicle:SetAttribute("Building", building)
@@ -89,9 +112,13 @@ function VehicleService.setBuilding(vehicle: Model, building: boolean)
 		if occupant then
 			occupant.Sit = false
 		end
+		-- stop it first so nothing drifts while we move it
 		body.AssemblyLinearVelocity = Vector3.zero
 		body.AssemblyAngularVelocity = Vector3.zero
+		alignForBuilding(vehicle)
 	end
+	body.AssemblyLinearVelocity = Vector3.zero
+	body.AssemblyAngularVelocity = Vector3.zero
 	body.Anchored = building
 end
 
