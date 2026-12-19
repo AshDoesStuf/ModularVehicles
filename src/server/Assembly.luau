@@ -154,7 +154,11 @@ local function connectedToCore(vehicle: Model, skip: BasePart?): { [BasePart]: b
 		local a, b
 		if descendant:IsA("WeldConstraint") then
 			a, b = descendant.Part0, descendant.Part1
-		elseif descendant:IsA("HingeConstraint") or descendant:IsA("PrismaticConstraint") then
+		elseif
+			descendant:IsA("HingeConstraint")
+			or descendant:IsA("PrismaticConstraint")
+			or descendant:IsA("CylindricalConstraint")
+		then
 			-- a joint holds its arm on just as well as a weld does
 			a = descendant.Attachment0 and descendant.Attachment0.Parent
 			b = descendant.Attachment1 and descendant.Attachment1.Parent

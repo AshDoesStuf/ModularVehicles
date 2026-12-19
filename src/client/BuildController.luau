@@ -195,8 +195,9 @@ end
 local function currentHints()
 	local keys = Config.Keys
 	local list = {}
-	local function add(key: any, text: string)
-		table.insert(list, { key = key, text = text })
+	-- `side` puts a hint in the column at the bottom "left" or "right" instead of the middle (see Hints)
+	local function add(key: any, text: string, side: string?)
+		table.insert(list, { key = key, text = text, side = side })
 	end
 	-- mirroring applies to placing, removing, editing and the wheel flags
 	local function addMirror()
@@ -225,10 +226,17 @@ local function currentHints()
 		add({ keys.Raise, keys.Lower }, "Raise / lower")
 	end
 
-	add({ keys.States.build, keys.States.edit, keys.States.wheels, keys.States.move, keys.States.groups }, "Mode")
-	add(keys.Reset, "Flip upright")
-	add(keys.Enter, "Drive")
-	add(keys.Build, "Exit build")
+	-- what you are doing stays in the middle; the controls that are always there go in the right column
+	-- (the palette panel takes the left, so a hint there ran into the middle bar). The five mode keys
+	-- are shown as one keycap, "1-5", so the column stays narrow.
+	local function keyLabel(key: Enum.KeyCode): string
+		local name = UserInputService:GetStringForKeyCode(key)
+		return if name ~= "" then name else key.Name
+	end
+	add(`{keyLabel(keys.States.build)}-{keyLabel(keys.States.groups)}`, "Mode", "right")
+	add(keys.Reset, "Flip upright", "right")
+	add(keys.Enter, "Drive", "right")
+	add(keys.Build, "Exit build", "right")
 	return list
 end
 

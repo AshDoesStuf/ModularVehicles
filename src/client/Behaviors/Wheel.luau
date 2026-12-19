@@ -17,6 +17,13 @@
 
 	The wheel's own collision is the bump stop, and the force is written to the VectorForce the
 	server created on the wheel.
+
+	Wheels on an arm (anything built onto a hinge, motor, piston ... head: Group ~= 0) work the same
+	way, but nothing about them can be taken from the main body, because the arm moves:
+	  - their position along the vehicle (weight share, axle, Ackermann) is measured every frame
+	  - the ground speed under them is the wheel's own, not the body's
+	  - the direction they roll in comes from their own axle (and the RollSign the server stored),
+	    not from the body's heading, so an arm that turns the wheel turns where it rolls
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -32,6 +39,23 @@ local Wheel = {}
 local DEFAULT_RADIUS = 1.6
 local CENTRE_BAND = 0.5 -- wheels this close to the centre line don't take part in anti-roll bars
 local MIN_LEVER_ARM = 0.5 -- keeps a wheel right under the centre of mass from taking all the weight
+local MIN_ROLL = 0.2 -- an arm wheel whose axle is this close to pointing at the ground has no rolling direction (it only carries load)
+
+-- Is this wheel on an arm rather than on the main body?
+local function onArm(wheel: BasePart): boolean
+	return (wheel:GetAttribute("Group") or 0) ~= 0
+end
+
+-- front / mid / rear for a wheel that was measured this frame (the body's wheels are cached, see prepare)
+local function axleOfOffset(offsetZ: number): string
+	local deadzone = Config.Build.AxleDeadzone
+	if offsetZ < -deadzone then
+		return "front"
+	elseif offsetZ > deadzone then
+		return "rear"
+	end
+	return "mid"
+end
 
 local function ackermann(nominal: number, localX: number, wheelbase: number): number
 	-- Turning left (positive) the left wheels (negative X) are on the inside and steer more.
@@ -69,10 +93,18 @@ function Wheel.prepare(ctx, wheels)
 	local totalShare, zMin, zMax = 0, math.huge, -math.huge
 	for _, wheel in wheels do
 		local state = Util.state(ctx, wheel)
-		if not state.localX then
+		if state.arm == nil then
+			state.arm = onArm(wheel)
+		end
+		-- the body's wheels never move relative to it, so they are measured once; an arm's wheels move
+		if state.arm or not state.localX then
 			local localPosition = ctx.cf:PointToObjectSpace(wheel.Position)
 			state.localX, state.localZ = localPosition.X, localPosition.Z
-			state.axle = Drivetrain.axleOf(ctx.body, wheel)
+			if state.arm then
+				state.axle = axleOfOffset(localPosition.Z - centre.Z)
+			else
+				state.axle = Drivetrain.axleOf(ctx.body, wheel)
+			end
 		end
 		local offsetX, offsetZ = state.localX - centre.X, state.localZ - centre.Z
 		state.share = 1 / math.max(math.sqrt(offsetX * offsetX + offsetZ * offsetZ), MIN_LEVER_ARM)
@@ -124,7 +156,7 @@ function Wheel.prepare(ctx, wheels)
 				ctx.drivenGrounded += 1
 			end
 			state.compression = state.length - hit.Distance
-			state.pointVelocity = ctx.body:GetVelocityAtPosition(hit.Position)
+			state.pointVelocity = (if state.arm then wheel else ctx.body):GetVelocityAtPosition(hit.Position)
 			state.spring = math.max(
 				state.stiffness * state.compression - state.damping * state.pointVelocity:Dot(hit.Normal),
 				0
@@ -220,9 +252,20 @@ function Wheel.step(ctx, wheel: BasePart, dt: number)
 	local sprungMass = state.sprungMass
 	local pointVelocity = state.pointVelocity
 
-	-- the direction this wheel rolls in (body forward flattened onto the ground, then steered)
-	local forward = ctx.forward - normal * ctx.forward:Dot(normal)
-	forward = if forward.Magnitude > 1e-3 then forward.Unit else ctx.forward
+	-- the direction this wheel rolls in: body forward flattened onto the ground, then steered. A wheel
+	-- on an arm rolls along its own axle instead (axle x ground normal), the way round RollSign says.
+	local forward
+	if state.arm then
+		local roll = wheel.CFrame.RightVector:Cross(normal) * (wheel:GetAttribute("RollSign") or 1)
+		if roll.Magnitude < MIN_ROLL then
+			force.Force = normal * load -- axle pointing at the ground: no rolling direction, just support
+			return
+		end
+		forward = roll.Unit
+	else
+		forward = ctx.forward - normal * ctx.forward:Dot(normal)
+		forward = if forward.Magnitude > 1e-3 then forward.Unit else ctx.forward
+	end
 	if steerAngle ~= 0 then
 		forward = CFrame.fromAxisAngle(normal, steerAngle):VectorToWorldSpace(forward)
 	end

@@ -10,6 +10,7 @@
 	  Head   { Shape?, Size, Offset, Color }  the head, and where it sits relative to the base at rest
 	  Joint  { Type, Actuator, Axis }
 	           Type      "Hinge" (turns) | "Prismatic" (slides)
+	                     | "Cylindrical" (slides and turns about the same axis)
 	           Actuator  "Servo"  holds a target set from the keys (hinge, piston)
 	                     "Motor"  spins at a speed set from the keys (motor)
 	                     "Brake"  nothing drives it; `Friction` on the base is how hard it resists
@@ -47,7 +48,11 @@ end
 function Hinges.headOf(base: BasePart): BasePart?
 	local constraint = base:FindFirstChild("Joint")
 	local attachment = constraint
-		and (constraint:IsA("HingeConstraint") or constraint:IsA("PrismaticConstraint"))
+		and (
+			constraint:IsA("HingeConstraint")
+			or constraint:IsA("PrismaticConstraint")
+			or constraint:IsA("CylindricalConstraint")
+		)
 		and constraint.Attachment1
 	local head = attachment and attachment.Parent
 	if head and head:IsA("BasePart") then
@@ -111,6 +116,27 @@ local function configurePrismatic(constraint: PrismaticConstraint, joint, base: 
 	end
 end
 
+-- Sets up a CylindricalConstraint: it slides like a Prismatic one (a servo, so it holds its length) and
+-- its head is also free to turn about the sliding axis, driven by a motor that Behaviors/Piston sets
+-- to match how fast the piston is moving. It starts at rest.
+local function configureCylindrical(constraint: CylindricalConstraint, joint, base: BasePart)
+	local tuning = Config.Joints
+	constraint.ActuatorType = Enum.ActuatorType.Servo
+	constraint.ServoMaxForce = tuning.PistonForce
+	constraint.Speed = tuning.PistonSpeed
+	constraint.TargetPosition = 0
+	constraint.AngularActuatorType = Enum.ActuatorType.Motor
+	constraint.MotorMaxTorque = tuning.PistonSpinTorque
+	constraint.MotorMaxAngularAcceleration = tuning.PistonSpinAccel
+	constraint.AngularVelocity = 0
+	local min, max = base:GetAttribute("MinTravel"), base:GetAttribute("MaxTravel")
+	if min and max then
+		constraint.LimitsEnabled = true
+		constraint.LowerLimit = min
+		constraint.UpperLimit = max
+	end
+end
+
 -- Creates the head for a freshly placed base and joins them. `uid` is the head's vehicle Uid.
 function Hinges.create(vehicle: Model, base: BasePart, uid: number): BasePart
 	local def = Catalog.Items[base:GetAttribute("ItemId")]
@@ -161,6 +187,9 @@ function Hinges.create(vehicle: Model, base: BasePart, uid: number): BasePart
 	if joint.Type == "Prismatic" then
 		constraint = Instance.new("PrismaticConstraint")
 		configurePrismatic(constraint, joint, base)
+	elseif joint.Type == "Cylindrical" then
+		constraint = Instance.new("CylindricalConstraint")
+		configureCylindrical(constraint, joint, base)
 	else
 		constraint = Instance.new("HingeConstraint")
 		configureHinge(constraint, joint, base)

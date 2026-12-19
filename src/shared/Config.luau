@@ -77,6 +77,12 @@ Config.Channels = {
     }
 }
 
+-- Sprinting on foot (see client/Sprint). Hold the key while walking around outside a vehicle.
+Config.Sprint = {
+    Key = Enum.KeyCode.LeftShift, -- the same key is Boost while driving; they can't clash because you are seated then
+    Multiplier = 1.75 -- walk speed while the key is held, as a multiple of the normal walk speed (16 -> 28)
+}
+
 Config.Build = {
     ReachDistance = 120, -- max distance from the player's character to a placement (server-checked)
     MaxPartsPerVehicle = 200, -- blocks + modules (the core and seat don't count)
@@ -159,7 +165,9 @@ Config.Joints = {
     MotorTorque = 5e5, -- motor: how hard it can turn
     MotorAccel = 1e4, -- motor and brakes: rad/s^2 they may change speed by
     PistonForce = 1e6, -- piston: how hard it can push
-    PistonSpeed = 20 -- studs/s a piston itself can move at
+    PistonSpeed = 20, -- studs/s a piston itself can move at
+    PistonSpinTorque = 5e5, -- screw piston: how hard it can turn its head
+    PistonSpinAccel = 1e4 -- screw piston: rad/s^2 its head may change speed by
 }
 
 -- Collision groups: parts on a swinging arm never collide with the rest of the vehicle (so an arm

@@ -259,6 +259,21 @@ local modules = {
 		Head = BLOCK_HEAD,
 		Joint = { Type = "Prismatic", Actuator = "Servo", Axis = "Y" },
 	},
+	screw_piston = {
+		Module = "piston", -- a piston as far as everything else is concerned: same groups, keys and limits
+		Name = "Screw Piston",
+		Mirrorable = true,
+		Size = Vector3.new(2, 1, 2),
+		Axis = "Y",
+		Color = Color3.fromRGB(205, 140, 70),
+		Material = Enum.Material.Metal,
+		-- A piston whose head also turns about its own axis while it extends or retracts (augers,
+		-- drills, screw jacks). SpinPerStud is how many degrees the head turns per stud it moves, so
+		-- it turns the other way on the way back and stops when the piston does; 0 makes it a plain piston.
+		Attributes = { Channel = 1, MinTravel = 0, MaxTravel = 6, Speed = 6, SpinPerStud = 180 },
+		Head = BLOCK_HEAD,
+		Joint = { Type = "Cylindrical", Actuator = "Servo", Axis = "Y" },
+	},
 	slider = {
 		Module = "slider",
 		Name = "Slider",
@@ -303,7 +318,7 @@ local moduleOrder = {
 	"wing", "propeller", "jet",
 	"spoiler", "turbo", "handbrake",
 	"spring_soft", "spring_sport", "servo",
-	"hinge", "motor", "pivot", "piston", "slider",
+	"hinge", "motor", "pivot", "piston", "screw_piston", "slider",
 	"passenger_seat",
 }
 

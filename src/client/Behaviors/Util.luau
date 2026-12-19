@@ -42,6 +42,9 @@ function Util.release(part: BasePart)
 		end
 	elseif joint and joint:IsA("PrismaticConstraint") and joint.ActuatorType == Enum.ActuatorType.Servo then
 		joint.TargetPosition = 0
+	elseif joint and joint:IsA("CylindricalConstraint") then
+		joint.TargetPosition = 0
+		joint.AngularVelocity = 0
 	end
 end
 

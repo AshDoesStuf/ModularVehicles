@@ -21,7 +21,7 @@ local function build()
 
 	local frame = Instance.new("Frame")
 	frame.AnchorPoint = Vector2.new(0.5, 1)
-	frame.Position = UDim2.new(0.5, 0, 1, -24)
+	frame.Position = UDim2.new(0.5, 0, 1, -64) -- sits above the control hints (see Hints): their 16 margin + 40 bar + 8 gap
 	frame.Size = UDim2.fromOffset(360, 78)
 	frame.BackgroundColor3 = Color3.fromRGB(20, 22, 28)
 	frame.BackgroundTransparency = 0.25

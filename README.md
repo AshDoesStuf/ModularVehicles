@@ -31,6 +31,7 @@ Rojo maps `src/shared` -> `ReplicatedStorage.Vehicles`, `src/server` -> `ServerS
 | Q / E        | Yaw left / right (driving)                                          |
 | C            | Lock the throttle so you can let go of W (S or C again releases it) |
 | Left Shift   | Boost (needs a Turbo module)                                        |
+| Left Shift   | **On foot:** hold to sprint (while driving it is Boost, above)      |
 | Left Ctrl    | Handbrake (needs a Handbrake module)                                |
 | R / T        | **Driving:** move the hinges, motors and pistons in group 1 (G / H group 2, V / N group 3) |
 | M            | **Driving:** group mode on / off. On: only the selected group moves (with R / T) |
@@ -60,6 +61,7 @@ All keys live in `Config.Keys`.
 | Motor                   | Spins its head about the axis pointing out of the face it is on. Hold its keys to speed up (one key) or slow down and reverse (the other); it keeps spinning when you let go. Rotors, turrets, drive shafts. |
 | Pivot                   | A free hinge: nothing drives it, so it swings under gravity and pushes, within its limits. Trailers, tails, swinging doors. `Friction` in `Catalog` is how hard it resists. |
 | Piston                  | Pushes its head straight out of the face it is on (up to `MaxTravel` studs). Hold its keys to extend / retract; it holds its length when you let go. |
+| Screw Piston            | A piston whose head also turns about its own axis while it extends / retracts (`SpinPerStud` degrees per stud in `Catalog`; 0 = plain piston). Augers, drills, screw jacks.|
 | Slider                  | A free slide: its head runs along the base's X axis between `MinTravel` and `MaxTravel`, wherever gravity and pushes send it. |
 | Passenger Seat          | A seat any player can sit on while you drive. Faces the way the part does (turn it with G when placing). It is switched off while you are building. |
 | Steering Servo          | Wider steering angle (even at speed) and faster response. Stacks.                                                                                                                                |
@@ -195,7 +197,7 @@ creates the `VectorForce` instances once; the client only writes their `Force` e
 - The real wheel is a rigid, frictionless colliding part (bump stop, kerbs, walls). Spinning, steering and
   suspension droop are drawn by a client-side decoration (`WheelVisuals`), so they are cosmetic only.
   Other players' steering is estimated from the vehicle's yaw rate.
-- Joints (hinge, motor, pivot, piston, slider): wheels can't be built on an arm yet. Servos and motors go back to rest when you leave the seat (the server's copy is never told the angle), while free joints (pivot, slider) stay wherever they end up. Parts on an arm never collide with the rest of the vehicle, only with the world. Only groups 1 to 3 have their own keys (`Config.Keys.Hinge`).
+- Joints (hinge, motor, pivot, piston, slider): Servos and motors go back to rest when you leave the seat (the server's copy is never told the angle), while free joints (pivot, slider) stay wherever they end up. Parts on an arm never collide with the rest of the vehicle, only with the world. Only groups 1 to 3 have their own keys (`Config.Keys.Hinge`).
 - Only box-shaped blocks for now (no wedges or curves), and parts can't be rotated except in quarter turns.
 - Welds never break: a part is either attached or removed, nothing snaps off in a crash.
 - `MaxPartsPerVehicle` (200) caps the part count. Very big builds will also be heavy for the physics.

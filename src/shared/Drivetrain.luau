@@ -72,6 +72,22 @@ function Drivetrain.setupWheel(vehicle: Model, wheel: BasePart)
 	wheel:SetAttribute("Steers", axle == "front")
 end
 
+-- Which way round a wheel rolls, for wheels on an arm (see Behaviors/Wheel). A wheel's axle only says
+-- which line it rolls along, not which way is "forward", and an arm can turn the wheel any way round.
+-- So this is worked out once, while the vehicle is still (anchored, arms at rest), in the core's own
+-- space: forward is the way the wheel would roll towards the nose, or towards +X if it rolls sideways.
+-- Wheels on the main body ignore it.
+function Drivetrain.setupRollSign(vehicle: Model, wheel: BasePart)
+	local body = vehicle.PrimaryPart
+	if not body then
+		return
+	end
+	local axle = body.CFrame:VectorToObjectSpace(wheel.CFrame.RightVector)
+	local roll = axle:Cross(Vector3.yAxis) -- the direction axle x up points in; rolling is along it, one way or the other
+	local key = if math.abs(roll.Z) > 0.1 then -roll.Z else roll.X
+	wheel:SetAttribute("RollSign", if key >= 0 then 1 else -1)
+end
+
 -- Re-derives Driven / Steers for every wheel the player hasn't set by hand. Call after the
 -- shape of the vehicle changes, since moving the centre of mass can move wheels between axles.
 function Drivetrain.refresh(vehicle: Model)

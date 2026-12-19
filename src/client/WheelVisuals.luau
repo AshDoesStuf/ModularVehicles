@@ -165,9 +165,17 @@ local function updateWheel(vehicle: Model, body: BasePart, wheel: BasePart, esti
 	-- spin: rolling speed along the wheel's heading, converted to angle about its axle.
 	-- (up x heading) is the direction a wheel rolling forward turns about, so projecting it on
 	-- the axle gives the right sign for wheels mounted either way round.
-	local heading = CFrame.fromAxisAngle(up, entry.steer):VectorToWorldSpace(body.CFrame.LookVector)
-	local rollingSpeed = body:GetVelocityAtPosition(wheel.Position):Dot(heading)
+	-- (a wheel on an arm rolls along its own axle and has its own speed, since the arm moves; see
+	-- Behaviors/Wheel. If its axle points at the ground it has no rolling direction, so it doesn't spin.)
 	local axle = wheel.CFrame.RightVector
+	local arm = (wheel:GetAttribute("Group") or 0) ~= 0
+	local forward = body.CFrame.LookVector
+	if arm then
+		local roll = axle:Cross(up) * (wheel:GetAttribute("RollSign") or 1)
+		forward = if roll.Magnitude > 0.2 then roll.Unit else Vector3.zero
+	end
+	local heading = CFrame.fromAxisAngle(up, entry.steer):VectorToWorldSpace(forward)
+	local rollingSpeed = (if arm then wheel else body):GetVelocityAtPosition(wheel.Position):Dot(heading)
 	local spinRate = rollingSpeed / radius * up:Cross(heading):Dot(axle)
 	entry.spin = (entry.spin + spinRate * dt) % (2 * math.pi)
 

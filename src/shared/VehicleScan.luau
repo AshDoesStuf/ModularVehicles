@@ -31,7 +31,11 @@ local function vehicleRoots(vehicle: Model, bodyRoot: BasePart): ({ [BasePart]: 
 	local roots: { [BasePart]: boolean } = { [bodyRoot] = true }
 	local hinges = {}
 	for _, descendant in vehicle:GetDescendants() do
-		if descendant:IsA("HingeConstraint") or descendant:IsA("PrismaticConstraint") then
+		if
+			descendant:IsA("HingeConstraint")
+			or descendant:IsA("PrismaticConstraint")
+			or descendant:IsA("CylindricalConstraint")
+		then
 			table.insert(hinges, descendant)
 		end
 	end

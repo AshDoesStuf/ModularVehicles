@@ -91,8 +91,9 @@ local function driveHints(ctx, groups: { number }, used: { [number]: { [string]:
 	local modules = ctx.scan.modules
 	local flies = #modules.wing + #modules.propeller + #modules.jet > 0
 	local list = {}
-	local function add(key: any, text: string)
-		table.insert(list, { key = key, text = text })
+	-- `side` puts a hint in the column at the bottom "left" or "right" instead of the middle (see Hints)
+	local function add(key: any, text: string, side: string?)
+		table.insert(list, { key = key, text = text, side = side })
 	end
 
 	add({ Enum.KeyCode.W, Enum.KeyCode.S }, "Throttle")
@@ -109,12 +110,12 @@ local function driveHints(ctx, groups: { number }, used: { [number]: { [string]:
 		add(keys.Handbrake, "Handbrake")
 	end
 	if #groups > 0 then
-		add(keys.GroupMode, if Groups.isOn() then "Group mode: on" else "Group mode: off")
+		add(keys.GroupMode, if Groups.isOn() then "Group mode: on" else "Group mode: off", "left")
 	end
 	if Groups.isOn() and #groups > 0 then
 		-- group mode: one group at a time, moved with the first pair
-		add({ keys.GroupPrev, keys.GroupNext }, "Select group")
-		add(keys.Hinge[1], `Move group {Groups.selected()}`)
+		add({ keys.GroupPrev, keys.GroupNext }, "Select group", "left")
+		add(keys.Hinge[1], `Move group {Groups.selected()}`, "left")
 	else
 		-- one hint per key pair that something on the vehicle listens to, named after what it moves
 		for channel, pair in keys.Hinge do
@@ -127,12 +128,12 @@ local function driveHints(ctx, groups: { number }, used: { [number]: { [string]:
 					end
 				end
 				local label = table.concat(names, " / ")
-				add(pair, if channel == 1 then label else `{label} {channel}`)
+				add(pair, (if channel == 1 then label else `{label} {channel}`), "left")
 			end
 		end
 	end
-	add(keys.Reset, "Flip upright")
-	add(keys.Build, "Build mode")
+	add(keys.Reset, "Flip upright", "right")
+	add(keys.Build, "Build mode", "right")
 	return list
 end
 

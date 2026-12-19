@@ -40,6 +40,7 @@ function ModuleSetup.setup(vehicle: Model, part: BasePart)
 	end
 	if kind == "wheel" then
 		Drivetrain.setupWheel(vehicle, part)
+		Drivetrain.setupRollSign(vehicle, part)
 	end
 end
 
