@@ -130,8 +130,10 @@ end
 
 local function wheelbaseOf(body: BasePart, wheels: { BasePart }): number
 	local steerZ, steerCount, fixedZ, fixedCount = 0, 0, 0, 0
+	local zMin, zMax = math.huge, -math.huge
 	for _, wheel in wheels do
 		local z = body.CFrame:PointToObjectSpace(wheel.Position).Z
+		zMin, zMax = math.min(zMin, z), math.max(zMax, z)
 		if wheel:GetAttribute("Steers") then
 			steerZ += z
 			steerCount += 1
@@ -143,7 +145,8 @@ local function wheelbaseOf(body: BasePart, wheels: { BasePart }): number
 	if steerCount > 0 and fixedCount > 0 then
 		return math.max(math.abs(steerZ / steerCount - fixedZ / fixedCount), 1)
 	end
-	return body.Size.Z * 0.6
+	-- no steered + fixed pair: use how far apart the wheels are (the vehicle can be any shape)
+	return math.max(zMax - zMin, 6)
 end
 
 local function updateWheel(vehicle: Model, body: BasePart, wheel: BasePart, estimatedAngle: number, dt: number)

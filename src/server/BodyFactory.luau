@@ -3,10 +3,12 @@
 	Creates the empty vehicle: a Model holding the body, a driver seat and the constraints the
 	client uses to fly it. Everything else gets welded on later by BuildService.
 
+	The body is the vehicle's core: the one part everything else is built outwards from, and the
+	origin of the build grid.
+
 	Bookkeeping attributes (read by the shared modules):
 	  Uid   unique id of a part inside its vehicle (body = 0, seat = 1)
-	  Host  uid of the part this one is welded to
-	  Kind  what the part is ("body", "seat", "socket", "wheel", ...)
+	  Kind  what the part is ("body", "seat", "block", "wheel", ...)
 ]]
 
 local CollectionService = game:GetService("CollectionService")
@@ -37,7 +39,6 @@ local function createSeat(model: Model, body: BasePart, bodySize: Vector3)
 	seat.TurnSpeed = 0
 	seat:SetAttribute("Kind", "seat")
 	seat:SetAttribute("Uid", 1)
-	seat:SetAttribute("Host", 0)
 	seat.Parent = model
 
 	local weld = Instance.new("WeldConstraint")

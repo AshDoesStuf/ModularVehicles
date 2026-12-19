@@ -1,7 +1,8 @@
 # Modular Vehicles (Roblox / Rojo)
 
-Build a vehicle body, stick sockets and modules on it, and drive it. A car, a plane, or both at
-once is just a matter of which modules you attach. FWD / RWD / AWD is a per-wheel flag.
+Build a vehicle out of blocks, bolt modules on anywhere, and drive it. Start from a small core with
+a seat and grow outwards on a grid, like Build a Boat for Treasure or Bad Piggies. A car, a plane, or both
+at once is just a matter of which modules you attach. FWD / RWD / AWD is a per-wheel flag.
 
 > **Status: untested starter.** Written without access to Roblox Studio, so it has never been run.
 > Expect some first-run bugs and treat every number in `Config.luau` / `Catalog.luau` as a starting point.
@@ -16,54 +17,72 @@ Rojo maps `src/shared` -> `ReplicatedStorage.Vehicles`, `src/server` -> `ServerS
 
 ## Controls
 
-| Key | Action |
-| --- | --- |
-| B | Toggle build mode (the vehicle is anchored while you build) |
-| Click | Place the selected item / remove / toggle a wheel flag |
-| F | Get in and drive |
-| W / S, A / D | Throttle and steering (A / D roll while airborne) |
-| Z / X | Pitch up / down (vehicles with wings or propellers) |
-| Q / E | Yaw left / right (driving) |
-| Left Shift | Boost (needs a Turbo module) |
-| Left Ctrl | Handbrake (needs a Handbrake module) |
-| Y | Flip the vehicle upright |
-| Q / E, R / T | **Build mode:** rotate the vehicle, raise / lower it |
+| Key          | Action                                                              |
+| ------------ | ------------------------------------------------------------------- |
+| B            | Toggle build mode (the vehicle is anchored while you build)         |
+| Click        | Place the selected item / remove / toggle a wheel flag              |
+| G            | **Build mode:** turn the part you are about to place a quarter turn |
+| [ / ]        | **Edit tool:** halve / double the selected block                    |
+| F            | Get in and drive                                                    |
+| W / S, A / D | Throttle and steering (A / D roll while airborne)                   |
+| Z / X        | Pitch up / down (vehicles with wings or propellers)                 |
+| Q / E        | Yaw left / right (driving)                                          |
+| Left Shift   | Boost (needs a Turbo module)                                        |
+| Left Ctrl    | Handbrake (needs a Handbrake module)                                |
+| Y            | Flip the vehicle upright                                            |
+| Q / E, R / T | **Build mode:** rotate the vehicle, raise / lower it                |
 
 All keys live in `Config.Keys`.
 
 ## Modules
 
-| Module | What it does |
-| --- | --- |
-| Wheel | Real colliding wheel with a raycast spring and tyre model. Has `Driven` / `Steers` flags. |
-| Engine | Adds to the shared power pool (thrust + top speed). Two engines = double thrust. |
-| Transmission | Automatic gearbox (4 gears by default). Low gears pull hard, high gears run faster. Without one the engine drives the wheels directly at 75% force / 80% top speed (`Config.Drive.DirectDrive`). |
-| Wing | Lift and drag from airspeed and angle of attack; stalls past ~16 degrees. |
-| Propeller | Thrust along its axle (front or back mounted), fades with speed. |
-| Jet Engine | Much more thrust than a propeller and keeps pushing at high speed. |
-| Spoiler | Downforce that grows with speed squared: more grip at speed, a bit more drag. |
-| Turbo | Hold Shift for +60% thrust; drains a tank and recharges. Stacks. |
-| Handbrake | Hold Ctrl: non-steering wheels lock and lose grip, so the rear slides. |
-| Off-road / Sport Spring | Softer / longer or stiffer / shorter suspension for the whole vehicle. Stacks. |
-| Steering Servo | Wider steering angle (even at speed) and faster response. Stacks. |
+| Module                  | What it does                                                                                                                                                                                     |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Wheel                   | Real colliding wheel with a raycast spring and tyre model. Has `Driven` / `Steers` flags.                                                                                                        |
+| Engine                  | Adds to the shared power pool (thrust + top speed). Two engines = double thrust.                                                                                                                 |
+| Transmission            | Automatic gearbox (4 gears by default). Low gears pull hard, high gears run faster. Without one the engine drives the wheels directly at 75% force / 80% top speed (`Config.Drive.DirectDrive`). |
+| Wing                    | Lift and drag from airspeed and angle of attack; stalls past ~16 degrees.                                                                                                                        |
+| Propeller               | Thrust along its axle (front or back mounted), fades with speed.                                                                                                                                 |
+| Jet Engine              | Much more thrust than a propeller and keeps pushing at high speed.                                                                                                                               |
+| Spoiler                 | Downforce that grows with speed squared: more grip at speed, a bit more drag.                                                                                                                    |
+| Turbo                   | Hold Shift for +60% thrust; drains a tank and recharges. Stacks.                                                                                                                                 |
+| Handbrake               | Hold Ctrl: non-steering wheels lock and lose grip, so the rear slides.                                                                                                                           |
+| Off-road / Sport Spring | Softer / longer or stiffer / shorter suspension for the whole vehicle. Stacks.                                                                                                                   |
+| Steering Servo          | Wider steering angle (even at speed) and faster response. Stacks.                                                                                                                                |
 
 ## How building works
 
-- **Body**: pick Small / Medium / Large. It spawns in front of you with a driver seat on top.
-- **Sockets** can be placed on any vehicle surface. They are optional.
-- **Modules** snap into a matching free socket. Aim at a bare surface instead and the socket is
-  created for you (`Config.Build.AutoSocket`).
-- **Mirror** also places a copy on the opposite side of the body, but only for items marked
-  `Mirrorable` in the catalog (wheels and wings), so symmetric builds take half the clicks.
-- **Moving the vehicle**: it is anchored in build mode, so use the *Move tool* (click the ground), Q / E to rotate,
+- **Core**: pick Core / Chassis / Deck. It spawns in front of you with a driver seat on top. It is the one
+  part everything else is built outwards from, and the build grid starts at its low corner.
+- **Anything attaches to anything**: aim at any flat face of any part and click. Blocks and modules both
+  work this way. Round parts (wheels, propellers) and the seat can't be built on.
+- **Grid**: parts snap to `Config.Build.Grid` (1 stud). Blocks are whole studs, so they sit flush against
+  each other. Press **G** to turn the part in hand; the ghost goes red when something is in the way.
+- **Welds are a web**: a new part is welded to every part it touches, not just the one you aimed at.
+  Remove a part and anything that is now cut off from the core falls off (it is deleted and you get a notice);
+  anything still connected another way stays.
+- **Mirror** also places a copy on the opposite side of the core, for items marked `Mirrorable` in the
+  catalog (blocks, wheels and wings). Things on the centre line aren't duplicated.
+- **Editing blocks**: pick the _Edit block_ tool and click a block. Drag one of its face handles to resize
+  it along that axis (in whole studs, `Config.Build.MinBlockSize`..`MaxBlockSize`, the opposite face stays
+  put). The _Rotate X / Y / Z_ buttons turn it a quarter turn around that vehicle axis (X across, Y up,
+  Z along), and _Scale x2_ / _x1/2_ (or `]` / `[`) double or halve all three sizes. Rotating and scaling keep
+  the block stuck to the neighbour it is mostly attached to and grow away from it. Mirror applies the same
+  edit to the twin block on the other side. An edit is rejected (and undone) if the block would hit another
+  part, or if it would cut parts off from the core. Only blocks can be edited, not the core, wheels or other
+  modules.
+- **Moving the vehicle**: it is anchored in build mode, so use the _Move tool_ (click the ground), Q / E to rotate,
   R / T to raise / lower it and see underneath.
-- A module only counts if its weld chain leads back to the body. Remove a socket and its module goes with it.
-- **Drivetrain** buttons set every wheel's `Driven` flag by axle position. The *Toggle Driven* and
-  *Toggle Steers* tools override single wheels. Wheel tags (D / S) float over each wheel in build mode.
+- A module only counts if it is in the same physics assembly as the core.
+- **Drivetrain** buttons set every wheel's `Driven` flag by axle position. Axles are measured from the
+  vehicle's centre of mass and re-worked out whenever you add or remove a part. The _Toggle Driven_ and
+  _Toggle Steers_ tools override single wheels (those wheels are then left alone). Wheel tags (D / S) float
+  over each wheel in build mode.
 
 ## Handling model
 
-Per wheel (`Behaviors/Wheel.luau`): a raycast spring and damper sized from the vehicle's mass, plus a tyre.
+Per wheel (`Behaviors/Wheel.luau`): a raycast spring and damper, plus a tyre. The vehicle's weight is shared
+between wheels by how close each is to the centre of mass (the lever rule), so lopsided builds still sit level.
 Sideways force follows a slip-angle curve (it builds, peaks, then falls slightly once sliding), grip per unit
 of load drops as a wheel gets heavier, and drive / braking / cornering share one friction circle. Across the
 vehicle: anti-roll bars link left and right wheels on each axle, a load-biased differential sends more drive
@@ -75,24 +94,27 @@ turns more). Weight transfer under braking, acceleration and cornering falls out
 ```
 src/shared    pure data + geometry, used by both sides
   Config        every tunable number
-  Catalog       bodies, sockets, modules (data only)
+  Catalog       cores, blocks, modules (data only)
+  Grid          snapping helpers for the build grid
   Remotes       RemoteEvents, created on the server, awaited on the client
   ModuleFactory builds the Part for an item (real or ghost)
-  Placement     "where does this go and is it legal?" - shared by ghost preview and server
+  Placement     "where does this go and is it legal?" (face, grid, overlap) - shared by ghost preview and server
   VehicleScan   finds the modules that are genuinely attached
-  Drivetrain    FWD/RWD/AWD = Driven flag per wheel
+  Drivetrain    FWD/RWD/AWD = Driven flag per wheel, axles from the centre of mass
 
 src/server    authority
   Main.server   entry
   VehicleService  spawn / destroy / build mode / enter / reset
-  BodyFactory     the empty vehicle (body, seat, FlightTorque)
-  Assembly        attach and remove parts
+  BodyFactory     the empty vehicle (core, seat, FlightTorque)
+  Assembly        attach (weld to every touching part) and remove (drop what comes loose)
+  BlockEditor     resize / rotate / scale a block, with overlap + connectivity checks and rollback
   ModuleSetup     per-part setup (creates the VectorForce for wheels/wings/props)
   BuildService    remote handlers: type, ownership, range and rate checks
 
 src/client    feel + physics
   Main.client     entry
   BuildController / BuildUI / Ghost / Markers   build mode
+  EditTool        selected block, face handles, edit requests
   DriveController -> VehicleSession   per-frame loop while seated
   Behaviors/      one module per Kind (Engine, Transmission, Wheel, Wing, Propeller)
   Flight, HUD
@@ -103,7 +125,7 @@ creates the `VectorForce` instances once; the client only writes their `Force` e
 
 ## Adding a new module type
 
-1. Add an entry to `modules` and `order` in `Catalog.luau` (its socket is generated automatically).
+1. Add an entry to `modules` and `moduleOrder` in `Catalog.luau`. (A plain block only needs an entry in `blocks` and `blockOrder`.)
 2. Add its `Kind` to `VehicleScan.KINDS`.
 3. Write `src/client/Behaviors/YourThing.luau` with `prepare(ctx, parts)` and/or `step(ctx, part, dt)`.
    Modifier-style modules (spring, servo, turbo) just write fields onto `ctx`; defaults live in
@@ -116,6 +138,8 @@ creates the `VectorForce` instances once; the client only writes their `Force` e
 - Car feels floaty or bouncy: `Config.Drive` (`SpringTravel`, `DampingRatio`).
 - Slides too easily or too grippy: `Config.Drive.Friction`. Twitchy or lazy turn-in: `Config.Tyre.StiffnessB`.
   Leans too much in corners: `Config.Tyre.AntiRoll`. Too slow / too fast: engine `Thrust` / `TopSpeed` in `Catalog`.
+  Engine `Thrust` is a plain force that doesn't scale with weight, so a heavy build wants more engines. Heavy build
+  won't climb: add engines or a transmission (low gears pull hardest).
 - Plane won't take off or never stalls: `Config.Air` (`Density`, `LiftSlope`, `StallAngle`) and wing `Area`.
 - Plane too twitchy or sluggish: `Config.Flight`.
 
@@ -125,6 +149,8 @@ creates the `VectorForce` instances once; the client only writes their `Force` e
 - The real wheel is a rigid, frictionless colliding part (bump stop, kerbs, walls). Spinning, steering and
   suspension droop are drawn by a client-side decoration (`WheelVisuals`), so they are cosmetic only.
   Other players' steering is estimated from the vehicle's yaw rate.
-- Nothing stops parts overlapping each other; `MaxPartsPerVehicle` is the only cap.
+- Only box-shaped blocks for now (no wedges or curves), and parts can't be rotated except in quarter turns.
+- Welds never break: a part is either attached or removed, nothing snaps off in a crash.
+- `MaxPartsPerVehicle` (200) caps the part count. Very big builds will also be heavy for the physics.
 - One vehicle per player, and only the owner can sit in it.
 - No saving of builds yet.

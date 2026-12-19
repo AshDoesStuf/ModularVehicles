@@ -2,6 +2,10 @@
 	Assembly
 	The server-side "how do I actually add / remove a part" logic, with no remote or player
 	handling in it. BuildService validates requests and then calls into this.
+
+	A new part is welded to every part it touches (not just the one it was aimed at), so the
+	structure is a web, not a tree. Taking a part out therefore only drops what that part was
+	really holding up: anything still connected to the core through another route stays.
 ]]
 
 local CollectionService = game:GetService("CollectionService")
@@ -9,7 +13,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Vehicles")
 local Config = require(Shared.Config)
-local Catalog = require(Shared.Catalog)
+local Drivetrain = require(Shared.Drivetrain)
+local Grid = require(Shared.Grid)
 local ModuleFactory = require(Shared.ModuleFactory)
 local Placement = require(Shared.Placement)
 
@@ -23,7 +28,7 @@ local function takeUid(vehicle: Model): number
 	return uid
 end
 
--- Number of player-placed parts (everything except the body and seat)
+-- Number of player-placed parts (everything except the core and seat)
 function Assembly.countParts(vehicle: Model): number
 	local count = 0
 	for _, child in vehicle:GetChildren() do
@@ -34,74 +39,154 @@ function Assembly.countParts(vehicle: Model): number
 	return count
 end
 
--- Creates a part, positions it and welds it to its host.
+-- Vehicle parts that touch the given part (its box made a hair bigger, so flush faces count).
+-- The part itself is in the list if it is already on the vehicle.
+local function touching(vehicle: Model, part: BasePart): { BasePart }
+	local margin = Config.Build.TouchMargin * 2
+	local params = OverlapParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { vehicle }
+	return workspace:GetPartBoundsInBox(part.CFrame, part.Size + Vector3.new(margin, margin, margin), params)
+end
+
+Assembly.touching = touching
+
+local function weld(part: BasePart, other: BasePart)
+	local joint = Instance.new("WeldConstraint")
+	joint.Part0 = part
+	joint.Part1 = other
+	joint.Parent = part
+end
+
+-- Deletes every weld that has this part on either end
+function Assembly.cutWelds(vehicle: Model, part: BasePart)
+	for _, descendant in vehicle:GetDescendants() do
+		if descendant:IsA("WeldConstraint") and (descendant.Part0 == part or descendant.Part1 == part) then
+			descendant:Destroy()
+		end
+	end
+end
+
+-- Welds a part (already in the vehicle) to everything it touches. Returns how many welds it made.
+function Assembly.weldToTouching(vehicle: Model, part: BasePart): number
+	local count = 0
+	for _, neighbour in touching(vehicle, part) do
+		if neighbour ~= part then
+			weld(part, neighbour)
+			count += 1
+		end
+	end
+	return count
+end
+
+-- Creates a part, positions it and welds it to everything it touches.
 local function attach(vehicle: Model, itemId: string, cframe: CFrame, host: BasePart): BasePart
-	local def = Catalog.Items[itemId]
 	local part = ModuleFactory.create(itemId, false)
 	part.CFrame = cframe
-	part:SetAttribute("Uid", takeUid(vehicle))
-	part:SetAttribute("Host", host:GetAttribute("Uid"))
-	part.Parent = vehicle
-
-	local weld = Instance.new("WeldConstraint")
-	weld.Part0 = part
-	weld.Part1 = host
-	weld.Parent = part
-
-	if def.Kind == "module" and host:GetAttribute("Kind") == "socket" then
-		host:SetAttribute("Occupied", true)
+	if part:GetAttribute("Kind") == "block" then
+		-- blocks always use the core's axes, so resizing and the edit handles line up with the vehicle
+		Grid.squareUp(vehicle.PrimaryPart.CFrame, part)
 	end
-	CollectionService:AddTag(part, def.Kind == "socket" and Config.Tags.Socket or Config.Tags.Module)
+	part:SetAttribute("Uid", takeUid(vehicle))
+
+	part.Parent = vehicle
+	if Assembly.weldToTouching(vehicle, part) == 0 then
+		weld(part, host)
+	end
+
+	CollectionService:AddTag(part, Config.Tags.Module)
 	ModuleSetup.setup(vehicle, part)
 	return part
 end
 
 -- Places one item where the player aimed. Returns true, or false plus a reason to show them.
-function Assembly.place(vehicle: Model, itemId: string, hitPart: BasePart, position: Vector3, normal: Vector3): (boolean, string?)
-	local result = Placement.resolve(vehicle, itemId, hitPart, position, normal)
+function Assembly.place(
+	vehicle: Model,
+	itemId: string,
+	hitPart: BasePart,
+	position: Vector3,
+	normal: Vector3,
+	turns: number?
+): (boolean, string?)
+	local result = Placement.resolve(vehicle, itemId, hitPart, position, normal, turns)
 	if not result.valid then
 		return false, result.reason
 	end
-
-	local needed = if result.socketItemId then 2 else 1
-	if Assembly.countParts(vehicle) + needed > Config.Build.MaxPartsPerVehicle then
+	if Assembly.countParts(vehicle) + 1 > Config.Build.MaxPartsPerVehicle then
 		return false, "Part limit reached"
 	end
 
-	local host = result.host
-	if result.socketItemId then
-		host = attach(vehicle, result.socketItemId, result.socketCFrame, host)
-	end
-	attach(vehicle, itemId, result.cframe, host)
+	attach(vehicle, itemId, result.cframe, result.host)
+	Drivetrain.refresh(vehicle)
 	return true
 end
 
--- Removes a part and everything that hangs off it (a socket takes its module with it).
-function Assembly.remove(vehicle: Model, part: BasePart)
-	local doomed: { [number]: BasePart } = { [part:GetAttribute("Uid")] = part }
-	local changed = true
-	while changed do
-		changed = false
-		for _, child in vehicle:GetChildren() do
-			local uid = child:GetAttribute("Uid")
-			if uid and not doomed[uid] and doomed[child:GetAttribute("Host")] then
-				doomed[uid] = child
-				changed = true
+-- Every part reachable from the core by following welds
+local function connectedToCore(vehicle: Model): { [BasePart]: boolean }
+	local links: { [BasePart]: { BasePart } } = {}
+	local function link(a: BasePart, b: BasePart)
+		links[a] = links[a] or {}
+		links[b] = links[b] or {}
+		table.insert(links[a], b)
+		table.insert(links[b], a)
+	end
+	for _, descendant in vehicle:GetDescendants() do
+		if descendant:IsA("WeldConstraint") then
+			local a, b = descendant.Part0, descendant.Part1
+			if a and b and a:IsDescendantOf(vehicle) and b:IsDescendantOf(vehicle) then
+				link(a, b)
 			end
 		end
 	end
 
-	-- free the socket this part was plugged into
-	local hostUid = part:GetAttribute("Host")
-	for _, child in vehicle:GetChildren() do
-		if child:GetAttribute("Uid") == hostUid and child:GetAttribute("Kind") == "socket" then
-			child:SetAttribute("Occupied", false)
+	local reached: { [BasePart]: boolean } = {}
+	local core = vehicle.PrimaryPart
+	if not core then
+		return reached
+	end
+	reached[core] = true
+	local queue = { core }
+	local head = 1
+	while head <= #queue do
+		local current = queue[head]
+		head += 1
+		for _, neighbour in links[current] or {} do
+			if not reached[neighbour] then
+				reached[neighbour] = true
+				table.insert(queue, neighbour)
+			end
 		end
 	end
+	return reached
+end
 
-	for _, doomedPart in doomed do
-		doomedPart:Destroy()
+-- True when every part of the vehicle can still be reached from the core through welds
+function Assembly.isConnected(vehicle: Model): boolean
+	local reached = connectedToCore(vehicle)
+	for _, child in vehicle:GetChildren() do
+		if child:IsA("BasePart") and child:GetAttribute("Uid") ~= nil and not reached[child] then
+			return false
+		end
 	end
+	return true
+end
+
+-- Removes a part. Anything that was only attached through it comes loose and is removed too.
+-- Returns how many other parts went with it.
+function Assembly.remove(vehicle: Model, part: BasePart): number
+	Assembly.cutWelds(vehicle, part)
+	part:Destroy()
+
+	local reached = connectedToCore(vehicle)
+	local lost = 0
+	for _, child in vehicle:GetChildren() do
+		if child:IsA("BasePart") and child:GetAttribute("Uid") ~= nil and not reached[child] then
+			child:Destroy()
+			lost += 1
+		end
+	end
+	Drivetrain.refresh(vehicle)
+	return lost
 end
 
 return Assembly

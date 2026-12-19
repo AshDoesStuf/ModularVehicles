@@ -8,8 +8,7 @@ local Config = {}
 
 Config.Tags = {
 	Vehicle = "Vehicle",
-	Socket = "VehicleSocket",
-	Module = "VehicleModule",
+	Module = "VehicleModule", -- every placed part, blocks included
 }
 
 Config.Keys = {
@@ -23,6 +22,9 @@ Config.Keys = {
 	RotateRight = Enum.KeyCode.E,
 	Raise = Enum.KeyCode.R,
 	Lower = Enum.KeyCode.T,
+	TurnPart = Enum.KeyCode.G, -- build mode: turn the part you are about to place a quarter turn
+	ScaleUp = Enum.KeyCode.RightBracket, -- build mode, Edit tool: double the selected block
+	ScaleDown = Enum.KeyCode.LeftBracket, -- ... or halve it
 	-- flight: W/S = throttle, A/D = roll while airborne (steer on the ground)
 	NoseUp = Enum.KeyCode.Z,
 	NoseDown = Enum.KeyCode.X,
@@ -32,12 +34,16 @@ Config.Keys = {
 
 Config.Build = {
 	ReachDistance = 120, -- max distance from the player's character to a placement (server-checked)
-	MaxPartsPerVehicle = 64, -- sockets + modules
+	MaxPartsPerVehicle = 200, -- blocks + modules (the core and seat don't count)
 	Density = 0.7, -- every part uses this density so vehicle mass is predictable
-	AutoSocket = true, -- placing a module on a bare surface creates its socket automatically
-	SocketSize = Vector3.new(1.8, 0.3, 1.8),
+	Grid = 1, -- studs. Parts snap to this grid, which starts at the core's low corner
+	OverlapShrink = 0.2, -- a part is checked for overlaps at this much smaller than it really is
+	TouchMargin = 0.1, -- parts closer than this count as touching, and get welded together
+	MinBlockSize = 1, -- smallest a block can be resized to along any axis, in studs
+	MaxBlockSize = 32, -- largest
+	EditCooldown = 0.03, -- seconds between block edits (resizing sends a stream of them)
 	PlaceCooldown = 0.08,
-	AxleDeadzone = 0.12, -- fraction of body length around the middle that counts as "mid" axle
+	AxleDeadzone = 1.5, -- studs either side of the centre of mass that count as the "mid" axle
 	DefaultDrivetrain = "AWD", -- "FWD" | "RWD" | "AWD"
 }
 

@@ -7,8 +7,10 @@
 	  B   toggle build mode (or just the palette when no vehicle exists yet)
 	  F   get in and drive
 	  Y   flip the vehicle upright
+	  G   turn the part you are about to place a quarter turn
 	  Q / E   rotate the vehicle while building,  R / T   raise / lower it
 	  Move tool: click the ground to put the vehicle there
+	  Edit tool: click a block, drag a face handle to resize it, [ and ] halve / double it
 ]]
 
 local CollectionService = game:GetService("CollectionService")
@@ -24,6 +26,7 @@ local Placement = require(Shared.Placement)
 local Remotes = require(Shared.Remotes)
 
 local BuildUI = require(script.Parent.BuildUI)
+local EditTool = require(script.Parent.EditTool)
 local Ghost = require(script.Parent.Ghost)
 local Markers = require(script.Parent.Markers)
 
@@ -35,7 +38,8 @@ local player = Players.LocalPlayer
 local ui
 local panelOpen = true
 local mirror = true
-local tool = { kind = "item", id = "wheel" }
+local turns = 0 -- quarter turns applied to the part being placed
+local tool = { kind = "item", id = "block" }
 local noticeUntil = 0
 
 local function parseTool(key: string)
@@ -46,6 +50,8 @@ local function parseTool(key: string)
 		return { kind = "flag", flag = value }
 	elseif kind == "move" then
 		return { kind = "move" }
+	elseif kind == "edit" then
+		return { kind = "edit" }
 	end
 	return { kind = "remove" }
 end
@@ -93,6 +99,13 @@ local function updateGhosts(vehicle: Model)
 		return
 	end
 
+	if tool.kind == "edit" then
+		Ghost.hideFrom(1)
+		local size = EditTool.describe()
+		setStatus(if size then `Selected {size}: drag a face to resize` else "Click a block to edit it")
+		return
+	end
+
 	local hit = aim(vehicle)
 	if tool.kind ~= "item" or not hit then
 		Ghost.hideFrom(1)
@@ -100,20 +113,26 @@ local function updateGhosts(vehicle: Model)
 		return
 	end
 
-	local result = Placement.resolve(vehicle, tool.id, hit.Instance, hit.Position, hit.Normal)
+	local result = Placement.resolve(vehicle, tool.id, hit.Instance, hit.Position, hit.Normal, turns)
 	if not result.valid then
-		Ghost.hideFrom(1)
+		if result.cframe then
+			-- legal spot, but occupied: show where it would have gone, in red
+			Ghost.show(1, tool.id, result.cframe, false)
+		else
+			Ghost.hideFrom(1)
+		end
+		Ghost.hideFrom(2)
 		setStatus(result.reason)
 		return
 	end
 	Ghost.show(1, tool.id, result.cframe, true)
-	setStatus("Click to place")
+	setStatus("Click to place   [G] turn")
 
 	local twinPart, twinPos, twinNormal
 	if mirror and Catalog.Items[tool.id].Mirrorable then
 		twinPart, twinPos, twinNormal = Placement.mirrorHit(vehicle, hit.Position, hit.Normal)
 	end
-	local twin = twinPart and Placement.resolve(vehicle, tool.id, twinPart, twinPos, twinNormal)
+	local twin = twinPart and Placement.resolve(vehicle, tool.id, twinPart, twinPos, twinNormal, turns)
 	if twin and twin.valid then
 		Ghost.show(2, tool.id, twin.cframe, true)
 	else
@@ -128,6 +147,10 @@ local function onFrame()
 	ui:setVisible(building or (vehicle == nil and panelOpen))
 	ui:setDrivetrain(vehicle and vehicle:GetAttribute("Drivetrain"))
 	Markers.sync(vehicle, building)
+
+	if not building or tool.kind ~= "edit" then
+		EditTool.clear()
+	end
 
 	if building then
 		updateGhosts(vehicle)
@@ -150,13 +173,26 @@ local function onClick()
 		return
 	end
 
+	if tool.kind == "edit" then
+		if EditTool.isHovering() then
+			return -- the click belongs to a handle
+		end
+		local picked = aim(vehicle)
+		if picked and picked.Instance:GetAttribute("Kind") == "block" then
+			EditTool.select(picked.Instance)
+		else
+			EditTool.clear()
+		end
+		return
+	end
+
 	local hit = aim(vehicle)
 	if not hit then
 		return
 	end
 
 	if tool.kind == "item" then
-		Remotes.Place:FireServer(tool.id, hit.Instance, hit.Position, hit.Normal, mirror)
+		Remotes.Place:FireServer(tool.id, hit.Instance, hit.Position, hit.Normal, mirror, turns)
 	elseif tool.kind == "remove" then
 		Remotes.Remove:FireServer(hit.Instance)
 	elseif tool.kind == "flag" and hit.Instance:GetAttribute("Kind") == "wheel" then
@@ -184,8 +220,14 @@ local function onKey(keyCode: Enum.KeyCode)
 	elseif keyCode == keys.Reset and vehicle then
 		Remotes.ResetVehicle:FireServer()
 	elseif vehicle and vehicle:GetAttribute("Building") == true then
-		-- build mode only: nudge the anchored vehicle around
-		if keyCode == keys.RotateLeft then
+		-- build mode only: turn the part in hand, or nudge the anchored vehicle around
+		if tool.kind == "edit" and keyCode == keys.ScaleUp then
+			EditTool.scale(2)
+		elseif tool.kind == "edit" and keyCode == keys.ScaleDown then
+			EditTool.scale(0.5)
+		elseif keyCode == keys.TurnPart then
+			turns = (turns + 1) % 4
+		elseif keyCode == keys.RotateLeft then
 			sendTransform("rotate", 1)
 		elseif keyCode == keys.RotateRight then
 			sendTransform("rotate", -1)
@@ -213,6 +255,16 @@ function BuildController.init()
 			Remotes.SetDrivetrain:FireServer(mode)
 		end,
 		onTransform = sendTransform,
+		onEdit = function(kind, value)
+			if kind == "rotate" then
+				EditTool.rotate(value)
+			elseif kind == "scale" then
+				EditTool.scale(value)
+			end
+		end,
+		onTurn = function()
+			turns = (turns + 1) % 4
+		end,
 		onDrive = function()
 			Remotes.EnterVehicle:FireServer()
 		end,
@@ -220,7 +272,10 @@ function BuildController.init()
 			Remotes.DestroyVehicle:FireServer()
 		end,
 	})
-	ui:setSelected("item:wheel")
+	EditTool.init(ui.gui, function()
+		return mirror
+	end)
+	ui:setSelected("item:block")
 	ui:setMirror(mirror)
 
 	Remotes.Notify.OnClientEvent:Connect(function(text)

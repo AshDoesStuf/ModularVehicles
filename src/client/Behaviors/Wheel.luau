@@ -31,6 +31,7 @@ local Wheel = {}
 
 local DEFAULT_RADIUS = 1.6
 local CENTRE_BAND = 0.5 -- wheels this close to the centre line don't take part in anti-roll bars
+local MIN_LEVER_ARM = 0.5 -- keeps a wheel right under the centre of mass from taking all the weight
 
 local function ackermann(nominal: number, localX: number, wheelbase: number): number
 	-- Turning left (positive) the left wheels (negative X) are on the inside and steer more.
@@ -60,18 +61,12 @@ function Wheel.prepare(ctx, wheels)
 		return
 	end
 
-	-- Suspension sized so each wheel's share of the weight compresses the spring to
-	-- (travel - gap), which leaves the wheel just above the ground at rest.
-	local gravity = workspace.Gravity
-	local sprungMass = ctx.mass / count
-	local restCompression = math.max(ctx.springTravel - drive.RideGap, 0.05)
-	local stiffness = sprungMass * gravity / restCompression
-	local damping = 2 * ctx.dampingRatio * math.sqrt(stiffness * sprungMass)
-	ctx.sprungMass = sprungMass
-	ctx.restLoad = sprungMass * gravity
-
-	-- pass 1: rays and spring forces
-	local steerZ, steerCount, fixedZ, fixedCount = 0, 0, 0, 0
+	-- pass 0: where each wheel sits, and how much of the weight it carries. The vehicle can be any
+	-- shape, so the load is shared by the lever rule: a wheel close to the centre of mass carries
+	-- more than one far from it. (With the centre of mass midway, that is an even split.)
+	local centre = ctx.cf:PointToObjectSpace(ctx.body.AssemblyCenterOfMass)
+	ctx.centreX = centre.X
+	local totalShare, zMin, zMax = 0, math.huge, -math.huge
 	for _, wheel in wheels do
 		local state = Util.state(ctx, wheel)
 		if not state.localX then
@@ -79,6 +74,32 @@ function Wheel.prepare(ctx, wheels)
 			state.localX, state.localZ = localPosition.X, localPosition.Z
 			state.axle = Drivetrain.axleOf(ctx.body, wheel)
 		end
+		local offsetX, offsetZ = state.localX - centre.X, state.localZ - centre.Z
+		state.share = 1 / math.max(math.sqrt(offsetX * offsetX + offsetZ * offsetZ), MIN_LEVER_ARM)
+		totalShare += state.share
+		zMin, zMax = math.min(zMin, state.localZ), math.max(zMax, state.localZ)
+	end
+
+	-- Suspension sized so each wheel's share of the weight compresses the spring to
+	-- (travel - gap), which leaves the wheel just above the ground at rest.
+	local gravity = workspace.Gravity
+	local restCompression = math.max(ctx.springTravel - drive.RideGap, 0.05)
+	local stiffnessTotal = 0
+	for _, wheel in wheels do
+		local state = ctx.state[wheel]
+		local sprungMass = ctx.mass * state.share / totalShare
+		state.sprungMass = sprungMass
+		state.restLoad = sprungMass * gravity
+		state.stiffness = state.restLoad / restCompression
+		state.damping = 2 * ctx.dampingRatio * math.sqrt(state.stiffness * sprungMass)
+		stiffnessTotal += state.stiffness
+	end
+	local meanStiffness = stiffnessTotal / count
+
+	-- pass 1: rays and spring forces
+	local steerZ, steerCount, fixedZ, fixedCount = 0, 0, 0, 0
+	for _, wheel in wheels do
+		local state = ctx.state[wheel]
 		if wheel:GetAttribute("Steers") then
 			steerZ += state.localZ
 			steerCount += 1
@@ -105,14 +126,14 @@ function Wheel.prepare(ctx, wheels)
 			state.compression = state.length - hit.Distance
 			state.pointVelocity = ctx.body:GetVelocityAtPosition(hit.Position)
 			state.spring = math.max(
-				stiffness * state.compression - damping * state.pointVelocity:Dot(hit.Normal),
+				state.stiffness * state.compression - state.damping * state.pointVelocity:Dot(hit.Normal),
 				0
 			)
 		end
 	end
 
-	-- wheelbase: steered axle to fixed axle (or a guess from the body length)
-	ctx.wheelbase = ctx.body.Size.Z * 0.6
+	-- wheelbase: steered axle to fixed axle (or, failing that, how far apart the wheels are)
+	ctx.wheelbase = math.max(zMax - zMin, 6)
 	if steerCount > 0 and fixedCount > 0 then
 		ctx.wheelbase = math.max(math.abs(steerZ / steerCount - fixedZ / fixedCount), 1)
 	end
@@ -122,17 +143,17 @@ function Wheel.prepare(ctx, wheels)
 	local axles = {}
 	for _, wheel in wheels do
 		local state = ctx.state[wheel]
-		if state.hit and math.abs(state.localX) > CENTRE_BAND then
+		if state.hit and math.abs(state.localX - ctx.centreX) > CENTRE_BAND then
 			local axle = axles[state.axle]
 			if not axle then
 				axle = { left = {}, right = {} }
 				axles[state.axle] = axle
 			end
-			local side = if state.localX < 0 then axle.left else axle.right
+			local side = if state.localX < ctx.centreX then axle.left else axle.right
 			table.insert(side, state)
 		end
 	end
-	local barStiffness = stiffness * Config.Tyre.AntiRoll
+	local barStiffness = meanStiffness * Config.Tyre.AntiRoll
 	for _, axle in axles do
 		if #axle.left > 0 and #axle.right > 0 then
 			local transfer = barStiffness * (meanCompression(axle.left) - meanCompression(axle.right))
@@ -184,7 +205,7 @@ function Wheel.step(ctx, wheel: BasePart, dt: number)
 		local target = -ctx.steer * maxAngle
 		local response = drive.SteerResponse * ctx.steerResponseScale
 		state.angle = current + (target - current) * math.min(1, dt * response)
-		steerAngle = ackermann(state.angle, state.localX, ctx.wheelbase)
+		steerAngle = ackermann(state.angle, state.localX - ctx.centreX, ctx.wheelbase)
 	end
 	Telemetry.recordSteer(wheel, steerAngle)
 
@@ -196,7 +217,7 @@ function Wheel.step(ctx, wheel: BasePart, dt: number)
 
 	local normal = hit.Normal
 	local load = state.spring
-	local sprungMass = ctx.sprungMass
+	local sprungMass = state.sprungMass
 	local pointVelocity = state.pointVelocity
 
 	-- the direction this wheel rolls in (body forward flattened onto the ground, then steered)
@@ -240,7 +261,7 @@ function Wheel.step(ctx, wheel: BasePart, dt: number)
 	end
 
 	-- grip available: friction coefficient falls a little as the wheel gets heavier
-	local loadRatio = math.clamp((ctx.restLoad / math.max(load, 1)) ^ tyre.LoadSensitivity, 0.7, 1.4)
+	local loadRatio = math.clamp((state.restLoad / math.max(load, 1)) ^ tyre.LoadSensitivity, 0.7, 1.4)
 	local limit = drive.Friction * loadRatio * load * gripScale
 	if limit < 1e-3 then
 		force.Force = normal * load

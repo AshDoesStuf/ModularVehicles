@@ -5,9 +5,10 @@
 
 	handlers = {
 	  onSpawn(bodyId), onTool(toolKey), onMirror(enabled),
-	  onDrivetrain(mode), onDrive(), onDestroy(), onTransform(kind, sign),
+	  onDrivetrain(mode), onTurn(), onDrive(), onDestroy(), onTransform(kind, sign),
+	  onEdit(kind, value),  -- ("rotate", "X"|"Y"|"Z") or ("scale", 2|0.5)
 	}
-	Tool keys: "item:<catalogId>", "remove", "move", "flag:Driven", "flag:Steers".
+	Tool keys: "item:<catalogId>", "remove", "edit", "move", "flag:Driven", "flag:Steers".
 ]]
 
 local Players = game:GetService("Players")
@@ -55,27 +56,20 @@ function BuildUI.new(handlers)
 	self.panel = panel
 
 	self:_header("VEHICLE BUILDER   [B]")
-	self.status = self:_label("Spawn a body to start", Color3.fromRGB(200, 205, 215))
+	self.status = self:_label("Pick a core to start", Color3.fromRGB(200, 205, 215))
 
-	self:_header("1. BODY")
+	self:_header("1. START WITH A CORE")
 	local bodies = self:_grid(3)
-	for _, id in { "small", "medium", "large" } do
+	for _, id in { "core", "chassis", "deck" } do
 		self:_button(bodies, Catalog.Bodies[id].Name, NORMAL, function()
 			handlers.onSpawn(id)
 		end)
 	end
 
-	-- sockets are optional (modules make their own), so the list starts collapsed
-	local socketHeader = self:_grid(1)
-	local sockets = self:_grid(2)
-	sockets.Visible = false
-	local socketToggle
-	socketToggle = self:_button(socketHeader, "2. Sockets (optional)  [+]", NORMAL, function()
-		sockets.Visible = not sockets.Visible
-		socketToggle.Text = if sockets.Visible then "2. Sockets (optional)  [-]" else "2. Sockets (optional)  [+]"
-	end)
-	for _, id in Catalog.Palette.Sockets do
-		self:_toolButton(sockets, "item:" .. id, Catalog.Items[id].Name, handlers.onTool)
+	self:_header("2. BLOCKS")
+	local blocks = self:_grid(2)
+	for _, id in Catalog.Palette.Blocks do
+		self:_toolButton(blocks, "item:" .. id, Catalog.Items[id].Name, handlers.onTool)
 	end
 
 	self:_header("3. MODULES")
@@ -95,6 +89,7 @@ function BuildUI.new(handlers)
 	self:_header("TOOLS")
 	local tools = self:_grid(2)
 	self:_toolButton(tools, "remove", "Remove", handlers.onTool)
+	self:_toolButton(tools, "edit", "Edit block", handlers.onTool)
 	self:_toolButton(tools, "flag:Driven", "Toggle Driven", handlers.onTool)
 	self:_toolButton(tools, "flag:Steers", "Toggle Steers", handlers.onTool)
 	self.mirrorButton = self:_button(tools, "Mirror: ON", SELECTED, function()
@@ -103,6 +98,22 @@ function BuildUI.new(handlers)
 		handlers.onMirror(self.mirror)
 	end)
 	self.mirror = true
+	self:_button(tools, "Turn part  [G]", NORMAL, handlers.onTurn)
+
+	self:_header("EDIT SELECTED BLOCK")
+	local edit = self:_grid(2)
+	for _, axis in { "X", "Y", "Z" } do
+		local hint = if axis == "X" then "across" elseif axis == "Y" then "up" else "along"
+		self:_button(edit, `Rotate {axis} ({hint})`, NORMAL, function()
+			handlers.onEdit("rotate", axis)
+		end)
+	end
+	self:_button(edit, "Scale x2  []]", NORMAL, function()
+		handlers.onEdit("scale", 2)
+	end)
+	self:_button(edit, "Scale x1/2  [[]", NORMAL, function()
+		handlers.onEdit("scale", 0.5)
+	end)
 
 	self:_header("MOVE VEHICLE")
 	local move = self:_grid(2)
@@ -125,7 +136,7 @@ function BuildUI.new(handlers)
 	self:_button(actions, "Get in and drive  [F]", ACTION, handlers.onDrive)
 	self:_button(actions, "Destroy vehicle", DANGER, handlers.onDestroy)
 
-	self:_label("Click a surface to place. Modules snap into sockets, or onto bare surface (a socket is made for you). Mirror copies wheels and wings to the other side. With the Move tool, click the ground to drop the vehicle there. Y flips it upright.", Color3.fromRGB(140, 148, 165))
+	self:_label("Build anything: click any face of any part to attach a block or module to it. Parts snap to a grid, turn with G, and go red when something is in the way. Mirror copies parts to the other side of the vehicle. Remove a part and anything only held by it falls off. Edit block: click a block, drag a face to resize it, rotate or scale it with the buttons. With the Move tool, click the ground to drop the vehicle there. Y flips it upright.", Color3.fromRGB(140, 148, 165))
 	return self
 end
 

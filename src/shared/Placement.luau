@@ -4,16 +4,21 @@
 	The client uses it for the ghost preview, the server uses the same code to validate and build,
 	so what you see is what you get.
 
+	Every part attaches to a flat face of a part that is already on the vehicle. The face's normal
+	is snapped to the nearest axis of the core, the item is turned to lie flat on it, and its
+	position on the face is snapped to the build grid (see Grid).
+
 	resolve() returns a table:
 	  valid        boolean
 	  reason       string (when invalid)
-	  cframe       where the item goes
-	  host         the part it gets welded to
-	  socketItemId / socketCFrame   present when a socket must be auto-created first
+	  cframe       where the item goes (also given for "something is in the way", so the ghost can
+	               be drawn red where it would have gone)
+	  host         the part under the cursor
 ]]
 
-local Config = require(script.Parent.Config)
 local Catalog = require(script.Parent.Catalog)
+local Config = require(script.Parent.Config)
+local Grid = require(script.Parent.Grid)
 local ModuleFactory = require(script.Parent.ModuleFactory)
 
 local Placement = {}
@@ -22,21 +27,37 @@ local function invalid(reason: string)
 	return { valid = false, reason = reason }
 end
 
--- A frame sitting on the surface: Y = surface normal, Z = "back" of the vehicle projected onto it.
-local function surfaceFrame(body: BasePart, position: Vector3, normal: Vector3): CFrame
-	local up = normal.Unit
-	local forward = body.CFrame.LookVector
-	forward = forward - up * forward:Dot(up)
-	if forward.Magnitude < 0.05 then
-		-- surface faces the nose or tail, so use the body's up direction instead
-		forward = body.CFrame.UpVector
-		forward = forward - up * forward:Dot(up)
+-- Does anything on the vehicle (other than `ignore`) already occupy this spot?
+-- Also used by block editing, which passes the block being edited as `ignore`.
+local function blocked(vehicle: Model, cframe: CFrame, size: Vector3, ignore: BasePart?): boolean
+	local shrink = Config.Build.OverlapShrink
+	local probe = Vector3.new(
+		math.max(size.X - shrink, 0.05),
+		math.max(size.Y - shrink, 0.05),
+		math.max(size.Z - shrink, 0.05)
+	)
+	local params = OverlapParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { vehicle }
+	for _, part in workspace:GetPartBoundsInBox(cframe, probe, params) do
+		if part ~= ignore then
+			return true
+		end
 	end
-	forward = forward.Unit
-	return CFrame.fromMatrix(position, forward:Cross(up), up)
+	return false
 end
 
-function Placement.resolve(vehicle: Model, itemId: string, hitPart: BasePart?, hitPos: Vector3, hitNormal: Vector3)
+Placement.isBlocked = blocked
+
+-- `turns` is how many quarter turns to spin the item on the face it lands on (0..3)
+function Placement.resolve(
+	vehicle: Model,
+	itemId: string,
+	hitPart: BasePart?,
+	hitPos: Vector3,
+	hitNormal: Vector3,
+	turns: number?
+)
 	local def = Catalog.Items[itemId]
 	if not def then
 		return invalid("Unknown item")
@@ -45,47 +66,52 @@ function Placement.resolve(vehicle: Model, itemId: string, hitPart: BasePart?, h
 	if not body or not hitPart or not hitPart:IsDescendantOf(vehicle) then
 		return invalid("Aim at your vehicle")
 	end
-
-	local hitKind = hitPart:GetAttribute("Kind")
-	local mountInverse = ModuleFactory.mountCFrame(itemId):Inverse()
-
-	-- Sockets go anywhere on the vehicle surface (except on other sockets)
-	if def.Kind == "socket" then
-		if hitKind == "socket" then
-			return invalid("Can't put a socket on a socket")
-		end
-		local frame = surfaceFrame(body, hitPos, hitNormal)
-		return { valid = true, cframe = frame * mountInverse, host = hitPart }
+	if hitPart:GetAttribute("Kind") == "seat" then
+		return invalid("Can't build on the seat")
+	end
+	if hitPart:IsA("Part") and hitPart.Shape ~= Enum.PartType.Block then
+		return invalid("Can't attach to a round part")
 	end
 
-	-- Modules snap into a matching, free socket
-	if hitKind == "socket" then
-		local socketType = hitPart:GetAttribute("SocketType")
-		if socketType ~= def.SocketType then
-			return invalid(`That is a {socketType} socket, {def.Name} needs a {def.SocketType} socket`)
-		end
-		if hitPart:GetAttribute("Occupied") then
-			return invalid("Socket already in use")
-		end
-		local frame = hitPart.CFrame * ModuleFactory.socketPointCFrame()
-		return { valid = true, cframe = frame * mountInverse, host = hitPart }
+	-- everything below happens in the core's own space, where the grid axes are X / Y / Z
+	local core = body.CFrame
+	local normalAxis, normal = Grid.dominant(core:VectorToObjectSpace(hitNormal))
+	if def.Module == "wheel" and normalAxis == "Y" then
+		return invalid("Wheels mount on the sides")
 	end
 
-	-- ...or onto a bare surface, which creates the socket for you
-	if not Config.Build.AutoSocket then
-		return invalid(`Aim at a {def.SocketType} socket`)
+	-- the plane of the face being attached to
+	local relative = core:ToObjectSpace(hitPart.CFrame)
+	local faceCoordinate = relative.Position[normalAxis]
+		+ normal[normalAxis] * Grid.reach(relative, hitPart.Size, normalAxis)
+
+	-- a frame lying on that face: Y out of it, Z towards the back of the vehicle where it can be
+	local forward = Vector3.new(0, 0, -1)
+	forward -= normal * forward:Dot(normal)
+	if forward.Magnitude < 0.05 then
+		-- the face points at the nose or tail, so use "up" instead
+		forward = Vector3.yAxis - normal * Vector3.yAxis:Dot(normal)
 	end
-	local socketItemId = "socket_" .. def.SocketType
-	local frame = surfaceFrame(body, hitPos, hitNormal)
-	local socketCFrame = frame * ModuleFactory.mountCFrame(socketItemId):Inverse()
-	local moduleFrame = socketCFrame * ModuleFactory.socketPointCFrame()
-	return {
-		valid = true,
-		cframe = moduleFrame * mountInverse,
-		host = hitPart,
-		socketItemId = socketItemId,
-		socketCFrame = socketCFrame,
-	}
+	forward = forward.Unit
+	local orientation = CFrame.fromMatrix(Vector3.zero, forward:Cross(normal), normal)
+		* CFrame.Angles(0, ((turns or 0) % 4) * math.pi / 2, 0)
+
+	-- snap the footprint to the grid along the two directions lying on the face
+	local footX, footZ = ModuleFactory.footprint(itemId)
+	local axisX = Grid.dominant(orientation.RightVector)
+	local axisZ = Grid.dominant(orientation.LookVector)
+	local origin = -body.Size / 2
+	local contact = core:PointToObjectSpace(hitPos)
+
+	local position = Grid.with(contact, normalAxis, faceCoordinate)
+	position = Grid.with(position, axisX, Grid.snap(contact[axisX], footX, origin[axisX]))
+	position = Grid.with(position, axisZ, Grid.snap(contact[axisZ], footZ, origin[axisZ]))
+
+	local cframe = core * CFrame.new(position) * orientation * ModuleFactory.mountCFrame(itemId):Inverse()
+	if blocked(vehicle, cframe, def.Size) then
+		return { valid = false, reason = "Something is in the way", cframe = cframe, host = hitPart }
+	end
+	return { valid = true, cframe = cframe, host = hitPart }
 end
 
 -- Mirror a hit across the vehicle's centre plane (left <-> right) and find what is under it.
