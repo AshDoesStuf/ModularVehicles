@@ -222,24 +222,4 @@ function BlockEditor.moveTo(vehicle: Model, part: BasePart, axis: string, target
 	return false, lastReason
 end
 
--- The block on the other side of the vehicle that mirrors this one, if there is one. Work this out
--- before editing, since it compares the two as they are now.
-function BlockEditor.twinOf(vehicle: Model, part: BasePart): BasePart?
-	local core = vehicle.PrimaryPart.CFrame
-	local centre, size = Grid.measure(core, part)
-	if math.abs(centre.X) < 0.05 then
-		return nil -- on the centre line: it is its own twin
-	end
-	local wanted = Vector3.new(-centre.X, centre.Y, centre.Z)
-	for _, other in vehicle:GetChildren() do
-		if other ~= part and other:IsA("BasePart") and other:GetAttribute("Kind") == part:GetAttribute("Kind") then
-			local otherCentre, otherSize = Grid.measure(core, other)
-			if (otherCentre - wanted).Magnitude < 0.1 and (otherSize - size).Magnitude < 0.1 then
-				return other
-			end
-		end
-	end
-	return nil
-end
-
 return BlockEditor

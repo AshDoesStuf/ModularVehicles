@@ -4,7 +4,8 @@
 	drag handles on its faces, and sends edits to the server. The server decides whether an edit
 	is legal; this module only asks.
 
-	  EditTool.init(gui, getMirror)   gui = BuildUI's ScreenGui (handles live there)
+	  EditTool.init(gui, getMirror)   gui = BuildUI's ScreenGui (handles live there); getMirror returns
+	                                  false, or the plane edits are mirrored across (see Mirror)
 	  EditTool.select(part) / .clear() / .selected()
 	  EditTool.rotate(axis)           quarter turn around a core axis ("X" | "Y" | "Z")
 	  EditTool.scale(factor)          2 or 0.5
@@ -35,7 +36,7 @@ local EditTool = {}
 local SEND_INTERVAL = 0.1 -- seconds between resize messages while dragging
 
 local player = Players.LocalPlayer
-local getMirror: () -> boolean
+local getMirror: () -> any -- false, or the plane to mirror edits across (see Mirror)
 local handles: Handles
 local arcs: ArcHandles
 local mode = "resize" -- which block handles show: "resize" | "rotate"
@@ -75,8 +76,9 @@ local function myVehicle(): Model?
 	return nil
 end
 
-local function mirrorOn(): boolean
-	return getMirror ~= nil and getMirror() == true
+-- What an edit tells the server about mirroring: false, or the plane
+local function mirrorOn(): any
+	return if getMirror ~= nil then getMirror() else false
 end
 
 -- Which core axis and direction a handle face points along
@@ -129,7 +131,7 @@ local function applyVisibility()
 	end
 end
 
-function EditTool.init(gui: ScreenGui, mirrorGetter: () -> boolean)
+function EditTool.init(gui: ScreenGui, mirrorGetter: () -> any)
 	getMirror = mirrorGetter
 
 	outline = Instance.new("Highlight")

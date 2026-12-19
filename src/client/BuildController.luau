@@ -12,8 +12,8 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Vehicles")
-local Catalog = require(Shared.Catalog)
 local Config = require(Shared.Config)
+local Mirror = require(Shared.Mirror)
 local Placement = require(Shared.Placement)
 local Remotes = require(Shared.Remotes)
 
@@ -30,7 +30,8 @@ local NOTICE_SECONDS = 3
 local player = Players.LocalPlayer
 local ui
 local panelOpen = true
-local mirror = true
+local mirrorOn = true
+local mirrorPlane = Config.Mirror.DefaultPlane -- one of Mirror.PLANES
 local turns = 0 -- how many times the turn key has been pressed for the part being placed
 local tool = { kind = "item", id = "block" }
 local state = "build"
@@ -64,6 +65,23 @@ local function setState(name: string)
 	tool = parseTool(toolKeys[name])
 	ui:setState(name)
 	ui:setSelected(toolKeys[name])
+end
+
+-- What the server is told: false, or the plane to mirror across
+local function mirrorArg(): any
+	return if mirrorOn then mirrorPlane else false
+end
+
+local function setMirror(enabled: boolean)
+	mirrorOn = enabled
+	ui:setMirror(mirrorOn, mirrorPlane)
+end
+
+-- Steps to the next plane. It also turns mirroring on, so the key always does something you can see.
+local function nextMirrorPlane()
+	local index = table.find(Mirror.PLANES, mirrorPlane) or 0
+	mirrorPlane = Mirror.PLANES[index % #Mirror.PLANES + 1]
+	setMirror(true)
 end
 
 local function myVehicle(): Model?
@@ -101,7 +119,7 @@ local function setStatus(text: string)
 	end
 end
 
--- Ghost preview for the item under the cursor (and its mirror twin)
+-- Ghost preview for the item under the cursor (and its mirror copies)
 local function updateGhosts(vehicle: Model)
 	if tool.kind == "move" then
 		Ghost.hideFrom(1)
@@ -137,18 +155,19 @@ local function updateGhosts(vehicle: Model)
 		return
 	end
 	Ghost.show(1, tool.id, result.cframe, true)
-	setStatus("Click to place   [G] turn")
 
-	local twinPart, twinPos, twinNormal
-	if mirror and Catalog.Items[tool.id].Mirrorable then
-		twinPart, twinPos, twinNormal = Placement.mirrorHit(vehicle, hit.Position, hit.Normal)
+	-- the copies land on whichever parts mirror the one under the cursor
+	local plane = if mirrorOn then mirrorPlane else nil
+	local copies, missing = Mirror.targets(vehicle, tool.id, hit.Instance, hit.Position, hit.Normal, turns, plane)
+	local shown = 1
+	for _, copy in copies do
+		if copy.result.valid then
+			shown += 1
+			Ghost.show(shown, tool.id, copy.result.cframe, true)
+		end
 	end
-	local twin = twinPart and Placement.resolve(vehicle, tool.id, twinPart, twinPos, twinNormal, turns)
-	if twin and twin.valid then
-		Ghost.show(2, tool.id, twin.cframe, true)
-	else
-		Ghost.hideFrom(2)
-	end
+	Ghost.hideFrom(shown + 1)
+	setStatus(if missing then `Click to place   [G] turn   (mirror: {missing})` else "Click to place   [G] turn")
 end
 
 -- Steps the part in hand to its next way round (spin, tip over, stand on end...)
@@ -164,15 +183,23 @@ local function currentHints()
 	local function add(key: any, text: string)
 		table.insert(list, { key = key, text = text })
 	end
+	-- mirroring applies to placing, removing, editing and the wheel flags
+	local function addMirror()
+		add(keys.Mirror, if mirrorOn then `Mirror: {Mirror.LABELS[mirrorPlane]}` else "Mirror: off")
+		add({ Enum.KeyCode.LeftShift, keys.Mirror }, "Switch plane")
+	end
 
 	if state == "build" then
 		add("LMB", if tool.kind == "remove" then "Remove" else "Place")
 		add(keys.TurnPart, "Turn part")
+		addMirror()
 	elseif state == "edit" then
 		local grab = if EditTool.mode() == "resize" then "Drag to move / resize" else "Drag to move / rotate"
 		add("LMB", if EditTool.selected() then grab else "Select part")
+		addMirror()
 	elseif state == "wheels" then
 		add("LMB", if tool.kind == "flag" then `Toggle {tool.flag}` else "Toggle")
+		addMirror()
 	elseif state == "move" then
 		add("LMB", "Move here")
 		add({ keys.RotateLeft, keys.RotateRight }, "Rotate")
@@ -250,11 +277,11 @@ local function onClick()
 	end
 
 	if tool.kind == "item" then
-		Remotes.Place:FireServer(tool.id, hit.Instance, hit.Position, hit.Normal, mirror, turns)
+		Remotes.Place:FireServer(tool.id, hit.Instance, hit.Position, hit.Normal, mirrorArg(), turns)
 	elseif tool.kind == "remove" then
-		Remotes.Remove:FireServer(hit.Instance)
+		Remotes.Remove:FireServer(hit.Instance, mirrorArg())
 	elseif tool.kind == "flag" and hit.Instance:GetAttribute("Kind") == "wheel" then
-		Remotes.ToggleFlag:FireServer(hit.Instance, tool.flag)
+		Remotes.ToggleFlag:FireServer(hit.Instance, tool.flag, mirrorArg())
 	end
 end
 
@@ -298,6 +325,15 @@ local function onKey(keyCode: Enum.KeyCode)
 		killMomentum(vehicle)
 		Remotes.ResetVehicle:FireServer()
 	elseif vehicle and vehicle:GetAttribute("Building") == true then
+		if keyCode == keys.Mirror then
+			if UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) or UserInputService:IsKeyDown(Enum.KeyCode.RightShift) then
+				nextMirrorPlane()
+			else
+				setMirror(not mirrorOn)
+			end
+			return
+		end
+
 		for name, key in keys.States do
 			if keyCode == key then
 				setState(name)
@@ -355,9 +391,8 @@ function BuildController.init()
 			ui:setSelected(key)
 		end,
 		onState = setState,
-		onMirror = function(enabled)
-			mirror = enabled
-		end,
+		onMirror = setMirror,
+		onMirrorPlane = nextMirrorPlane,
 		onDrivetrain = function(mode)
 			Remotes.SetDrivetrain:FireServer(mode)
 		end,
@@ -380,12 +415,10 @@ function BuildController.init()
 			Remotes.DestroyVehicle:FireServer()
 		end,
 	})
-	EditTool.init(ui.gui, function()
-		return mirror
-	end)
+	EditTool.init(ui.gui, mirrorArg)
 	setState("build")
 	setEditMode("resize")
-	ui:setMirror(mirror)
+	ui:setMirror(mirrorOn, mirrorPlane)
 
 	Remotes.Notify.OnClientEvent:Connect(function(text)
 		noticeUntil = os.clock() + NOTICE_SECONDS

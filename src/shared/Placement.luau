@@ -193,32 +193,6 @@ function Placement.resolve(
 	return { valid = true, cframe = cframe, host = hitPart }
 end
 
--- Mirror a hit across the vehicle's centre plane (left <-> right) and find what is under it.
--- Returns hitPart, position, normal or nil when the hit is on the centre line or misses.
-function Placement.mirrorHit(vehicle: Model, hitPos: Vector3, hitNormal: Vector3)
-	local body = vehicle.PrimaryPart
-	if not body then
-		return nil
-	end
-	local cf = body.CFrame
-	local localPos = cf:PointToObjectSpace(hitPos)
-	if math.abs(localPos.X) < 0.75 then
-		return nil
-	end
-	local localNormal = cf:VectorToObjectSpace(hitNormal)
-	local mirroredPos = cf:PointToWorldSpace(Vector3.new(-localPos.X, localPos.Y, localPos.Z))
-	local mirroredNormal = cf:VectorToWorldSpace(Vector3.new(-localNormal.X, localNormal.Y, localNormal.Z))
-
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Include
-	params.FilterDescendantsInstances = { vehicle }
-	local result = workspace:Raycast(mirroredPos + mirroredNormal * 2, -mirroredNormal * 4, params)
-	if not result then
-		return nil
-	end
-	return result.Instance, result.Position, result.Normal
-end
-
 -- Cheap sanity check used by the server: is the claimed hit point actually on the part?
 function Placement.hitIsPlausible(part: BasePart, position: Vector3): boolean
 	local localPos = part.CFrame:PointToObjectSpace(position)

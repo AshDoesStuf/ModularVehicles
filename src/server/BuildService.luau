@@ -12,6 +12,7 @@ local Config = require(Shared.Config)
 local Catalog = require(Shared.Catalog)
 local Placement = require(Shared.Placement)
 local Drivetrain = require(Shared.Drivetrain)
+local Mirror = require(Shared.Mirror)
 local Remotes = require(Shared.Remotes)
 
 local Assembly = require(script.Parent.Assembly)
@@ -122,25 +123,28 @@ local function onPlace(
 		return
 	end
 
+	-- `mirror` is false or a plane (see Mirror). The copies are worked out first, while the
+	-- vehicle is still as the player saw it
+	local copies, missing = Mirror.targets(vehicle, itemId, part, position, normal, turns, Mirror.normalize(mirror))
+
 	local ok, reason = Assembly.place(vehicle, itemId, part, position, normal, turns)
 	if not ok then
 		notify(player, reason or "Can't place that here")
 		return
 	end
 
-	if mirror == true and Catalog.Items[itemId].Mirrorable then
-		local mirrorPart, mirrorPos, mirrorNormal = Placement.mirrorHit(vehicle, position, normal)
-		if mirrorPart then
-			local mirrorOk, mirrorReason =
-				Assembly.place(vehicle, itemId, mirrorPart, mirrorPos, mirrorNormal, turns)
-			if not mirrorOk then
-				notify(player, "Mirror: " .. (mirrorReason or "can't place"))
-			end
+	for _, copy in copies do
+		local copyOk, copyReason = Assembly.place(vehicle, itemId, copy.host, copy.position, copy.normal, turns)
+		if not copyOk then
+			notify(player, "Mirror: " .. (copyReason or "can't place"))
 		end
+	end
+	if missing then
+		notify(player, "Mirror: " .. missing)
 	end
 end
 
-local function onRemove(player: Player, target: any)
+local function onRemove(player: Player, target: any, mirror: any)
 	local vehicle = buildingVehicle(player)
 	if not vehicle then
 		return
@@ -150,13 +154,23 @@ local function onRemove(player: Player, target: any)
 	if not part or kind == nil or kind == "body" or kind == "seat" then
 		return
 	end
+
+	-- the twins are worked out first, while everything is still where it was
+	local twins = Mirror.twins(vehicle, part, Mirror.normalize(mirror), true)
 	local lost = Assembly.remove(vehicle, part)
+	for _, twin in twins do
+		-- it may already have come loose together with the part it hung off
+		if twin.part:IsDescendantOf(vehicle) then
+			lost += Assembly.remove(vehicle, twin.part)
+		end
+	end
 	if lost > 0 then
 		notify(player, `{lost} loose part{if lost == 1 then "" else "s"} fell off`)
 	end
 end
 
--- Resize / rotate / scale a block, or move any placed part. Arguments after `mirror` depend on `kind`:
+-- Resize / rotate / scale a block, or move any placed part. `mirror` is false or a plane (see Mirror):
+-- the same edit is copied to the part's twins. Arguments after it depend on `kind`:
 --   resize: axis, sign (which face: 1 or -1), extent (the size that face is dragged to)
 --   rotate: axis
 --   scale:  factor (2 or 0.5)
@@ -172,28 +186,29 @@ local function onEditBlock(player: Player, kind: any, target: any, mirror: any, 
 		return
 	end
 
-	-- `flip` is true when the edit is being copied to the mirror twin on the other side
-	local edit: (BasePart, boolean) -> (boolean, string?)
+	-- `flips` is nil for the part itself. For a mirror twin it holds the axes the twin is reflected
+	-- across, and a direction along one of them is reversed
+	local edit: (BasePart, Mirror.Axes?) -> (boolean, string?)
 	if kind == "move" then
 		if not isAxis(a) or (b ~= 1 and b ~= -1) or (part:GetAttribute("Uid") or 0) <= 1 then
 			return
 		end
-		edit = function(block, flip)
-			return BlockEditor.move(vehicle, block, a, if flip and a == "X" then -b else b)
+		edit = function(block, flips)
+			return BlockEditor.move(vehicle, block, a, if flips and flips[a] then -b else b)
 		end
 	elseif kind == "dragto" then
 		if not isAxis(a) or not isFiniteNumber(b) or (part:GetAttribute("Uid") or 0) <= 1 then
 			return
 		end
-		edit = function(block, flip)
-			return BlockEditor.moveTo(vehicle, block, a, if flip and a == "X" then -b else b)
+		edit = function(block, flips)
+			return BlockEditor.moveTo(vehicle, block, a, if flips and flips[a] then -b else b)
 		end
 	elseif kind == "resize" then
 		if not isAxis(a) or (b ~= 1 and b ~= -1) or not isFiniteNumber(c) then
 			return
 		end
-		edit = function(block, flip)
-			return BlockEditor.resize(vehicle, block, a, if flip and a == "X" then -b else b, c)
+		edit = function(block, flips)
+			return BlockEditor.resize(vehicle, block, a, if flips and flips[a] then -b else b, c)
 		end
 	elseif kind == "rotate" then
 		if not isAxis(a) then
@@ -223,14 +238,14 @@ local function onEditBlock(player: Player, kind: any, target: any, mirror: any, 
 		return
 	end
 
-	local twin = if mirror == true then BlockEditor.twinOf(vehicle, part) else nil
-	local ok, reason = edit(part, false)
+	local twins = Mirror.twins(vehicle, part, Mirror.normalize(mirror), false)
+	local ok, reason = edit(part, nil)
 	if not ok then
 		notify(player, reason or "Can't edit that")
 		return
 	end
-	if twin then
-		local twinOk, twinReason = edit(twin, true)
+	for _, twin in twins do
+		local twinOk, twinReason = edit(twin.part, twin.axes)
 		if not twinOk then
 			notify(player, "Mirror: " .. (twinReason or "can't edit"))
 		end
@@ -244,16 +259,23 @@ local function onSetDrivetrain(player: Player, mode: any)
 	end
 end
 
-local function onToggleFlag(player: Player, target: any, flag: any)
+local function onToggleFlag(player: Player, target: any, flag: any, mirror: any)
 	local vehicle = buildingVehicle(player)
 	if not vehicle or (flag ~= "Driven" and flag ~= "Steers") then
 		return
 	end
 	local wheel = ownPart(vehicle, target)
 	if wheel and wheel:GetAttribute("Kind") == "wheel" then
-		wheel:SetAttribute(flag, not wheel:GetAttribute(flag))
+		local value = not wheel:GetAttribute(flag)
+		wheel:SetAttribute(flag, value)
 		-- set by hand: Drivetrain.refresh leaves this wheel's flags alone from now on
 		wheel:SetAttribute("Manual", true)
+
+		-- the wheels that mirror it get the same setting, so a pair never ends up lopsided
+		for _, twin in Mirror.twins(vehicle, wheel, Mirror.normalize(mirror), true) do
+			twin.part:SetAttribute(flag, value)
+			twin.part:SetAttribute("Manual", true)
+		end
 	end
 end
 

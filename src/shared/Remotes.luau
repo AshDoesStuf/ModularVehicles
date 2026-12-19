@@ -7,13 +7,14 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+-- `mirror`, wherever it appears, is false or a plane name from Mirror.PLANES ("X" | "Z" | "Y" | "XZ").
 local NAMES = {
 	"SpawnBody", -- client -> server (bodyId)
 	"Place", -- client -> server (itemId, hitPart, position, normal, mirror, turns)
-	"Remove", -- client -> server (part)
+	"Remove", -- client -> server (part, mirror)
 	"EditBlock", -- client -> server ("resize"|"rotate"|"scale"|"move"|"dragto", part, mirror, a, b, c)
 	"SetDrivetrain", -- client -> server (mode)
-	"ToggleFlag", -- client -> server (wheel, "Driven" | "Steers")
+	"ToggleFlag", -- client -> server (wheel, "Driven" | "Steers", mirror)
 	"SetBuilding", -- client -> server (bool) anchors the vehicle while building
 	"TransformVehicle", -- client -> server ("to", Vector3) | ("rotate", degrees) | ("lift", studs)
 	"EnterVehicle", -- client -> server

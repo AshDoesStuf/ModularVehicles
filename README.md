@@ -22,6 +22,8 @@ Rojo maps `src/shared` -> `ReplicatedStorage.Vehicles`, `src/server` -> `ServerS
 | B            | Toggle build mode (the vehicle is anchored while you build)         |
 | Click        | Place the selected item / remove / toggle a wheel flag              |
 | G            | **Build mode:** cycle the part you are about to place through every way round (blocks can stand on end) |
+| M            | **Build mode:** mirror on / off. Placing, removing, editing and the wheel flags all follow it |
+| Shift + M    | **Build mode:** switch the mirror plane: left / right, front / back, up / down, 4-way |
 | Mouse        | **Edit tool:** drag a part to move it, a cube to resize, a ring to rotate |
 | F            | Get in and drive                                                    |
 | W / S, A / D | Throttle and steering (A / D roll while airborne)                   |
@@ -62,14 +64,19 @@ All keys live in `Config.Keys`.
 - **Welds are a web**: a new part is welded to every part it touches, not just the one you aimed at.
   Remove a part and anything that is now cut off from the core falls off (it is deleted and you get a notice);
   anything still connected another way stays.
-- **Mirror** also places a copy on the opposite side of the core, for items marked `Mirrorable` in the
-  catalog (blocks, wheels and wings). Things on the centre line aren't duplicated.
+- **Mirror** (**M** turns it on / off, **Shift + M** switches plane) repeats what you do on the matching part
+  on the other side: placing, removing, editing blocks, and the wheel _Driven_ / _Steers_ flags. The planes
+  run through the core: left / right (the default), front / back, up / down, or 4-way (left / right and
+  front / back together, so four of everything). A copy goes onto the part that mirrors the one you aimed
+  at, found by position and size rather than by looking at the mirrored spot. If the build isn't symmetric
+  there, that copy is skipped and you get a notice. Only items marked `Mirrorable` in the catalog (blocks,
+  wheels and wings) are placed or removed in pairs, and anything sitting on a plane isn't duplicated.
 - **Editing blocks**: pick the _Edit block_ tool and click a block. Drag one of its face handles to resize
   it along that axis (in whole studs, `Config.Build.MinBlockSize`..`MaxBlockSize`, the opposite face stays
   put). The _Rotate X / Y / Z_ buttons turn it a quarter turn around that vehicle axis (X across, Y up,
   Z along), and _Scale x2_ / _x1/2_ (or `]` / `[`) double or halve all three sizes. Rotating and scaling keep
   the block stuck to the neighbour it is mostly attached to and grow away from it. Mirror applies the same
-  edit to the twin block on the other side. An edit is rejected (and undone) if the block would hit another
+  edit to the twin blocks. An edit is rejected (and undone) if the block would hit another
   part, or if it would cut parts off from the core. Only blocks can be edited, not the core, wheels or other
   modules.
 - **Moving the vehicle**: it is anchored in build mode, so use the _Move tool_ (click the ground), Q / E to rotate,
@@ -121,6 +128,7 @@ src/shared    pure data + geometry, used by both sides
   Remotes       RemoteEvents, created on the server, awaited on the client
   ModuleFactory builds the Part for an item (real or ghost)
   Placement     "where does this go and is it legal?" (face, grid, overlap) - shared by ghost preview and server
+  Mirror        twin lookup and mirrored placements for the mirror planes - shared by ghost preview and server
   VehicleScan   finds the modules that are genuinely attached
   Drivetrain    FWD/RWD/AWD = Driven flag per wheel, axles from the centre of mass
 

@@ -2,7 +2,7 @@
 	Ghost
 	Translucent previews of what is about to be placed. Ghost parts are client-only (kept in a
 	folder outside the vehicle, with queries off) so they never affect the build raycast.
-	Index 1 is the item under the cursor, index 2 is its mirror twin.
+	Index 1 is the item under the cursor, the indexes after it are its mirror copies (up to three).
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")

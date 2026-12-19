@@ -5,6 +5,7 @@
 
 	handlers = {
 	  onSpawn(bodyId), onTool(toolKey), onState(stateId), onEditMode("resize"|"rotate"), onMirror(enabled),
+	  onMirrorPlane(),  -- step to the next mirror plane
 	  onDrivetrain(mode), onTurn(), onDrive(), onDestroy(), onTransform(kind, sign),
 	  onEdit(kind, value),  -- ("rotate", "X"|"Y"|"Z"), ("scale", 2|0.5) or ("nudge", "left"|"right"|"away"|"toward"|"up"|"down")
 	}
@@ -14,7 +15,9 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Catalog = require(ReplicatedStorage:WaitForChild("Vehicles").Catalog)
+local Shared = ReplicatedStorage:WaitForChild("Vehicles")
+local Catalog = require(Shared.Catalog)
+local Mirror = require(Shared.Mirror)
 
 local BuildUI = {}
 BuildUI.__index = BuildUI
@@ -38,6 +41,7 @@ function BuildUI.new(handlers)
 	self.driveButtons = {}
 	self.stateButtons = {}
 	self.mirrorButtons = {}
+	self.planeButtons = {}
 	self.editModeButtons = {}
 	self.sections = {} -- state name -> the gui objects shown only in that state
 	self.section = nil -- state the objects being created belong to (nil = always visible)
@@ -68,13 +72,15 @@ function BuildUI.new(handlers)
 	list.SortOrder = Enum.SortOrder.LayoutOrder
 	self.panel = panel
 
-	local function mirrorButton(parent: Instance)
-		local button = self:_button(parent, "Mirror: ON", SELECTED, function()
-			self.mirror = not self.mirror
-			self:setMirror(self.mirror)
-			handlers.onMirror(self.mirror)
+	-- A pair of buttons: mirroring on / off, and which plane it mirrors across. BuildController owns
+	-- the state and calls setMirror, so the keys and the buttons can't disagree.
+	local function mirrorButtons(parent: Instance)
+		local button = self:_button(parent, "Mirror: ON [M]", SELECTED, function()
+			handlers.onMirror(not self.mirror)
 		end)
 		table.insert(self.mirrorButtons, button)
+		local plane = self:_button(parent, "Plane: L/R", NORMAL, handlers.onMirrorPlane)
+		table.insert(self.planeButtons, plane)
 	end
 	self.mirror = true
 
@@ -110,7 +116,7 @@ function BuildUI.new(handlers)
 	self:_header("TOOLS")
 	local tools = self:_grid(2)
 	self:_toolButton(tools, "remove", "Remove", handlers.onTool)
-	mirrorButton(tools)
+	mirrorButtons(tools)
 	self:_button(tools, "Turn part  [G]", NORMAL, handlers.onTurn)
 	self:_label("Click any face of any part to attach to it. Parts can overlap. Remove a part and anything only held by it falls off.", HINT)
 
@@ -140,7 +146,7 @@ function BuildUI.new(handlers)
 	self:_button(edit, "Scale x1/2", NORMAL, function()
 		handlers.onEdit("scale", 0.5)
 	end)
-	mirrorButton(edit)
+	mirrorButtons(edit)
 
 	-- 3: WHEELS
 	self:_begin("wheels")
@@ -302,10 +308,14 @@ function BuildUI:setSelected(toolKey: string?)
 	end
 end
 
-function BuildUI:setMirror(enabled: boolean)
+function BuildUI:setMirror(enabled: boolean, plane: string)
+	self.mirror = enabled
 	for _, button in self.mirrorButtons do
-		button.Text = if enabled then "Mirror: ON" else "Mirror: OFF"
+		button.Text = if enabled then "Mirror: ON [M]" else "Mirror: OFF [M]"
 		button.BackgroundColor3 = if enabled then SELECTED else NORMAL
+	end
+	for _, button in self.planeButtons do
+		button.Text = `Plane: {Mirror.SHORT[plane]}`
 	end
 end
 

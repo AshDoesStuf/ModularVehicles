@@ -22,6 +22,7 @@ Config.Keys = {
     Raise = Enum.KeyCode.R,
     Lower = Enum.KeyCode.T,
     TurnPart = Enum.KeyCode.G, -- build mode: turn the part you are about to place a quarter turn
+    Mirror = Enum.KeyCode.M, -- build mode: mirror on / off (hold Shift to switch plane: left / right, front / back, up / down, 4-way)
     ScaleUp = Enum.KeyCode.RightBracket, -- build mode, Edit tool: double the selected block
     ScaleDown = Enum.KeyCode.LeftBracket, -- ... or halve it
     -- build mode, Edit state: move the selected part (relative to the camera; Raise / Lower move it up / down)
@@ -59,6 +60,13 @@ Config.Build = {
     PlaceCooldown = 0.08,
     AxleDeadzone = 1.5, -- studs either side of the centre of mass that count as the "mid" axle
     DefaultDrivetrain = "AWD" -- "FWD" | "RWD" | "AWD"
+}
+
+-- Mirroring while building (see Mirror). Planes run through the core's centre.
+Config.Mirror = {
+    DefaultPlane = "X", -- the plane build mode starts on, and what the old on / off flag means: "X" left / right | "Z" front / back | "Y" up / down | "XZ" all four
+    PlaneTolerance = 0.05, -- studs: a part this close to a mirror plane is its own twin, and two copies this close are the same spot
+    MatchTolerance = 0.1 -- studs: how closely a part has to line up with a reflection to count as its twin
 }
 
 -- Moving the vehicle around while building
