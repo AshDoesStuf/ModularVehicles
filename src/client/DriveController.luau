@@ -16,6 +16,7 @@ local Config = require(ReplicatedStorage:WaitForChild("Vehicles").Config)
 local HUD = require(script.Parent.HUD)
 local Hints = require(script.Parent.Hints)
 local VehicleSession = require(script.Parent.VehicleSession)
+local ThrottleLock = require(script.Parent.ThrottleLock)
 
 local DriveController = {}
 
@@ -50,6 +51,7 @@ local function driveHints(ctx)
 	end
 
 	add({ Enum.KeyCode.W, Enum.KeyCode.S }, "Throttle")
+	add(keys.ThrottleLock, if ThrottleLock.isLocked() then "Unlock throttle" else "Lock throttle")
 	add({ Enum.KeyCode.A, Enum.KeyCode.D }, if flies and ctx.groundedWheels == 0 then "Roll" else "Steer")
 	if flies then
 		add({ keys.NoseUp, keys.NoseDown }, "Pitch")
@@ -71,6 +73,7 @@ local function stopSession()
 		session:destroy()
 		session = nil
 	end
+	ThrottleLock.reset()
 	HUD.hide()
 	Hints.clear("drive")
 end
@@ -88,7 +91,7 @@ local function onStep(dt: number)
 
 	local keys = Config.Keys
 	local ctx = session:step(dt, {
-		throttle = seat.ThrottleFloat,
+		throttle = ThrottleLock.apply(seat.ThrottleFloat),
 		steer = seat.SteerFloat,
 		pitch = axis(keys.NoseUp, keys.NoseDown),
 		yaw = axis(keys.YawRight, keys.YawLeft),
@@ -101,6 +104,11 @@ end
 
 function DriveController.init()
 	RunService.Heartbeat:Connect(onStep)
+	UserInputService.InputBegan:Connect(function(input, processed)
+		if not processed and session and input.KeyCode == Config.Keys.ThrottleLock then
+			ThrottleLock.toggle(session.seat.ThrottleFloat)
+		end
+	end)
 end
 
 return DriveController

@@ -27,6 +27,7 @@ Rojo maps `src/shared` -> `ReplicatedStorage.Vehicles`, `src/server` -> `ServerS
 | W / S, A / D | Throttle and steering (A / D roll while airborne)                   |
 | Z / X        | Pitch up / down (vehicles with wings or propellers)                 |
 | Q / E        | Yaw left / right (driving)                                          |
+| C            | Lock the throttle so you can let go of W (S or C again releases it) |
 | Left Shift   | Boost (needs a Turbo module)                                        |
 | Left Ctrl    | Handbrake (needs a Handbrake module)                                |
 | Y            | Flip the vehicle upright                                            |
@@ -100,7 +101,10 @@ Z / X / Q / E / A / D keys add control torque on top (`Flight.luau`). Three thin
   of mass, so it doesn't matter whether the wings ended up ahead of or behind it. Without this a heavy tail
   engine can put the wings ahead of the centre of mass, and the plane then pitches itself over backwards.
 - **Stability** (`AeroStability.luau`): a weathervane pull toward the direction of travel, stronger the faster
-  you go. Holding the pitch key settles at a steady angle of attack instead of rotating forever.
+  you go. Holding the pitch key settles at a steady angle of attack instead of rotating forever. The same
+  idea sideways (`YawStability`, plus always-on `YawDamping`) keeps a plane straight on the ground: with the
+  wheels all in front of the centre of mass and the engine pushing from behind it would otherwise swing its
+  tail round and spin out. A rear wheel also fixes that, and is worth adding to any plane.
 
 Tuning, all in `Config.Flight`: `WingTrim` / `ThrustTrim` (0 turns the trim off), `PitchStability` (0 turns it
 off; higher = nose follows the flight path harder), `PitchDamping`.

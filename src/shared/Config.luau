@@ -15,6 +15,7 @@ Config.Keys = {
     Reset = Enum.KeyCode.Y, -- flip the vehicle upright where it stands
     Boost = Enum.KeyCode.LeftShift, -- needs a Turbo module
     Handbrake = Enum.KeyCode.LeftControl, -- needs a Handbrake module
+    ThrottleLock = Enum.KeyCode.C, -- driving: keep the current throttle without holding W (S or this key again releases it)
     -- build mode: move the (anchored) vehicle around
     RotateLeft = Enum.KeyCode.Q,
     RotateRight = Enum.KeyCode.E,
@@ -110,6 +111,7 @@ Config.Tyre = {
 Config.Air = {
     Density = 0.15,
     LiftSlope = 5.5, -- lift coefficient per radian of angle of attack
+    Incidence = math.rad(3), -- wings are mounted nose-up by this much, so a plane sitting level on its wheels still makes some lift (0 = off)
     MaxCL = 1.3,
     StallAngle = math.rad(16),
     StallRange = math.rad(8), -- lift fades to ~55% over this many radians past the stall angle
@@ -124,8 +126,10 @@ Config.Flight = {
     PitchAccel = 2.2,
     RollAccel = 3.0,
     YawAccel = 1.4,
-    AngularDamping = 2.2, -- yaw / roll damping, only while airborne
+    AngularDamping = 2.2, -- roll damping, only while airborne
     PitchDamping = 2.2, -- pitch damping, always on (also while the wheels are down, so the nose can't whip over)
+    YawDamping = 2.2, -- yaw damping, always on (so a plane on its wheels can't spin out)
+    YawStability = 2.5, -- yaw pull toward the direction of travel in rad/s^2 per radian of sideslip, at FullAuthoritySpeed (0 = off)
     WingTrim = 1.0, -- share of the wings' pitching moment about the centre of mass that is cancelled (0 = off, 1 = wings act through the centre of mass)
     ThrustTrim = 1.0, -- same for propeller / jet thrust that doesn't point through the centre of mass
     PitchStability = 3.0, -- nose-down pull in rad/s^2 per radian of angle of attack, at FullAuthoritySpeed (0 = off)

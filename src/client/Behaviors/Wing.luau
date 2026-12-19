@@ -1,7 +1,10 @@
 --[[
 	Wing behaviour
-	A simple lift/drag model, evaluated at the wing's own position so wings far from the centre of
-	mass naturally create rolling and pitching moments.
+	A simple lift/drag model. The force is applied at the wing's own position (so lift ahead of or
+	behind the centre of mass makes a pitching moment, which PitchTrim cancels), but the airflow is
+	the vehicle's own velocity, not the velocity at the wing. Reading it at the wing made every
+	spin of the plane change the force on both wings, which at speed acts like a very stiff damper
+	and shakes the plane when the forces are only updated once per frame.
 
 	  angle of attack  between the wing's chord line and the airflow
 	  lift             slope * angle, capped, and fading after the stall angle
@@ -28,7 +31,7 @@ function Wing.step(ctx, wing: BasePart, dt: number)
 
 	local air = Config.Air
 	local area = wing:GetAttribute("Area") or 10
-	local velocity = ctx.body:GetVelocityAtPosition(wing.Position)
+	local velocity = ctx.velocity
 	local speed = velocity.Magnitude
 	if speed < MIN_AIRSPEED then
 		force.Force = Vector3.zero
@@ -51,7 +54,7 @@ function Wing.step(ctx, wing: BasePart, dt: number)
 	local lift = Vector3.zero
 	local liftCoefficient = 0
 	if alongChord > 0 then
-		local angle = math.atan2(-velocity:Dot(liftAxis), alongChord)
+		local angle = math.atan2(-velocity:Dot(liftAxis), alongChord) + air.Incidence
 		liftCoefficient = math.clamp(air.LiftSlope * angle, -air.MaxCL, air.MaxCL)
 		local pastStall = math.abs(angle) - air.StallAngle
 		if pastStall > 0 then

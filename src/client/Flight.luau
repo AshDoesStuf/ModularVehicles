@@ -9,8 +9,9 @@
 
 	Control authority scales with airspeed, so a stationary plane can't spin on the spot (on the
 	wheels, pitch has no minimum at all: a plane can't rotate until it has airspeed). Pitch is
-	always damped; while airborne yaw and roll are damped too, and there is a gentle roll
-	self-levelling so the vehicle is flyable without perfect inputs.
+	always damped, and so is yaw (so a plane on its wheels can't spin out); while airborne roll
+	is damped too, and there is a gentle roll self-levelling so the vehicle is flyable without
+	perfect inputs.
 
 	PitchTrim adds the torque that cancels the pitching moment of the wings and engines, so
 	where they were bolted on doesn't decide whether the plane flips. AeroStability adds a
@@ -53,11 +54,14 @@ function Flight.step(ctx)
 	)
 
 	local angularVelocity = ctx.cf:VectorToObjectSpace(ctx.body.AssemblyAngularVelocity)
-	accel -= Vector3.new(angularVelocity.X * flight.PitchDamping, 0, 0)
-	accel += Vector3.new(AeroStability.pitchAccel(ctx), 0, 0)
+	-- pitch and yaw are always damped and stabilised; the pitch pull fades out while wheels are
+	-- down so it doesn't fight the take-off run (the yaw pull is what keeps the roll straight)
+	local inAir = if ctx.wheelCount == 0 then 1 else 1 - ctx.groundedWheels / ctx.wheelCount
+	accel -= Vector3.new(angularVelocity.X * flight.PitchDamping, angularVelocity.Y * flight.YawDamping, 0)
+	accel += Vector3.new(AeroStability.pitchAccel(ctx) * inAir, AeroStability.yawAccel(ctx), 0)
 
 	if airborne then
-		accel -= Vector3.new(0, angularVelocity.Y, angularVelocity.Z) * flight.AngularDamping
+		accel -= Vector3.new(0, 0, angularVelocity.Z) * flight.AngularDamping
 
 		if roll == 0 and flight.LevelAssist > 0 then
 			local tilt = ctx.cf:VectorToObjectSpace(ctx.up:Cross(Vector3.yAxis))
