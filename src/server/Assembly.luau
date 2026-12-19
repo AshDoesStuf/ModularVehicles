@@ -97,6 +97,9 @@ local function attach(vehicle: Model, itemId: string, cframe: CFrame, host: Base
 		Grid.squareUp(vehicle.PrimaryPart.CFrame, part)
 	end
 	part:SetAttribute("Uid", takeUid(vehicle))
+	if part:GetAttribute("Kind") == "passenger" then
+		part.Disabled = true -- parts are only placed while building, and seats don't work then (see VehicleService)
+	end
 
 	-- a part joins the group of whatever it was built on (see Hinges)
 	local group = groupOf(host)

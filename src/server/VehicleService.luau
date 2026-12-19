@@ -78,7 +78,43 @@ function VehicleService.spawn(player: Player, bodyId: string): Model?
 			occupant.Sit = false
 		end
 	end)
+
+	-- anyone can sit on a passenger seat; they don't get to drive, and don't take the physics over
+	vehicle.ChildAdded:Connect(function(child)
+		if child:GetAttribute("Kind") == "passenger" and child:IsA("Seat") then
+			child:GetPropertyChangedSignal("Occupant"):Connect(function()
+				claimPhysics(vehicle, player)
+			end)
+		end
+	end)
 	return vehicle
+end
+
+-- Passenger seats only work while the vehicle is out of build mode; building puts everyone on them off
+local function setPassengerSeats(vehicle: Model, building: boolean)
+	for _, child in vehicle:GetChildren() do
+		if child:GetAttribute("Kind") == "passenger" and child:IsA("Seat") then
+			child.Disabled = building
+			local occupant = child.Occupant
+			if building and occupant then
+				occupant.Sit = false
+			end
+		end
+	end
+end
+
+-- The owner's client simulates the vehicle (see client/VehicleSession). A passenger sitting down or
+-- getting up must not change that, so while the owner is in the driver's seat, hand the physics back.
+local function claimPhysics(vehicle: Model, owner: Player)
+	local body = vehicle.PrimaryPart
+	local seat = vehicle:FindFirstChild("DriverSeat") :: VehicleSeat?
+	local occupant = seat and seat.Occupant
+	if not body or body.Anchored or not occupant or occupant.Parent ~= owner.Character then
+		return
+	end
+	pcall(function()
+		body:SetNetworkOwner(owner)
+	end)
 end
 
 -- Stands the vehicle upright (keeps its heading), then lifts it if any part is below the ground.
@@ -123,12 +159,14 @@ function VehicleService.setBuilding(vehicle: Model, building: boolean)
 		if occupant then
 			occupant.Sit = false
 		end
+		setPassengerSeats(vehicle, true)
 		stop(vehicle)
 		alignForBuilding(vehicle)
 		body.Anchored = true
 		Hinges.freeze(vehicle) -- arms back to angle 0, anchored
 		stop(vehicle) -- after anchoring: the server owns it now, so the driver's client can't put the speed back
 	else
+		setPassengerSeats(vehicle, false)
 		body.Anchored = false
 		Hinges.release(vehicle)
 		stop(vehicle) -- after unanchoring, so it starts from rest

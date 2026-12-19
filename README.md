@@ -32,9 +32,13 @@ Rojo maps `src/shared` -> `ReplicatedStorage.Vehicles`, `src/server` -> `ServerS
 | C            | Lock the throttle so you can let go of W (S or C again releases it) |
 | Left Shift   | Boost (needs a Turbo module)                                        |
 | Left Ctrl    | Handbrake (needs a Handbrake module)                                |
-| R / T        | **Driving:** move hinges, motors and pistons on channel 1 (G / H channel 2, V / N channel 3) |
+| R / T        | **Driving:** move the hinges, motors and pistons in group 1 (G / H group 2, V / N group 3) |
+| M            | **Driving:** group mode on / off. On: only the selected group moves (with R / T) |
+| [ / ]        | **Driving, group mode:** select the previous / next group |
+| 5            | **Build mode:** Groups tab. Pick a group number, then click hinges, motors and pistons to put them in it |
 | Y            | Flip the vehicle upright                                            |
 | Q / E, R / T | **Build mode:** rotate the vehicle, raise / lower it                |
+| Drag, scroll | **Build mode, Move tool:** drag the vehicle along the ground; scroll raises / lowers it while held |
 
 All keys live in `Config.Keys`.
 
@@ -57,6 +61,7 @@ All keys live in `Config.Keys`.
 | Pivot                   | A free hinge: nothing drives it, so it swings under gravity and pushes, within its limits. Trailers, tails, swinging doors. `Friction` in `Catalog` is how hard it resists. |
 | Piston                  | Pushes its head straight out of the face it is on (up to `MaxTravel` studs). Hold its keys to extend / retract; it holds its length when you let go. |
 | Slider                  | A free slide: its head runs along the base's X axis between `MinTravel` and `MaxTravel`, wherever gravity and pushes send it. |
+| Passenger Seat          | A seat any player can sit on while you drive. Faces the way the part does (turn it with G when placing). It is switched off while you are building. |
 | Steering Servo          | Wider steering angle (even at speed) and faster response. Stacks.                                                                                                                                |
 
 ## How building works
@@ -85,9 +90,13 @@ All keys live in `Config.Keys`.
   edit to the twin blocks. An edit is rejected (and undone) if the block would hit another
   part, or if it would cut parts off from the core. Only blocks can be edited, not the core, wheels or other
   modules.
-- **Moving the vehicle**: it is anchored in build mode, so use the _Move tool_ (click the ground), Q / E to rotate,
-  R / T to raise / lower it and see underneath.
+- **Moving the vehicle**: it is anchored in build mode, so use the _Move tool_ (**4**). Point at the vehicle and it is
+  outlined; hold the left button on it and drag it across the ground, and use the scroll wheel to raise / lower it
+  while you hold it. Clicking the ground (not on the vehicle) still drops it there. Q / E rotate it, R / T raise / lower
+  it in steps. The server does the moving (`TransformVehicle`), so it stays anchored.
 - A module only counts if it is in the same physics assembly as the core.
+- **Group mode** (driving, **M**): normally groups 1 to 3 move on their own key pairs, all at once. In group mode only the selected group moves, with **R / T**, and **[** / **]** (or clicking a row in the panel on the right) pick the group. That is also the way to reach groups 4 to 8. Rows show what each group holds and which keys it uses.
+- **Joint groups**: every hinge, motor and piston belongs to one of 8 groups (`Config.Channels.Count`). Open the *Groups* tab (**5**), pick a group number and click joints to put them in it; Mirror applies to their twins. A coloured tag (G1..G8) floats over each joint while building. New joints start in group 1.
 - **Drivetrain** buttons set every wheel's `Driven` flag by axle position. Axles are measured from the
   vehicle's centre of mass and re-worked out whenever you add or remove a part. The _Toggle Driven_ and
   _Toggle Steers_ tools override single wheels (those wheels are then left alone). Wheel tags (D / S) float
@@ -186,9 +195,9 @@ creates the `VectorForce` instances once; the client only writes their `Force` e
 - The real wheel is a rigid, frictionless colliding part (bump stop, kerbs, walls). Spinning, steering and
   suspension droop are drawn by a client-side decoration (`WheelVisuals`), so they are cosmetic only.
   Other players' steering is estimated from the vehicle's yaw rate.
-- Joints (hinge, motor, pivot, piston, slider): wheels can't be built on an arm yet. Servos and motors go back to rest when you leave the seat (the server's copy is never told the angle), while free joints (pivot, slider) stay wherever they end up. Parts on an arm never collide with the rest of the vehicle, only with the world. Every joint uses channel 1 until there is a way to change it in build mode.
+- Joints (hinge, motor, pivot, piston, slider): wheels can't be built on an arm yet. Servos and motors go back to rest when you leave the seat (the server's copy is never told the angle), while free joints (pivot, slider) stay wherever they end up. Parts on an arm never collide with the rest of the vehicle, only with the world. Only groups 1 to 3 have their own keys (`Config.Keys.Hinge`).
 - Only box-shaped blocks for now (no wedges or curves), and parts can't be rotated except in quarter turns.
 - Welds never break: a part is either attached or removed, nothing snaps off in a crash.
 - `MaxPartsPerVehicle` (200) caps the part count. Very big builds will also be heavy for the physics.
-- One vehicle per player, and only the owner can sit in it.
+- One vehicle per player. Only the owner can sit in the driver's seat; other players can sit on Passenger Seats.
 - No saving of builds yet.

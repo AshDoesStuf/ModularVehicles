@@ -274,6 +274,17 @@ local modules = {
 		Head = BLOCK_HEAD,
 		Joint = { Type = "Prismatic", Actuator = "Brake", Axis = "X" },
 	},
+	passenger_seat = {
+		Module = "passenger",
+		Name = "Passenger Seat",
+		Class = "Seat", -- a real Seat, so any player can sit on it (the driver's seat stays the owner's)
+		Size = Vector3.new(2, 1, 2),
+		Axis = "Y",
+		Color = Color3.fromRGB(70, 74, 90),
+		Material = Enum.Material.Fabric,
+		-- The seat faces the way the part does: turn it with G while placing. Only works outside build
+		-- mode (VehicleService turns it off while the owner is building).
+	},
 	servo = {
 		Module = "servo",
 		Name = "Steering Servo",
@@ -293,6 +304,7 @@ local moduleOrder = {
 	"spoiler", "turbo", "handbrake",
 	"spring_soft", "spring_sport", "servo",
 	"hinge", "motor", "pivot", "piston", "slider",
+	"passenger_seat",
 }
 
 Catalog.Items = {}

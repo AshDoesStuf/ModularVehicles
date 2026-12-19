@@ -22,6 +22,7 @@ local EditTool = require(script.Parent.EditTool)
 local Ghost = require(script.Parent.Ghost)
 local Hints = require(script.Parent.Hints)
 local Markers = require(script.Parent.Markers)
+local VehicleDrag = require(script.Parent.VehicleDrag)
 
 local BuildController = {}
 
@@ -40,6 +41,7 @@ local toolKeys = { -- the tool each state remembers
 	edit = "edit",
 	wheels = "flag:Driven",
 	move = "move",
+	groups = "channel:1",
 }
 local noticeUntil = 0
 
@@ -49,6 +51,8 @@ local function parseTool(key: string)
 		return { kind = "item", id = value }
 	elseif kind == "flag" then
 		return { kind = "flag", flag = value }
+	elseif kind == "channel" then
+		return { kind = "channel", channel = tonumber(value) or 1 }
 	elseif kind == "move" then
 		return { kind = "move" }
 	elseif kind == "edit" then
@@ -123,7 +127,12 @@ end
 local function updateGhosts(vehicle: Model)
 	if tool.kind == "move" then
 		Ghost.hideFrom(1)
-		setStatus("Click the ground to move your vehicle   [Q/E] rotate   [R/T] raise / lower")		
+		VehicleDrag.update(vehicle, aim, aimAtWorld)
+		setStatus(
+			if VehicleDrag.isDragging()
+				then "Drag to move   [scroll] raise / lower   [Q/E] rotate"
+				else "Drag the vehicle to move it, or click the ground to drop it there   [Q/E] rotate   [R/T] raise / lower"
+		)
 		return
 	end
 
@@ -132,6 +141,12 @@ local function updateGhosts(vehicle: Model)
 		local size = EditTool.describe()
 		local how = if EditTool.mode() == "resize" then "a cube to resize" else "a ring to rotate"
 		setStatus(if size then `Selected {size}: drag the part to move, {how}` else "Click a part to edit it")
+		return
+	end
+
+	if tool.kind == "channel" then
+		Ghost.hideFrom(1)
+		setStatus(`Click a hinge, motor or piston to put it in group {tool.channel}`)
 		return
 	end
 
@@ -200,13 +215,17 @@ local function currentHints()
 	elseif state == "wheels" then
 		add("LMB", if tool.kind == "flag" then `Toggle {tool.flag}` else "Toggle")
 		addMirror()
+	elseif state == "groups" then
+		add("LMB", if tool.kind == "channel" then `Put in group {tool.channel}` else "Set group")
+		addMirror()
 	elseif state == "move" then
-		add("LMB", "Move here")
+		add("LMB", "Drag vehicle / click ground")
+		add("Scroll", "Raise / lower (dragging)")
 		add({ keys.RotateLeft, keys.RotateRight }, "Rotate")
 		add({ keys.Raise, keys.Lower }, "Raise / lower")
 	end
 
-	add({ keys.States.build, keys.States.edit, keys.States.wheels, keys.States.move }, "Mode")
+	add({ keys.States.build, keys.States.edit, keys.States.wheels, keys.States.move, keys.States.groups }, "Mode")
 	add(keys.Reset, "Flip upright")
 	add(keys.Enter, "Drive")
 	add(keys.Build, "Exit build")
@@ -229,6 +248,9 @@ local function onFrame()
 	if not building or tool.kind ~= "edit" then
 		EditTool.clear()
 	end
+	if not building or tool.kind ~= "move" then
+		VehicleDrag.clear()
+	end
 
 	if building and tool.kind == "edit" then
 		EditTool.update()
@@ -249,7 +271,9 @@ local function onClick()
 
 	if tool.kind == "move" then
 		local ground = aimAtWorld(vehicle)
-		if ground then
+		if ground and aim(vehicle) then
+			VehicleDrag.begin(vehicle, ground.Position) -- the cursor is on the vehicle: pick it up
+		elseif ground then
 			Remotes.TransformVehicle:FireServer("to", ground.Position)
 		end
 		return
@@ -280,6 +304,11 @@ local function onClick()
 		Remotes.Place:FireServer(tool.id, hit.Instance, hit.Position, hit.Normal, mirrorArg(), turns)
 	elseif tool.kind == "remove" then
 		Remotes.Remove:FireServer(hit.Instance, mirrorArg())
+	elseif tool.kind == "channel" then
+		local kind = hit.Instance:GetAttribute("Kind")
+		if kind == "hinge" or kind == "motor" or kind == "piston" or kind == "hingehead" then
+			Remotes.SetChannel:FireServer(hit.Instance, tool.channel, mirrorArg())
+		end
 	elseif tool.kind == "flag" and hit.Instance:GetAttribute("Kind") == "wheel" then
 		Remotes.ToggleFlag:FireServer(hit.Instance, tool.flag, mirrorArg())
 	end
@@ -438,6 +467,7 @@ function BuildController.init()
 
 	UserInputService.InputEnded:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 then
+			VehicleDrag.endDrag()
 			EditTool.endDrag()
 		end
 	end)

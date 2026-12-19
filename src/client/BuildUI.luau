@@ -9,7 +9,7 @@
 	  onDrivetrain(mode), onTurn(), onDrive(), onDestroy(), onTransform(kind, sign),
 	  onEdit(kind, value),  -- ("rotate", "X"|"Y"|"Z"), ("scale", 2|0.5) or ("nudge", "left"|"right"|"away"|"toward"|"up"|"down")
 	}
-	Tool keys: "item:<catalogId>", "remove", "edit", "move", "flag:Driven", "flag:Steers".
+	Tool keys: "item:<catalogId>", "remove", "edit", "move", "flag:Driven", "flag:Steers", "channel:<n>".
 ]]
 
 local Players = game:GetService("Players")
@@ -17,6 +17,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Vehicles")
 local Catalog = require(Shared.Catalog)
+local Config = require(Shared.Config)
 local Mirror = require(Shared.Mirror)
 
 local BuildUI = {}
@@ -32,6 +33,7 @@ local STATES = {
 	{ id = "edit", label = "2  Edit part" },
 	{ id = "wheels", label = "3  Wheels" },
 	{ id = "move", label = "4  Move vehicle" },
+	{ id = "groups", label = "5  Groups" },
 }
 local HINT = Color3.fromRGB(140, 148, 165)
 
@@ -163,10 +165,29 @@ function BuildUI.new(handlers)
 	self:_toolButton(flags, "flag:Steers", "Toggle Steers", handlers.onTool)
 	self:_label("Click a wheel to override it. Wheels you override are left alone by the drivetrain buttons.", HINT)
 
+	-- 5: GROUPS
+	self:_begin("groups")
+	self:_header("JOINT GROUPS")
+	self:_label(
+		"Pick a group, then click hinges, motors and pistons to put them in it. Each group is moved on its own while driving.",
+		HINT
+	)
+	local groups = self:_grid(4)
+	for channel = 1, Config.Channels.Count do
+		local key = "channel:" .. channel
+		self:_toolButton(groups, key, tostring(channel), handlers.onTool)
+		self.toolButtons[key].TextColor3 = Config.Channels.Colors[channel]
+	end
+	local groupOptions = self:_grid(2)
+	mirrorButtons(groupOptions)
+
 	-- 4: MOVE
 	self:_begin("move")
 	self:_header("MOVE VEHICLE")
-	self:_label("Click the ground to drop the vehicle there.", HINT)
+	self:_label(
+		"Hold the left button on the vehicle and drag it across the ground; the scroll wheel raises / lowers it while you hold it. Or click the ground to drop it there.",
+		HINT
+	)
 	local move = self:_grid(2)
 	self:_button(move, "Raise  [R]", NORMAL, function()
 		handlers.onTransform("lift", 1)

@@ -36,7 +36,8 @@ Config.Keys = {
         build = Enum.KeyCode.One,
         edit = Enum.KeyCode.Two,
         wheels = Enum.KeyCode.Three,
-        move = Enum.KeyCode.Four
+        move = Enum.KeyCode.Four,
+        groups = Enum.KeyCode.Five
     },
 
     -- driving: one pair of keys per hinge channel (swing one way / the other). A hinge's `Channel`
@@ -47,11 +48,33 @@ Config.Keys = {
         {Enum.KeyCode.V, Enum.KeyCode.N}
     },
 
+    -- driving, group mode (see client/Groups): one group at a time. The first Hinge pair (R / T)
+    -- moves the selected group; these keys switch the mode on / off and step through the groups.
+    GroupMode = Enum.KeyCode.M,
+    GroupPrev = Enum.KeyCode.LeftBracket,
+    GroupNext = Enum.KeyCode.RightBracket,
+
     -- flight: W/S = throttle, A/D = roll while airborne (steer on the ground)
     NoseUp = Enum.KeyCode.Z,
     NoseDown = Enum.KeyCode.X,
     YawLeft = Enum.KeyCode.Q,
     YawRight = Enum.KeyCode.E
+}
+
+-- Joint groups. Every hinge, motor and piston belongs to one group (its `Channel` attribute, set in
+-- build mode with the Groups tab). Colours are the tag colours shown over each joint.
+Config.Channels = {
+    Count = 8,
+    Colors = {
+        Color3.fromRGB(240, 110, 100),
+        Color3.fromRGB(240, 170, 80),
+        Color3.fromRGB(235, 220, 90),
+        Color3.fromRGB(110, 215, 125),
+        Color3.fromRGB(90, 205, 220),
+        Color3.fromRGB(110, 150, 245),
+        Color3.fromRGB(180, 125, 240),
+        Color3.fromRGB(240, 130, 200)
+    }
 }
 
 Config.Build = {
@@ -82,7 +105,9 @@ Config.Move = {
     RotateStep = 15, -- degrees per key press / button click
     LiftStep = 2, -- studs
     MaxLift = 30, -- how high above the ground you can hold it to look underneath
-    MaxDistance = 250 -- how far from your character you can drop it
+    MaxDistance = 250, -- how far from your character you can drop it
+    WheelStep = 1, -- studs per scroll notch while dragging the vehicle with the mouse
+    DragCooldown = 0.04 -- seconds between the moves sent while dragging (the server limits each kind separately)
 }
 
 -- Ground handling (raycast suspension + simple tyre model)

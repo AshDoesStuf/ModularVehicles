@@ -32,9 +32,10 @@ function ModuleFactory.footprint(itemId: string): (number, number, number)
 	return size.X, size.Z, size.Y
 end
 
-function ModuleFactory.create(itemId: string, asGhost: boolean): Part
+function ModuleFactory.create(itemId: string, asGhost: boolean): BasePart
 	local def = Catalog.Items[itemId]
-	local part = Instance.new("Part")
+	-- `Class` lets an item be a different kind of part (a Seat); ghosts are always plain Parts
+	local part = Instance.new(if def.Class and not asGhost then def.Class else "Part") :: Part
 	part.Name = (def.Name:gsub(" ", ""))
 	part.TopSurface = Enum.SurfaceType.Smooth
 	part.BottomSurface = Enum.SurfaceType.Smooth

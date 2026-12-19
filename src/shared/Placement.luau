@@ -125,8 +125,9 @@ function Placement.resolve(
 	if not body or not hitPart or not hitPart:IsDescendantOf(vehicle) then
 		return invalid("Aim at your vehicle")
 	end
-	if hitPart:GetAttribute("Kind") == "seat" then
-		return invalid("Can't build on the seat")
+	local hitKind = hitPart:GetAttribute("Kind")
+	if hitKind == "seat" or hitKind == "passenger" then
+		return invalid("Can't build on a seat")
 	end
 	-- a hinge head is round, but it is the one round part that can be built on
 	if hitPart:IsA("Part") and hitPart.Shape ~= Enum.PartType.Block and hitPart:GetAttribute("Kind") ~= "hingehead" then

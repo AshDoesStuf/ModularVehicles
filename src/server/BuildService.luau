@@ -24,6 +24,7 @@ local BuildService = {}
 
 local lastAction: { [Player]: number } = {}
 local lastEdit: { [Player]: number } = {}
+local lastTransform: { [Player]: { [string]: number } } = {}
 
 local function notify(player: Player, text: string)
 	Remotes.Notify:FireClient(player, text)
@@ -49,6 +50,21 @@ local function editThrottled(player: Player): boolean
 		return true
 	end
 	lastEdit[player] = now
+	return false
+end
+
+-- Moving the vehicle gets its own, shorter cooldown per kind: dragging it sends a steady stream
+local function transformThrottled(player: Player, kind: string): boolean
+	local now = os.clock()
+	local times = lastTransform[player]
+	if not times then
+		times = {}
+		lastTransform[player] = times
+	end
+	if now - (times[kind] or 0) < Config.Move.DragCooldown then
+		return true
+	end
+	times[kind] = now
 	return false
 end
 
@@ -288,6 +304,36 @@ local function onToggleFlag(player: Player, target: any, flag: any, mirror: any)
 	end
 end
 
+-- The joints that are driven by a key pair, and so belong to a group
+local CHANNEL_KINDS = { hinge = true, motor = true, piston = true }
+
+-- Puts a hinge, motor or piston (or its head) on a group, and its mirror twins with it
+local function onSetChannel(player: Player, target: any, channel: any, mirror: any)
+	local vehicle = buildingVehicle(player)
+	if
+		not vehicle
+		or typeof(channel) ~= "number"
+		or channel ~= math.floor(channel)
+		or channel < 1
+		or channel > Config.Channels.Count
+	then
+		return
+	end
+	local joint = ownPart(vehicle, target)
+	if joint and joint:GetAttribute("Kind") == "hingehead" then
+		joint = Hinges.baseOf(joint)
+	end
+	if not joint or not CHANNEL_KINDS[joint:GetAttribute("Kind")] then
+		return
+	end
+	joint:SetAttribute("Channel", channel)
+	for _, twin in Mirror.twins(vehicle, joint, Mirror.normalize(mirror), true) do
+		if CHANNEL_KINDS[twin.part:GetAttribute("Kind")] then
+			twin.part:SetAttribute("Channel", channel)
+		end
+	end
+end
+
 local function onSetBuilding(player: Player, building: any)
 	local vehicle = VehicleService.get(player)
 	if vehicle and typeof(building) == "boolean" then
@@ -307,7 +353,7 @@ local function onTransform(player: Player, kind: any, value: any)
 	else
 		return
 	end
-	if not throttled(player) then
+	if not transformThrottled(player, kind) then
 		VehicleService.transform(player, kind, value)
 	end
 end
@@ -326,6 +372,7 @@ function BuildService.init()
 	Remotes.EditBlock.OnServerEvent:Connect(onEditBlock)
 	Remotes.SetDrivetrain.OnServerEvent:Connect(onSetDrivetrain)
 	Remotes.ToggleFlag.OnServerEvent:Connect(onToggleFlag)
+	Remotes.SetChannel.OnServerEvent:Connect(onSetChannel)
 	Remotes.SetBuilding.OnServerEvent:Connect(onSetBuilding)
 	Remotes.TransformVehicle.OnServerEvent:Connect(onTransform)
 	Remotes.EnterVehicle.OnServerEvent:Connect(onEnter)
@@ -335,6 +382,7 @@ function BuildService.init()
 	game:GetService("Players").PlayerRemoving:Connect(function(player)
 		lastAction[player] = nil
 		lastEdit[player] = nil
+		lastTransform[player] = nil
 	end)
 end
 

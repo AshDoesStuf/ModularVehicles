@@ -13,6 +13,8 @@ local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Vehicles").Config)
 
+local GroupPanel = require(script.Parent.GroupPanel)
+local Groups = require(script.Parent.Groups)
 local HUD = require(script.Parent.HUD)
 local Hints = require(script.Parent.Hints)
 local VehicleSession = require(script.Parent.VehicleSession)
@@ -22,6 +24,9 @@ local DriveController = {}
 
 local player = Players.LocalPlayer
 local session = nil
+
+local JOINT_KINDS = { "hinge", "piston", "motor" }
+local lastGroups: { number } = {} -- the groups the vehicle had on the last frame, ascending
 
 local function drivenSeat(): VehicleSeat?
 	local character = player.Character
@@ -50,7 +55,38 @@ local function hingeInput()
 	return list
 end
 
-local function driveHints(ctx)
+-- The groups in use: an ascending list of numbers, and for each one how many of each joint kind it holds
+local function usedGroups(ctx): ({ number }, { [number]: { [string]: number } })
+	local used = {}
+	for _, kind in JOINT_KINDS do
+		for _, part in ctx.scan.modules[kind] do
+			local channel = part:GetAttribute("Channel") or 1
+			used[channel] = used[channel] or {}
+			used[channel][kind] = (used[channel][kind] or 0) + 1
+		end
+	end
+	local list = {}
+	for channel in used do
+		table.insert(list, channel)
+	end
+	table.sort(list)
+	return list, used
+end
+
+-- "Hinge x2, Motor" for the panel
+local function groupLabel(counts: { [string]: number }): string
+	local names = {}
+	for _, kind in JOINT_KINDS do
+		local count = counts[kind]
+		if count then
+			local name = kind:gsub("^%l", string.upper)
+			table.insert(names, if count > 1 then `{name} x{count}` else name)
+		end
+	end
+	return table.concat(names, ", ")
+end
+
+local function driveHints(ctx, groups: { number }, used: { [number]: { [string]: number } })
 	local keys = Config.Keys
 	local modules = ctx.scan.modules
 	local flies = #modules.wing + #modules.propeller + #modules.jet > 0
@@ -72,26 +108,27 @@ local function driveHints(ctx)
 	if #modules.handbrake > 0 then
 		add(keys.Handbrake, "Handbrake")
 	end
-	-- one hint per key pair that something on the vehicle listens to, named after what it moves
-	local channels = {}
-	for _, kind in { "hinge", "piston", "motor" } do
-		for _, part in modules[kind] do
-			local channel = part:GetAttribute("Channel") or 1
-			channels[channel] = channels[channel] or {}
-			channels[channel][kind] = true
-		end
+	if #groups > 0 then
+		add(keys.GroupMode, if Groups.isOn() then "Group mode: on" else "Group mode: off")
 	end
-	for channel, pair in keys.Hinge do
-		local used = channels[channel]
-		if used then
-			local names = {}
-			for _, kind in { "hinge", "piston", "motor" } do
-				if used[kind] then
-					table.insert(names, (kind:gsub("^%l", string.upper)))
+	if Groups.isOn() and #groups > 0 then
+		-- group mode: one group at a time, moved with the first pair
+		add({ keys.GroupPrev, keys.GroupNext }, "Select group")
+		add(keys.Hinge[1], `Move group {Groups.selected()}`)
+	else
+		-- one hint per key pair that something on the vehicle listens to, named after what it moves
+		for channel, pair in keys.Hinge do
+			local counts = used[channel]
+			if counts then
+				local names = {}
+				for _, kind in JOINT_KINDS do
+					if counts[kind] then
+						table.insert(names, (kind:gsub("^%l", string.upper)))
+					end
 				end
+				local label = table.concat(names, " / ")
+				add(pair, if channel == 1 then label else `{label} {channel}`)
 			end
-			local label = table.concat(names, " / ")
-			add(pair, if channel == 1 then label else `{label} {channel}`)
 		end
 	end
 	add(keys.Reset, "Flip upright")
@@ -105,6 +142,7 @@ local function stopSession()
 		session = nil
 	end
 	ThrottleLock.reset()
+	GroupPanel.hide()
 	HUD.hide()
 	Hints.clear("drive")
 end
@@ -128,17 +166,48 @@ local function onStep(dt: number)
 		yaw = axis(keys.YawRight, keys.YawLeft),
 		boost = held(keys.Boost),
 		handbrake = held(keys.Handbrake),
-		hinge = hingeInput(),
+		hinge = Groups.apply(hingeInput()),
 	})
+
+	local groups, used = usedGroups(ctx)
+	lastGroups = groups
+	Groups.clamp(groups)
+	local entries = {}
+	for _, channel in groups do
+		table.insert(entries, {
+			channel = channel,
+			label = groupLabel(used[channel]),
+			keys = GroupPanel.keysText(keys.Hinge[channel]),
+		})
+	end
+	GroupPanel.update(entries, Groups.isOn(), Groups.selected())
+
 	HUD.update(ctx)
-	Hints.set("drive", driveHints(ctx))
+	Hints.set("drive", driveHints(ctx, groups, used))
 end
 
 function DriveController.init()
+	GroupPanel.init({
+		onToggle = Groups.toggle,
+		onSelect = function(channel: number)
+			Groups.select(channel)
+			Groups.setOn(true)
+		end,
+	})
 	RunService.Heartbeat:Connect(onStep)
 	UserInputService.InputBegan:Connect(function(input, processed)
-		if not processed and session and input.KeyCode == Config.Keys.ThrottleLock then
+		if processed or not session then
+			return
+		end
+		local keys = Config.Keys
+		if input.KeyCode == keys.ThrottleLock then
 			ThrottleLock.toggle(session.seat.ThrottleFloat)
+		elseif input.KeyCode == keys.GroupMode then
+			Groups.toggle()
+		elseif input.KeyCode == keys.GroupPrev then
+			Groups.step(lastGroups, -1)
+		elseif input.KeyCode == keys.GroupNext then
+			Groups.step(lastGroups, 1)
 		end
 	end)
 end

@@ -15,6 +15,7 @@ local NAMES = {
 	"EditBlock", -- client -> server ("resize"|"rotate"|"scale"|"move"|"dragto", part, mirror, a, b, c)
 	"SetDrivetrain", -- client -> server (mode)
 	"ToggleFlag", -- client -> server (wheel, "Driven" | "Steers", mirror)
+	"SetChannel", -- client -> server (joint, channel, mirror) puts a hinge / motor / piston on a group
 	"SetBuilding", -- client -> server (bool) anchors the vehicle while building
 	"TransformVehicle", -- client -> server ("to", Vector3) | ("rotate", degrees) | ("lift", studs)
 	"EnterVehicle", -- client -> server
