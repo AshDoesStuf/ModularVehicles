@@ -103,6 +103,16 @@ local function alignForBuilding(vehicle: Model)
 	end
 end
 
+-- Zero the motion of every part (the assembly root alone isn't always enough)
+local function stop(vehicle: Model)
+	for _, part in vehicle:GetDescendants() do
+		if part:IsA("BasePart") then
+			part.AssemblyLinearVelocity = Vector3.zero
+			part.AssemblyAngularVelocity = Vector3.zero
+		end
+	end
+end
+
 function VehicleService.setBuilding(vehicle: Model, building: boolean)
 	local body = vehicle.PrimaryPart :: BasePart
 	vehicle:SetAttribute("Building", building)
@@ -112,14 +122,14 @@ function VehicleService.setBuilding(vehicle: Model, building: boolean)
 		if occupant then
 			occupant.Sit = false
 		end
-		-- stop it first so nothing drifts while we move it
-		body.AssemblyLinearVelocity = Vector3.zero
-		body.AssemblyAngularVelocity = Vector3.zero
+		stop(vehicle)
 		alignForBuilding(vehicle)
+		body.Anchored = true
+		stop(vehicle) -- after anchoring: the server owns it now, so the driver's client can't put the speed back
+	else
+		body.Anchored = false
+		stop(vehicle) -- after unanchoring, so it starts from rest
 	end
-	body.AssemblyLinearVelocity = Vector3.zero
-	body.AssemblyAngularVelocity = Vector3.zero
-	body.Anchored = building
 end
 
 function VehicleService.enter(player: Player): (boolean, string?)

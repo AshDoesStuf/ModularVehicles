@@ -14,6 +14,7 @@ local UserInputService = game:GetService("UserInputService")
 local Config = require(ReplicatedStorage:WaitForChild("Vehicles").Config)
 
 local HUD = require(script.Parent.HUD)
+local Hints = require(script.Parent.Hints)
 local VehicleSession = require(script.Parent.VehicleSession)
 
 local DriveController = {}
@@ -39,12 +40,39 @@ local function axis(positive: Enum.KeyCode, negative: Enum.KeyCode): number
 	return (if held(positive) then 1 else 0) - (if held(negative) then 1 else 0)
 end
 
+local function driveHints(ctx)
+	local keys = Config.Keys
+	local modules = ctx.scan.modules
+	local flies = #modules.wing + #modules.propeller + #modules.jet > 0
+	local list = {}
+	local function add(key: any, text: string)
+		table.insert(list, { key = key, text = text })
+	end
+
+	add({ Enum.KeyCode.W, Enum.KeyCode.S }, "Throttle")
+	add({ Enum.KeyCode.A, Enum.KeyCode.D }, if flies and ctx.groundedWheels == 0 then "Roll" else "Steer")
+	if flies then
+		add({ keys.NoseUp, keys.NoseDown }, "Pitch")
+		add({ keys.YawLeft, keys.YawRight }, "Yaw")
+	end
+	if #modules.turbo > 0 then
+		add(keys.Boost, "Boost")
+	end
+	if #modules.handbrake > 0 then
+		add(keys.Handbrake, "Handbrake")
+	end
+	add(keys.Reset, "Flip upright")
+	add(keys.Build, "Build mode")
+	return list
+end
+
 local function stopSession()
 	if session then
 		session:destroy()
 		session = nil
 	end
 	HUD.hide()
+	Hints.clear("drive")
 end
 
 local function onStep(dt: number)
@@ -68,6 +96,7 @@ local function onStep(dt: number)
 		handbrake = held(keys.Handbrake),
 	})
 	HUD.update(ctx)
+	Hints.set("drive", driveHints(ctx))
 end
 
 function DriveController.init()

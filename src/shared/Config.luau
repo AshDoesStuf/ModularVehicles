@@ -23,6 +23,12 @@ Config.Keys = {
     TurnPart = Enum.KeyCode.G, -- build mode: turn the part you are about to place a quarter turn
     ScaleUp = Enum.KeyCode.RightBracket, -- build mode, Edit tool: double the selected block
     ScaleDown = Enum.KeyCode.LeftBracket, -- ... or halve it
+    -- build mode, Edit state: move the selected part (relative to the camera; Raise / Lower move it up / down)
+    NudgeLeft = Enum.KeyCode.J,
+    NudgeRight = Enum.KeyCode.L,
+    NudgeAway = Enum.KeyCode.I,
+    NudgeToward = Enum.KeyCode.K,
+    EditMode = Enum.KeyCode.C, -- build mode, Edit state: switch the drag handles between move and resize
     -- build mode: switch between the palette pages
     States = {
         build = Enum.KeyCode.One,

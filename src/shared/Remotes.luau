@@ -11,7 +11,7 @@ local NAMES = {
 	"SpawnBody", -- client -> server (bodyId)
 	"Place", -- client -> server (itemId, hitPart, position, normal, mirror, turns)
 	"Remove", -- client -> server (part)
-	"EditBlock", -- client -> server ("resize"|"rotate"|"scale", part, mirror, a, b, c)
+	"EditBlock", -- client -> server ("resize"|"rotate"|"scale"|"move"|"dragto", part, mirror, a, b, c)
 	"SetDrivetrain", -- client -> server (mode)
 	"ToggleFlag", -- client -> server (wheel, "Driven" | "Steers")
 	"SetBuilding", -- client -> server (bool) anchors the vehicle while building

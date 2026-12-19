@@ -151,6 +151,77 @@ function BlockEditor.scale(vehicle: Model, part: BasePart, factor: number)
 	return reshape(vehicle, part, centre, size, newSize)
 end
 
+-- Slides a part `steps` grid cells along a core axis (sign is +1 or -1). Everything that is only
+-- attached through it goes along. Put back exactly as it was if the move is blocked or would cut
+-- parts off.
+function BlockEditor.move(
+	vehicle: Model,
+	part: BasePart,
+	axis: string,
+	sign: number,
+	steps: number?
+): (boolean, string?)
+	local core = vehicle.PrimaryPart.CFrame
+	local group = Assembly.heldBy(vehicle, part)
+	table.insert(group, 1, part)
+
+	local delta = core:VectorToWorldSpace(Grid.with(Vector3.zero, axis, sign * (steps or 1) * Config.Build.Grid))
+	local old = {}
+	for i, member in group do
+		old[i] = member.CFrame
+		if Placement.isBlocked(vehicle, member.CFrame + delta, member.Size, group) then
+			return false, "Something is in the way"
+		end
+	end
+
+	-- cut every weld first: moving a part that is still welded would drag the whole vehicle with it
+	for _, member in group do
+		Assembly.cutWelds(vehicle, member)
+	end
+	for i, member in group do
+		member.CFrame = old[i] + delta
+	end
+	for _, member in group do
+		Assembly.weldToTouching(vehicle, member)
+	end
+
+	if not Assembly.isConnected(vehicle) then
+		for _, member in group do
+			Assembly.cutWelds(vehicle, member)
+		end
+		for i, member in group do
+			member.CFrame = old[i]
+		end
+		for _, member in group do
+			Assembly.weldToTouching(vehicle, member)
+		end
+		return false, "That would cut parts off"
+	end
+
+	Drivetrain.refresh(vehicle) -- the centre of mass moved
+	return true
+end
+
+-- Moves a part so its centre ends up on `target` (core space, studs) along one axis, snapped to the
+-- grid. If the full distance is blocked it settles for the furthest cell it can reach.
+function BlockEditor.moveTo(vehicle: Model, part: BasePart, axis: string, target: number): (boolean, string?)
+	local centre = Grid.measure(vehicle.PrimaryPart.CFrame, part)
+	local steps = math.clamp(math.round((target - centre[axis]) / Config.Build.Grid), -32, 32)
+	if steps == 0 then
+		return true
+	end
+	local sign = math.sign(steps)
+	local lastReason
+	for n = math.abs(steps), 1, -1 do
+		local ok, reason = BlockEditor.move(vehicle, part, axis, sign, n)
+		if ok then
+			return true
+		end
+		lastReason = reason
+	end
+	return false, lastReason
+end
+
 -- The block on the other side of the vehicle that mirrors this one, if there is one. Work this out
 -- before editing, since it compares the two as they are now.
 function BlockEditor.twinOf(vehicle: Model, part: BasePart): BasePart?
@@ -161,7 +232,7 @@ function BlockEditor.twinOf(vehicle: Model, part: BasePart): BasePart?
 	end
 	local wanted = Vector3.new(-centre.X, centre.Y, centre.Z)
 	for _, other in vehicle:GetChildren() do
-		if other ~= part and other:IsA("BasePart") and other:GetAttribute("Kind") == "block" then
+		if other ~= part and other:IsA("BasePart") and other:GetAttribute("Kind") == part:GetAttribute("Kind") then
 			local otherCentre, otherSize = Grid.measure(core, other)
 			if (otherCentre - wanted).Magnitude < 0.1 and (otherSize - size).Magnitude < 0.1 then
 				return other

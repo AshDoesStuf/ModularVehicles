@@ -122,7 +122,7 @@ function Assembly.place(
 end
 
 -- Every part reachable from the core by following welds
-local function connectedToCore(vehicle: Model): { [BasePart]: boolean }
+local function connectedToCore(vehicle: Model, skip: BasePart?): { [BasePart]: boolean }
 	local links: { [BasePart]: { BasePart } } = {}
 	local function link(a: BasePart, b: BasePart)
 		links[a] = links[a] or {}
@@ -133,7 +133,7 @@ local function connectedToCore(vehicle: Model): { [BasePart]: boolean }
 	for _, descendant in vehicle:GetDescendants() do
 		if descendant:IsA("WeldConstraint") then
 			local a, b = descendant.Part0, descendant.Part1
-			if a and b and a:IsDescendantOf(vehicle) and b:IsDescendantOf(vehicle) then
+			if a and b and a ~= skip and b ~= skip and a:IsDescendantOf(vehicle) and b:IsDescendantOf(vehicle) then
 				link(a, b)
 			end
 		end
@@ -169,6 +169,18 @@ function Assembly.isConnected(vehicle: Model): boolean
 		end
 	end
 	return true
+end
+
+-- Parts that are only attached to the vehicle through `part` (they would come loose without it)
+function Assembly.heldBy(vehicle: Model, part: BasePart): { BasePart }
+	local reached = connectedToCore(vehicle, part)
+	local held = {}
+	for _, child in vehicle:GetChildren() do
+		if child ~= part and child:IsA("BasePart") and child:GetAttribute("Uid") ~= nil and not reached[child] then
+			table.insert(held, child)
+		end
+	end
+	return held
 end
 
 -- Removes a part. Anything that was only attached through it comes loose and is removed too.

@@ -28,8 +28,8 @@ local function invalid(reason: string)
 end
 
 -- Does anything on the vehicle (other than `ignore`) already occupy this spot?
--- Also used by block editing, which passes the block being edited as `ignore`.
-local function blocked(vehicle: Model, cframe: CFrame, size: Vector3, ignore: BasePart?): boolean
+-- Also used by block editing, which passes the part(s) being edited as `ignore` (one part or a list).
+local function blocked(vehicle: Model, cframe: CFrame, size: Vector3, ignore: any): boolean
 	local shrink = Config.Build.OverlapShrink
 	local probe = Vector3.new(
 		math.max(size.X - shrink, 0.05),
@@ -40,7 +40,8 @@ local function blocked(vehicle: Model, cframe: CFrame, size: Vector3, ignore: Ba
 	params.FilterType = Enum.RaycastFilterType.Include
 	params.FilterDescendantsInstances = { vehicle }
 	for _, part in workspace:GetPartBoundsInBox(cframe, probe, params) do
-		if part ~= ignore then
+		local skip = if typeof(ignore) == "table" then table.find(ignore, part) ~= nil else part == ignore
+		if not skip then
 			return true
 		end
 	end

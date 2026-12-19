@@ -20,6 +20,7 @@ local Remotes = require(Shared.Remotes)
 local BuildUI = require(script.Parent.BuildUI)
 local EditTool = require(script.Parent.EditTool)
 local Ghost = require(script.Parent.Ghost)
+local Hints = require(script.Parent.Hints)
 local Markers = require(script.Parent.Markers)
 
 local BuildController = {}
@@ -111,7 +112,8 @@ local function updateGhosts(vehicle: Model)
 	if tool.kind == "edit" then
 		Ghost.hideFrom(1)
 		local size = EditTool.describe()
-		setStatus(if size then `Selected {size}: drag a face to resize` else "Click a block to edit it")
+		local how = if EditTool.mode() == "move" then "drag an arrow to move" else "drag a face to resize"
+		setStatus(if size then `Selected {size}: {how}   [C] switch handles` else "Click a part to edit it")
 		return
 	end
 
@@ -149,12 +151,49 @@ local function updateGhosts(vehicle: Model)
 	end
 end
 
+local function currentHints()
+	local keys = Config.Keys
+	local list = {}
+	local function add(key: any, text: string)
+		table.insert(list, { key = key, text = text })
+	end
+
+	if state == "build" then
+		add("LMB", if tool.kind == "remove" then "Remove" else "Place")
+		add(keys.TurnPart, "Turn part")
+	elseif state == "edit" then
+		local grab = if EditTool.mode() == "move" then "Drag arrow to move" else "Drag face to resize"
+		add("LMB", if EditTool.selected() then grab else "Select part")
+		add(keys.EditMode, "Move / resize handles")
+		add({ keys.NudgeLeft, keys.NudgeAway, keys.NudgeToward, keys.NudgeRight }, "Nudge")
+		add({ keys.Raise, keys.Lower }, "Up / down")
+		add({ keys.ScaleDown, keys.ScaleUp }, "Halve / double")
+	elseif state == "wheels" then
+		add("LMB", if tool.kind == "flag" then `Toggle {tool.flag}` else "Toggle")
+	elseif state == "move" then
+		add("LMB", "Move here")
+		add({ keys.RotateLeft, keys.RotateRight }, "Rotate")
+		add({ keys.Raise, keys.Lower }, "Raise / lower")
+	end
+
+	add({ keys.States.build, keys.States.edit, keys.States.wheels, keys.States.move }, "Mode")
+	add(keys.Reset, "Flip upright")
+	add(keys.Enter, "Drive")
+	add(keys.Build, "Exit build")
+	return list
+end
+
 local function onFrame()
 	local vehicle = myVehicle()
 	local building = vehicle ~= nil and vehicle:GetAttribute("Building") == true
 
 	ui:setVisible(building or (vehicle == nil and panelOpen))
 	ui:setDrivetrain(vehicle and vehicle:GetAttribute("Drivetrain"))
+	if building then
+		Hints.set("build", currentHints())
+	else
+		Hints.clear("build")
+	end
 	Markers.sync(vehicle, building)
 
 	if not building or tool.kind ~= "edit" then
@@ -187,7 +226,7 @@ local function onClick()
 			return -- the click belongs to a handle
 		end
 		local picked = aim(vehicle)
-		if picked and picked.Instance:GetAttribute("Kind") == "block" then
+		if picked and (picked.Instance:GetAttribute("Uid") or 0) > 1 then -- any placed part, not the core or seat
 			EditTool.select(picked.Instance)
 		else
 			EditTool.clear()
@@ -215,18 +254,38 @@ local function sendTransform(kind: string, sign: number)
 	Remotes.TransformVehicle:FireServer(kind, sign * step)
 end
 
+-- The driver's client owns the vehicle's physics, so the server alone can't stop it
+local function killMomentum(vehicle: Model)
+	for _, part in vehicle:GetDescendants() do
+		if part:IsA("BasePart") then
+			part.AssemblyLinearVelocity = Vector3.zero
+			part.AssemblyAngularVelocity = Vector3.zero
+		end
+	end
+end
+
+local function setEditMode(newMode: string)
+	EditTool.setMode(newMode)
+	ui:setEditMode(EditTool.mode())
+end
+
 local function onKey(keyCode: Enum.KeyCode)
 	local vehicle = myVehicle()
 	local keys = Config.Keys
 	if keyCode == keys.Build then
 		if vehicle then
-			Remotes.SetBuilding:FireServer(vehicle:GetAttribute("Building") ~= true)
+			local entering = vehicle:GetAttribute("Building") ~= true
+			if entering then
+				killMomentum(vehicle)
+			end
+			Remotes.SetBuilding:FireServer(entering)
 		else
 			panelOpen = not panelOpen
 		end
 	elseif keyCode == keys.Enter and vehicle then
 		Remotes.EnterVehicle:FireServer()
 	elseif keyCode == keys.Reset and vehicle then
+		killMomentum(vehicle)
 		Remotes.ResetVehicle:FireServer()
 	elseif vehicle and vehicle:GetAttribute("Building") == true then
 		for name, key in keys.States do
@@ -245,6 +304,20 @@ local function onKey(keyCode: Enum.KeyCode)
 				EditTool.scale(2)
 			elseif keyCode == keys.ScaleDown then
 				EditTool.scale(0.5)
+			elseif keyCode == keys.EditMode then
+				setEditMode(if EditTool.mode() == "move" then "resize" else "move")
+			elseif keyCode == keys.NudgeLeft then
+				EditTool.nudge("left")
+			elseif keyCode == keys.NudgeRight then
+				EditTool.nudge("right")
+			elseif keyCode == keys.NudgeAway then
+				EditTool.nudge("away")
+			elseif keyCode == keys.NudgeToward then
+				EditTool.nudge("toward")
+			elseif keyCode == keys.Raise then
+				EditTool.nudge("up")
+			elseif keyCode == keys.Lower then
+				EditTool.nudge("down")
 			end
 		elseif state == "move" then
 			if keyCode == keys.RotateLeft then
@@ -261,6 +334,7 @@ local function onKey(keyCode: Enum.KeyCode)
 end
 
 function BuildController.init()
+	Hints.init()
 	ui = BuildUI.new({
 		onSpawn = function(bodyId)
 			Remotes.SpawnBody:FireServer(bodyId)
@@ -283,8 +357,11 @@ function BuildController.init()
 				EditTool.rotate(value)
 			elseif kind == "scale" then
 				EditTool.scale(value)
+			elseif kind == "nudge" then
+				EditTool.nudge(value)
 			end
 		end,
+		onEditMode = setEditMode,
 		onTurn = function()
 			turns = (turns + 1) % 4
 		end,
@@ -299,6 +376,7 @@ function BuildController.init()
 		return mirror
 	end)
 	setState("build")
+	setEditMode("move")
 	ui:setMirror(mirror)
 
 	Remotes.Notify.OnClientEvent:Connect(function(text)

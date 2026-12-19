@@ -4,9 +4,9 @@
 	table, and BuildController decides what they mean.
 
 	handlers = {
-	  onSpawn(bodyId), onTool(toolKey), onMirror(enabled),
+	  onSpawn(bodyId), onTool(toolKey), onState(stateId), onEditMode("move"|"resize"), onMirror(enabled),
 	  onDrivetrain(mode), onTurn(), onDrive(), onDestroy(), onTransform(kind, sign),
-	  onEdit(kind, value),  -- ("rotate", "X"|"Y"|"Z") or ("scale", 2|0.5)
+	  onEdit(kind, value),  -- ("rotate", "X"|"Y"|"Z"), ("scale", 2|0.5) or ("nudge", "left"|"right"|"away"|"toward"|"up"|"down")
 	}
 	Tool keys: "item:<catalogId>", "remove", "edit", "move", "flag:Driven", "flag:Steers".
 ]]
@@ -26,7 +26,7 @@ local DANGER = Color3.fromRGB(170, 60, 60)
 
 local STATES = {
 	{ id = "build", label = "1  Build" },
-	{ id = "edit", label = "2  Edit block" },
+	{ id = "edit", label = "2  Edit part" },
 	{ id = "wheels", label = "3  Wheels" },
 	{ id = "move", label = "4  Move vehicle" },
 }
@@ -38,6 +38,7 @@ function BuildUI.new(handlers)
 	self.driveButtons = {}
 	self.stateButtons = {}
 	self.mirrorButtons = {}
+	self.editModeButtons = {}
 	self.sections = {} -- state name -> the gui objects shown only in that state
 	self.section = nil -- state the objects being created belong to (nil = always visible)
 	self.order = 0
@@ -115,8 +116,14 @@ function BuildUI.new(handlers)
 
 	-- 2: EDIT
 	self:_begin("edit")
-	self:_header("EDIT BLOCK")
-	self:_label("Click a block, then drag a face handle to resize it.", HINT)
+	self:_header("EDIT PART")
+	self:_label("Click any part, then drag a handle on it. Blocks can also be resized, rotated and scaled.", HINT)
+	local editModes = self:_grid(2)
+	for _, item in { { "move", "Drag to move" }, { "resize", "Drag to resize" } } do
+		self.editModeButtons[item[1]] = self:_button(editModes, item[2], NORMAL, function()
+			handlers.onEditMode(item[1])
+		end)
+	end
 	local edit = self:_grid(2)
 	for _, axis in { "X", "Y", "Z" } do
 		local hint = if axis == "X" then "across" elseif axis == "Y" then "up" else "along"
@@ -130,6 +137,20 @@ function BuildUI.new(handlers)
 	self:_button(edit, "Scale x1/2  [[]", NORMAL, function()
 		handlers.onEdit("scale", 0.5)
 	end)
+	self:_header("NUDGE PART")
+	local nudge = self:_grid(2)
+	for _, item in {
+		{ "Left  [J]", "left" },
+		{ "Right  [L]", "right" },
+		{ "Away  [I]", "away" },
+		{ "Toward  [K]", "toward" },
+		{ "Up  [R]", "up" },
+		{ "Down  [T]", "down" },
+	} do
+		self:_button(nudge, item[1], NORMAL, function()
+			handlers.onEdit("nudge", item[2])
+		end)
+	end
 	mirrorButton(edit)
 
 	-- 3: WHEELS
@@ -198,6 +219,12 @@ function BuildUI:setState(state: string)
 	self.panel.CanvasPosition = Vector2.zero
 end
 
+function BuildUI:setEditMode(mode: string)
+	for name, button in self.editModeButtons do
+		button.BackgroundColor3 = if name == mode then SELECTED else NORMAL
+	end
+end
+
 function BuildUI:_nextOrder(): number
 	self.order += 1
 	return self.order
@@ -213,7 +240,7 @@ function BuildUI:_header(text: string)
 	label.TextColor3 = Color3.fromRGB(130, 170, 240)
 	label.TextXAlignment = Enum.TextXAlignment.Left
 	label.Text = text
-	self._register(label)
+	self:_register(label)
 	label.Parent = self.panel
 end
 
@@ -230,7 +257,7 @@ function BuildUI:_label(text: string, color: Color3): TextLabel
 	label.TextXAlignment = Enum.TextXAlignment.Left
 	label.TextYAlignment = Enum.TextYAlignment.Top
 	label.Text = text
-	self._register(label)
+	self:_register(label)
 	label.Parent = self.panel
 	return label
 end
@@ -241,7 +268,7 @@ function BuildUI:_grid(columns: number): Frame
 	frame.Size = UDim2.new(1, 0, 0, 0)
 	frame.AutomaticSize = Enum.AutomaticSize.Y
 	frame.BackgroundTransparency = 1
-	self._register(frame)
+	self:_register(frame)
 	frame.Parent = self.panel
 	local grid = Instance.new("UIGridLayout", frame)
 	grid.CellSize = UDim2.new(1 / columns, -4, 0, 28)

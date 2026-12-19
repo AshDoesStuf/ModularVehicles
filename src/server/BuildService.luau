@@ -155,23 +155,39 @@ local function onRemove(player: Player, target: any)
 	end
 end
 
--- Resize / rotate / scale a block. Arguments after `mirror` depend on `kind`:
+-- Resize / rotate / scale a block, or move any placed part. Arguments after `mirror` depend on `kind`:
 --   resize: axis, sign (which face: 1 or -1), extent (the size that face is dragged to)
 --   rotate: axis
 --   scale:  factor (2 or 0.5)
+--   move:   axis, sign (+1 or -1): one grid cell; the part carries whatever hangs off it
+--   dragto: axis, target (centre position along that axis, in the core's space)
 local function onEditBlock(player: Player, kind: any, target: any, mirror: any, a: any, b: any, c: any)
 	local vehicle = buildingVehicle(player)
 	if not vehicle or editThrottled(player) then
 		return
 	end
 	local part = ownPart(vehicle, target)
-	if not part or part:GetAttribute("Kind") ~= "block" then
+	if not part then
 		return
 	end
 
 	-- `flip` is true when the edit is being copied to the mirror twin on the other side
 	local edit: (BasePart, boolean) -> (boolean, string?)
-	if kind == "resize" then
+	if kind == "move" then
+		if not isAxis(a) or (b ~= 1 and b ~= -1) or (part:GetAttribute("Uid") or 0) <= 1 then
+			return
+		end
+		edit = function(block, flip)
+			return BlockEditor.move(vehicle, block, a, if flip and a == "X" then -b else b)
+		end
+	elseif kind == "dragto" then
+		if not isAxis(a) or not isFiniteNumber(b) or (part:GetAttribute("Uid") or 0) <= 1 then
+			return
+		end
+		edit = function(block, flip)
+			return BlockEditor.moveTo(vehicle, block, a, if flip and a == "X" then -b else b)
+		end
+	elseif kind == "resize" then
 		if not isAxis(a) or (b ~= 1 and b ~= -1) or not isFiniteNumber(c) then
 			return
 		end
@@ -193,6 +209,11 @@ local function onEditBlock(player: Player, kind: any, target: any, mirror: any, 
 			return BlockEditor.scale(vehicle, block, a)
 		end
 	else
+		return
+	end
+
+	if kind ~= "move" and kind ~= "dragto" and part:GetAttribute("Kind") ~= "block" then
+		notify(player, "Only blocks can be resized, rotated or scaled")
 		return
 	end
 
