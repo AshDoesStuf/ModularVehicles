@@ -89,6 +89,24 @@ vehicle: anti-roll bars link left and right wheels on each axle, a load-biased d
 force to the wheels with more weight on them, and the steered wheels use Ackermann geometry (inside wheel
 turns more). Weight transfer under braking, acceleration and cornering falls out of the springs.
 
+## Flight model
+
+Wings and engines push the vehicle at their own position (`Behaviors/Wing`, `Behaviors/Propeller`); the
+Z / X / Q / E / A / D keys add control torque on top (`Flight.luau`). Three things keep pitch tame:
+
+- **Damping**: pitch is always damped, also while the wheels are down. Pitch has no minimum authority on the
+  ground, so a plane can't rotate until it has airspeed.
+- **Pitch trim** (`PitchTrim.luau`): cancels the pitching moment of wing lift and engine thrust about the centre
+  of mass, so it doesn't matter whether the wings ended up ahead of or behind it. Without this a heavy tail
+  engine can put the wings ahead of the centre of mass, and the plane then pitches itself over backwards.
+- **Stability** (`AeroStability.luau`): a weathervane pull toward the direction of travel, stronger the faster
+  you go. Holding the pitch key settles at a steady angle of attack instead of rotating forever.
+
+Tuning, all in `Config.Flight`: `WingTrim` / `ThrustTrim` (0 turns the trim off), `PitchStability` (0 turns it
+off; higher = nose follows the flight path harder), `PitchDamping`.
+Torques use a crude inertia (`mass * InertiaRadius^2`), so a very long plane may want a larger `InertiaRadius`
+to feel as damped as a short one.
+
 ## Architecture
 
 ```
@@ -117,7 +135,8 @@ src/client    feel + physics
   EditTool        selected block, face handles, edit requests
   DriveController -> VehicleSession   per-frame loop while seated
   Behaviors/      one module per Kind (Engine, Transmission, Wheel, Wing, Propeller)
-  Flight, HUD
+  Flight          attitude control; PitchTrim and AeroStability are its two pitch helpers
+  HUD
 ```
 
 Physics runs on the driver's client (Roblox gives the seated player network ownership). The server

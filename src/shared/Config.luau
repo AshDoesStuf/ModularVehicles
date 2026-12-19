@@ -124,7 +124,13 @@ Config.Flight = {
     PitchAccel = 2.2,
     RollAccel = 3.0,
     YawAccel = 1.4,
-    AngularDamping = 2.2,
+    AngularDamping = 2.2, -- yaw / roll damping, only while airborne
+    PitchDamping = 2.2, -- pitch damping, always on (also while the wheels are down, so the nose can't whip over)
+    WingTrim = 1.0, -- share of the wings' pitching moment about the centre of mass that is cancelled (0 = off, 1 = wings act through the centre of mass)
+    ThrustTrim = 1.0, -- same for propeller / jet thrust that doesn't point through the centre of mass
+    PitchStability = 3.0, -- nose-down pull in rad/s^2 per radian of angle of attack, at FullAuthoritySpeed (0 = off)
+    MaxStabilityAngle = math.rad(30), -- angle of attack beyond which that pull stops growing
+    MaxStabilityScale = 3, -- the pull grows with airspeed squared, up to this multiple of its FullAuthoritySpeed value
     LevelAssist = 1.0, -- gentle roll self-levelling while airborne with no roll input (0 = off)
     FullAuthoritySpeed = 60,
     MinAuthority = 0.25
