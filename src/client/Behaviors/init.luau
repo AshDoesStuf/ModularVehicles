@@ -1,0 +1,35 @@
+--[[
+	Behaviors
+	One small module per module Kind. A behaviour can define any of:
+
+	  prepare(ctx, parts)    once per frame, before any part steps (aggregate, raycast, ...)
+	  step(ctx, part, dt)    once per frame per part (apply forces)
+
+	`order` is the order they run in. Modifiers that other behaviours read (engine, transmission,
+	spring, servo, handbrake, turbo) come first; the wheels use what they produced.
+	To add a new module Kind: write Behaviors/MyThing.luau, require it here and add its Kind to
+	`order` (and to VehicleScan.KINDS).
+]]
+
+local Propeller = require(script.Propeller)
+
+local Behaviors = {
+	order = {
+		"engine", "transmission", "spring", "servo", "handbrake", "turbo",
+		"wheel", "wing", "propeller", "jet", "spoiler",
+	},
+
+	engine = require(script.Engine),
+	transmission = require(script.Transmission),
+	spring = require(script.Spring),
+	servo = require(script.Servo),
+	handbrake = require(script.Handbrake),
+	turbo = require(script.Turbo),
+	wheel = require(script.Wheel),
+	wing = require(script.Wing),
+	propeller = Propeller,
+	jet = Propeller, -- a jet is a propeller with more thrust and a much higher MaxSpeed
+	spoiler = require(script.Spoiler),
+}
+
+return Behaviors

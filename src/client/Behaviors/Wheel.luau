@@ -1,0 +1,268 @@
+--[[
+	Wheel behaviour
+	Each wheel is a real colliding part plus a raycast spring and a tyre model.
+
+	prepare (once per frame, all wheels together)
+	  - raycast each wheel and work out its spring + damper load
+	  - anti-roll bars: couple left/right wheels on the same axle, so the car leans less
+	  - differential: split the engine's drive force by how loaded each driven wheel is
+	  - wheelbase, for Ackermann steering
+
+	step (per wheel)
+	  - steering with Ackermann geometry (the inside wheel turns more)
+	  - slip-angle tyre curve for sideways force, with grip that falls as load rises
+	  - drive, rolling resistance, braking and handbrake along the rolling direction
+	  - friction circle: drive/brake and cornering share the same grip, and a tyre that is
+	    over its limit loses a little grip (so slides are progressive, not a cliff)
+
+	The wheel's own collision is the bump stop, and the force is written to the VectorForce the
+	server created on the wheel.
+]]
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Vehicles")
+local Config = require(Shared.Config)
+local Drivetrain = require(Shared.Drivetrain)
+local Telemetry = require(script.Parent.Parent.Telemetry)
+local Util = require(script.Parent.Util)
+
+local Wheel = {}
+
+local DEFAULT_RADIUS = 1.6
+local CENTRE_BAND = 0.5 -- wheels this close to the centre line don't take part in anti-roll bars
+
+local function ackermann(nominal: number, localX: number, wheelbase: number): number
+	-- Turning left (positive) the left wheels (negative X) are on the inside and steer more.
+	local tangent = math.tan(nominal)
+	local denominator = math.max(1 + localX * tangent / wheelbase, 0.3)
+	return math.atan(tangent / denominator)
+end
+
+local function meanCompression(states): number
+	local total = 0
+	for _, state in states do
+		total += state.compression
+	end
+	return total / #states
+end
+
+function Wheel.prepare(ctx, wheels)
+	local drive = Config.Drive
+	local count = #wheels
+	ctx.wheelCount = count
+	ctx.groundedWheels = 0
+	ctx.drivenGrounded = 0
+	-- the engine pool after gearing and boost (engine / transmission / turbo already ran this frame)
+	ctx.driveForce = ctx.engineThrust * ctx.gear * ctx.driveLoss * ctx.boost
+	ctx.topSpeed = ctx.engineTopSpeed / ctx.gear * ctx.speedScale * (1 + (ctx.boost - 1) * 0.5)
+	if count == 0 then
+		return
+	end
+
+	-- Suspension sized so each wheel's share of the weight compresses the spring to
+	-- (travel - gap), which leaves the wheel just above the ground at rest.
+	local gravity = workspace.Gravity
+	local sprungMass = ctx.mass / count
+	local restCompression = math.max(ctx.springTravel - drive.RideGap, 0.05)
+	local stiffness = sprungMass * gravity / restCompression
+	local damping = 2 * ctx.dampingRatio * math.sqrt(stiffness * sprungMass)
+	ctx.sprungMass = sprungMass
+	ctx.restLoad = sprungMass * gravity
+
+	-- pass 1: rays and spring forces
+	local steerZ, steerCount, fixedZ, fixedCount = 0, 0, 0, 0
+	for _, wheel in wheels do
+		local state = Util.state(ctx, wheel)
+		if not state.localX then
+			local localPosition = ctx.cf:PointToObjectSpace(wheel.Position)
+			state.localX, state.localZ = localPosition.X, localPosition.Z
+			state.axle = Drivetrain.axleOf(ctx.body, wheel)
+		end
+		if wheel:GetAttribute("Steers") then
+			steerZ += state.localZ
+			steerCount += 1
+		else
+			fixedZ += state.localZ
+			fixedCount += 1
+		end
+
+		local radius = wheel:GetAttribute("Radius") or DEFAULT_RADIUS
+		state.length = radius + ctx.springTravel
+		local hit = workspace:Raycast(wheel.Position, -ctx.up * state.length, ctx.rayParams)
+		if hit and hit.Normal:Dot(ctx.up) < 0.2 then
+			hit = nil -- a wall or very steep face is not ground
+		end
+		state.hit = hit
+		state.spring = 0
+		state.driveShare = 0
+
+		if hit then
+			ctx.groundedWheels += 1
+			if wheel:GetAttribute("Driven") then
+				ctx.drivenGrounded += 1
+			end
+			state.compression = state.length - hit.Distance
+			state.pointVelocity = ctx.body:GetVelocityAtPosition(hit.Position)
+			state.spring = math.max(
+				stiffness * state.compression - damping * state.pointVelocity:Dot(hit.Normal),
+				0
+			)
+		end
+	end
+
+	-- wheelbase: steered axle to fixed axle (or a guess from the body length)
+	ctx.wheelbase = ctx.body.Size.Z * 0.6
+	if steerCount > 0 and fixedCount > 0 then
+		ctx.wheelbase = math.max(math.abs(steerZ / steerCount - fixedZ / fixedCount), 1)
+	end
+
+	-- pass 2: anti-roll bars. On each axle the more compressed side is pushed back out and the
+	-- other side relaxed by the same amount, so total support is unchanged but roll is resisted.
+	local axles = {}
+	for _, wheel in wheels do
+		local state = ctx.state[wheel]
+		if state.hit and math.abs(state.localX) > CENTRE_BAND then
+			local axle = axles[state.axle]
+			if not axle then
+				axle = { left = {}, right = {} }
+				axles[state.axle] = axle
+			end
+			local side = if state.localX < 0 then axle.left else axle.right
+			table.insert(side, state)
+		end
+	end
+	local barStiffness = stiffness * Config.Tyre.AntiRoll
+	for _, axle in axles do
+		if #axle.left > 0 and #axle.right > 0 then
+			local transfer = barStiffness * (meanCompression(axle.left) - meanCompression(axle.right))
+			for _, state in axle.left do
+				state.spring = math.max(state.spring + transfer / #axle.left, 0)
+			end
+			for _, state in axle.right do
+				state.spring = math.max(state.spring - transfer / #axle.right, 0)
+			end
+		end
+	end
+
+	-- pass 3: differential. Blend an even split with a split by load, so a wheel that is
+	-- unloaded in a corner (or barely touching) gets less of the drive force.
+	local drivenLoad = 0
+	for _, wheel in wheels do
+		local state = ctx.state[wheel]
+		if state.hit and wheel:GetAttribute("Driven") then
+			drivenLoad += state.spring
+		end
+	end
+	for _, wheel in wheels do
+		local state = ctx.state[wheel]
+		if state.hit and wheel:GetAttribute("Driven") then
+			local even = 1 / ctx.drivenGrounded
+			local byLoad = if drivenLoad > 0 then state.spring / drivenLoad else even
+			state.driveShare = (1 - drive.DiffBias) * even + drive.DiffBias * byLoad
+		end
+	end
+end
+
+function Wheel.step(ctx, wheel: BasePart, dt: number)
+	local force = Util.force(ctx, wheel)
+	if not force then
+		return
+	end
+	local state = Util.state(ctx, wheel)
+	local drive = Config.Drive
+	local tyre = Config.Tyre
+
+	-- steering: smoothed toward the input, then Ackermann-corrected for this wheel's position.
+	-- Kept up to date even in the air so the visuals follow it.
+	local steerAngle = 0
+	if wheel:GetAttribute("Steers") then
+		local speedFraction = math.clamp(ctx.speed / drive.SteerFadeSpeed, 0, 1)
+		local maxAngle = drive.MaxSteerAngle + (drive.MinSteerAngle - drive.MaxSteerAngle) * speedFraction
+		maxAngle = math.min(maxAngle * ctx.steerAngleScale, math.rad(60))
+		local current = state.angle or 0
+		local target = -ctx.steer * maxAngle
+		local response = drive.SteerResponse * ctx.steerResponseScale
+		state.angle = current + (target - current) * math.min(1, dt * response)
+		steerAngle = ackermann(state.angle, state.localX, ctx.wheelbase)
+	end
+	Telemetry.recordSteer(wheel, steerAngle)
+
+	local hit = state.hit
+	if not hit then
+		force.Force = Vector3.zero
+		return
+	end
+
+	local normal = hit.Normal
+	local load = state.spring
+	local sprungMass = ctx.sprungMass
+	local pointVelocity = state.pointVelocity
+
+	-- the direction this wheel rolls in (body forward flattened onto the ground, then steered)
+	local forward = ctx.forward - normal * ctx.forward:Dot(normal)
+	forward = if forward.Magnitude > 1e-3 then forward.Unit else ctx.forward
+	if steerAngle ~= 0 then
+		forward = CFrame.fromAxisAngle(normal, steerAngle):VectorToWorldSpace(forward)
+	end
+	local right = forward:Cross(normal)
+
+	local rolling = pointVelocity:Dot(forward)
+	local sliding = pointVelocity:Dot(right)
+	local throttle = ctx.throttle
+
+	-- engine drive, shared out by the differential
+	local longitudinal = 0
+	if throttle ~= 0 and wheel:GetAttribute("Driven") then
+		local cap = math.max(ctx.topSpeed * (if throttle > 0 then 1 else drive.ReverseSpeedFraction), 1)
+		local approachingCap = if rolling * throttle > 0 then math.abs(rolling) / cap else 0
+		longitudinal = throttle * ctx.driveForce * state.driveShare * (1 - math.clamp(approachingCap, 0, 1))
+	end
+
+	-- rolling resistance, coasting drag and braking (every wheel, driven or not)
+	local drag = drive.RollingResistance
+	if math.abs(throttle) < 0.05 then
+		drag += drive.CoastBrake
+	end
+	longitudinal -= rolling * drag * sprungMass
+
+	local maxBrake = drive.BrakeAccel * sprungMass
+	local stopForce = rolling * sprungMass / math.max(dt, 1 / 240)
+	if throttle * rolling < -0.5 then
+		longitudinal -= math.clamp(stopForce, -maxBrake, maxBrake) * math.abs(throttle)
+	end
+
+	-- handbrake: the wheels that don't steer lock up and lose most of their grip
+	local gripScale = 1
+	if ctx.handbrake and state.axle ~= "front" then
+		gripScale = ctx.handbrakeGrip
+		longitudinal -= math.clamp(stopForce, -maxBrake, maxBrake)
+	end
+
+	-- grip available: friction coefficient falls a little as the wheel gets heavier
+	local loadRatio = math.clamp((ctx.restLoad / math.max(load, 1)) ^ tyre.LoadSensitivity, 0.7, 1.4)
+	local limit = drive.Friction * loadRatio * load * gripScale
+	if limit < 1e-3 then
+		force.Force = normal * load
+		return
+	end
+
+	-- sideways force from the slip angle. The cap stops it ever cancelling more than a fraction
+	-- of the sideways speed in one physics step, which keeps the stiff curve numerically stable.
+	local slip = math.atan2(sliding, math.abs(rolling) + tyre.SlipSoftening)
+	local curve = -limit * math.sin(tyre.ShapeC * math.atan(tyre.StiffnessB * slip))
+	local cap = sprungMass * math.abs(sliding) * math.min(tyre.MaxLateralRate, 0.5 / math.max(dt, 1 / 240))
+	local lateral = math.clamp(curve, -cap, cap)
+
+	-- friction circle: drive/brake and cornering share the same grip
+	local horizontal = forward * longitudinal + right * lateral
+	local demand = horizontal.Magnitude
+	if demand > limit then
+		local sliding01 = math.clamp((demand / limit - 1) / 0.35, 0, 1)
+		horizontal *= (limit / demand) * (1 - tyre.SlideLoss * sliding01)
+	end
+
+	force.Force = normal * load + horizontal
+end
+
+return Wheel

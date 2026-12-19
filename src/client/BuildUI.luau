@@ -1,0 +1,228 @@
+--[[
+	BuildUI
+	The build palette. Pure view: it builds the buttons and reports clicks through the handlers
+	table, and BuildController decides what they mean.
+
+	handlers = {
+	  onSpawn(bodyId), onTool(toolKey), onMirror(enabled),
+	  onDrivetrain(mode), onDrive(), onDestroy(), onTransform(kind, sign),
+	}
+	Tool keys: "item:<catalogId>", "remove", "move", "flag:Driven", "flag:Steers".
+]]
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Catalog = require(ReplicatedStorage:WaitForChild("Vehicles").Catalog)
+
+local BuildUI = {}
+BuildUI.__index = BuildUI
+
+local NORMAL = Color3.fromRGB(48, 52, 64)
+local SELECTED = Color3.fromRGB(70, 130, 220)
+local ACTION = Color3.fromRGB(60, 150, 100)
+local DANGER = Color3.fromRGB(170, 60, 60)
+
+function BuildUI.new(handlers)
+	local self = setmetatable({}, BuildUI)
+	self.toolButtons = {}
+	self.driveButtons = {}
+	self.order = 0
+
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "VehicleBuilder"
+	gui.ResetOnSpawn = false
+	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+	self.gui = gui
+
+	local panel = Instance.new("ScrollingFrame")
+	panel.Size = UDim2.new(0, 240, 0.92, 0)
+	panel.Position = UDim2.new(0, 12, 0.04, 0)
+	panel.BackgroundColor3 = Color3.fromRGB(24, 26, 33)
+	panel.BackgroundTransparency = 0.1
+	panel.BorderSizePixel = 0
+	panel.ScrollBarThickness = 4
+	panel.CanvasSize = UDim2.new()
+	panel.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	panel.Parent = gui
+	Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 10)
+	local padding = Instance.new("UIPadding", panel)
+	padding.PaddingTop, padding.PaddingBottom = UDim.new(0, 8), UDim.new(0, 8)
+	padding.PaddingLeft, padding.PaddingRight = UDim.new(0, 8), UDim.new(0, 8)
+	local list = Instance.new("UIListLayout", panel)
+	list.Padding = UDim.new(0, 4)
+	list.SortOrder = Enum.SortOrder.LayoutOrder
+	self.panel = panel
+
+	self:_header("VEHICLE BUILDER   [B]")
+	self.status = self:_label("Spawn a body to start", Color3.fromRGB(200, 205, 215))
+
+	self:_header("1. BODY")
+	local bodies = self:_grid(3)
+	for _, id in { "small", "medium", "large" } do
+		self:_button(bodies, Catalog.Bodies[id].Name, NORMAL, function()
+			handlers.onSpawn(id)
+		end)
+	end
+
+	-- sockets are optional (modules make their own), so the list starts collapsed
+	local socketHeader = self:_grid(1)
+	local sockets = self:_grid(2)
+	sockets.Visible = false
+	local socketToggle
+	socketToggle = self:_button(socketHeader, "2. Sockets (optional)  [+]", NORMAL, function()
+		sockets.Visible = not sockets.Visible
+		socketToggle.Text = if sockets.Visible then "2. Sockets (optional)  [-]" else "2. Sockets (optional)  [+]"
+	end)
+	for _, id in Catalog.Palette.Sockets do
+		self:_toolButton(sockets, "item:" .. id, Catalog.Items[id].Name, handlers.onTool)
+	end
+
+	self:_header("3. MODULES")
+	local modules = self:_grid(2)
+	for _, id in Catalog.Palette.Modules do
+		self:_toolButton(modules, "item:" .. id, Catalog.Items[id].Name, handlers.onTool)
+	end
+
+	self:_header("DRIVETRAIN")
+	local drivetrain = self:_grid(3)
+	for _, mode in Catalog.DrivetrainModes do
+		self.driveButtons[mode] = self:_button(drivetrain, mode, NORMAL, function()
+			handlers.onDrivetrain(mode)
+		end)
+	end
+
+	self:_header("TOOLS")
+	local tools = self:_grid(2)
+	self:_toolButton(tools, "remove", "Remove", handlers.onTool)
+	self:_toolButton(tools, "flag:Driven", "Toggle Driven", handlers.onTool)
+	self:_toolButton(tools, "flag:Steers", "Toggle Steers", handlers.onTool)
+	self.mirrorButton = self:_button(tools, "Mirror: ON", SELECTED, function()
+		self.mirror = not self.mirror
+		self:setMirror(self.mirror)
+		handlers.onMirror(self.mirror)
+	end)
+	self.mirror = true
+
+	self:_header("MOVE VEHICLE")
+	local move = self:_grid(2)
+	self:_toolButton(move, "move", "Move tool", handlers.onTool)
+	self:_button(move, "Raise  [R]", NORMAL, function()
+		handlers.onTransform("lift", 1)
+	end)
+	self:_button(move, "Rotate L  [Q]", NORMAL, function()
+		handlers.onTransform("rotate", 1)
+	end)
+	self:_button(move, "Rotate R  [E]", NORMAL, function()
+		handlers.onTransform("rotate", -1)
+	end)
+	self:_button(move, "Lower  [T]", NORMAL, function()
+		handlers.onTransform("lift", -1)
+	end)
+
+	self:_header("VEHICLE")
+	local actions = self:_grid(1)
+	self:_button(actions, "Get in and drive  [F]", ACTION, handlers.onDrive)
+	self:_button(actions, "Destroy vehicle", DANGER, handlers.onDestroy)
+
+	self:_label("Click a surface to place. Modules snap into sockets, or onto bare surface (a socket is made for you). Mirror copies wheels and wings to the other side. With the Move tool, click the ground to drop the vehicle there. Y flips it upright.", Color3.fromRGB(140, 148, 165))
+	return self
+end
+
+function BuildUI:_nextOrder(): number
+	self.order += 1
+	return self.order
+end
+
+function BuildUI:_header(text: string)
+	local label = Instance.new("TextLabel")
+	label.LayoutOrder = self:_nextOrder()
+	label.Size = UDim2.new(1, 0, 0, 22)
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.GothamBold
+	label.TextSize = 12
+	label.TextColor3 = Color3.fromRGB(130, 170, 240)
+	label.TextXAlignment = Enum.TextXAlignment.Left
+	label.Text = text
+	label.Parent = self.panel
+end
+
+function BuildUI:_label(text: string, color: Color3): TextLabel
+	local label = Instance.new("TextLabel")
+	label.LayoutOrder = self:_nextOrder()
+	label.Size = UDim2.new(1, 0, 0, 0)
+	label.AutomaticSize = Enum.AutomaticSize.Y
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.Gotham
+	label.TextSize = 13
+	label.TextWrapped = true
+	label.TextColor3 = color
+	label.TextXAlignment = Enum.TextXAlignment.Left
+	label.TextYAlignment = Enum.TextYAlignment.Top
+	label.Text = text
+	label.Parent = self.panel
+	return label
+end
+
+function BuildUI:_grid(columns: number): Frame
+	local frame = Instance.new("Frame")
+	frame.LayoutOrder = self:_nextOrder()
+	frame.Size = UDim2.new(1, 0, 0, 0)
+	frame.AutomaticSize = Enum.AutomaticSize.Y
+	frame.BackgroundTransparency = 1
+	frame.Parent = self.panel
+	local grid = Instance.new("UIGridLayout", frame)
+	grid.CellSize = UDim2.new(1 / columns, -4, 0, 28)
+	grid.CellPadding = UDim2.fromOffset(4, 4)
+	grid.SortOrder = Enum.SortOrder.LayoutOrder
+	return frame
+end
+
+function BuildUI:_button(parent: Instance, text: string, color: Color3, onClick: () -> ()): TextButton
+	local button = Instance.new("TextButton")
+	button.BackgroundColor3 = color
+	button.BorderSizePixel = 0
+	button.AutoButtonColor = true
+	button.Font = Enum.Font.GothamMedium
+	button.TextSize = 13
+	button.TextColor3 = Color3.new(1, 1, 1)
+	button.Text = text
+	button.Parent = parent
+	Instance.new("UICorner", button).CornerRadius = UDim.new(0, 6)
+	button.Activated:Connect(onClick)
+	return button
+end
+
+function BuildUI:_toolButton(parent: Instance, key: string, text: string, onTool: (string) -> ())
+	self.toolButtons[key] = self:_button(parent, text, NORMAL, function()
+		onTool(key)
+	end)
+end
+
+function BuildUI:setVisible(visible: boolean)
+	self.gui.Enabled = visible
+end
+
+function BuildUI:setStatus(text: string, isError: boolean?)
+	self.status.Text = text
+	self.status.TextColor3 = if isError then Color3.fromRGB(240, 120, 110) else Color3.fromRGB(200, 205, 215)
+end
+
+function BuildUI:setSelected(toolKey: string?)
+	for key, button in self.toolButtons do
+		button.BackgroundColor3 = if key == toolKey then SELECTED else NORMAL
+	end
+end
+
+function BuildUI:setMirror(enabled: boolean)
+	self.mirrorButton.Text = if enabled then "Mirror: ON" else "Mirror: OFF"
+	self.mirrorButton.BackgroundColor3 = if enabled then SELECTED else NORMAL
+end
+
+function BuildUI:setDrivetrain(mode: string?)
+	for name, button in self.driveButtons do
+		button.BackgroundColor3 = if name == mode then SELECTED else NORMAL
+	end
+end
+
+return BuildUI
