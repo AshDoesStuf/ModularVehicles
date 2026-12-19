@@ -103,10 +103,11 @@ local function onPlace(
 	if not isFiniteVector(position) or not isFiniteVector(normal) or normal.Magnitude < 0.5 then
 		return
 	end
-	-- quarter turns on the face: anything that isn't a clean number just means "not turned"
+	-- presses of the turn key (Placement wraps it for the item): anything that isn't a clean number
+	-- just means "not turned"
 	local turns = 0
 	if typeof(turnsArg) == "number" and turnsArg == turnsArg and math.abs(turnsArg) < 1000 then
-		turns = math.floor(turnsArg) % 4
+		turns = math.floor(turnsArg)
 	end
 	local vehicle = buildingVehicle(player)
 	if not vehicle or throttled(player) then

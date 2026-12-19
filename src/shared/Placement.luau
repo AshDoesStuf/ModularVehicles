@@ -23,6 +23,60 @@ local ModuleFactory = require(script.Parent.ModuleFactory)
 
 local Placement = {}
 
+-- Blocks are plain boxes, so "turning" one only decides which of its three lengths points along each
+-- of the three axes of the face it lands on. These are the six ways round it can sit; G steps
+-- through the ones that actually look different for the shape in hand (a beam has three).
+local HALF_TURN = math.pi / 2
+local POSES = {
+	CFrame.new(),
+	CFrame.Angles(0, HALF_TURN, 0), -- spun on the face
+	CFrame.Angles(HALF_TURN, 0, 0), -- tipped over
+	CFrame.Angles(0, 0, HALF_TURN),
+	CFrame.Angles(HALF_TURN, 0, 0) * CFrame.Angles(0, HALF_TURN, 0),
+	CFrame.Angles(0, HALF_TURN, 0) * CFrame.Angles(HALF_TURN, 0, 0),
+}
+
+-- How long a box of `size` is along each axis once turned by a quarter-turn pose
+local function turnedSize(pose: CFrame, size: Vector3): Vector3
+	local r, u, l = pose.RightVector, pose.UpVector, pose.LookVector
+	return Vector3.new(
+		math.abs(r.X) * size.X + math.abs(u.X) * size.Y + math.abs(l.X) * size.Z,
+		math.abs(r.Y) * size.X + math.abs(u.Y) * size.Y + math.abs(l.Y) * size.Z,
+		math.abs(r.Z) * size.X + math.abs(u.Z) * size.Y + math.abs(l.Z) * size.Z
+	)
+end
+
+local posesCache: { [string]: { CFrame } } = {}
+
+-- The poses that give a block a different shape on the face, in the order G cycles them
+local function blockPoses(itemId: string): { CFrame }
+	local cached = posesCache[itemId]
+	if cached then
+		return cached
+	end
+	local size = Catalog.Items[itemId].Size
+	local list, seen = {}, {}
+	for _, pose in POSES do
+		local turned = turnedSize(pose, size)
+		local key = string.format("%.3f,%.3f,%.3f", turned.X, turned.Y, turned.Z)
+		if not seen[key] then
+			seen[key] = true
+			table.insert(list, pose)
+		end
+	end
+	posesCache[itemId] = list
+	return list
+end
+
+-- How many different ways round the item can be put down (what the turn key cycles through)
+function Placement.turnCount(itemId: string): number
+	local def = Catalog.Items[itemId]
+	if def and def.Module == "block" then
+		return #blockPoses(itemId)
+	end
+	return 4 -- modules only spin on the face: their behaviours rely on their own axes
+end
+
 local function invalid(reason: string)
 	return { valid = false, reason = reason }
 end
@@ -30,6 +84,9 @@ end
 -- Does anything on the vehicle (other than `ignore`) already occupy this spot?
 -- Also used by block editing, which passes the part(s) being edited as `ignore` (one part or a list).
 local function blocked(vehicle: Model, cframe: CFrame, size: Vector3, ignore: any): boolean
+	if Config.Build.AllowOverlap then
+		return false -- parts are welded into one assembly, so they can sit inside each other
+	end
 	local shrink = Config.Build.OverlapShrink
 	local probe = Vector3.new(
 		math.max(size.X - shrink, 0.05),
@@ -50,7 +107,8 @@ end
 
 Placement.isBlocked = blocked
 
--- `turns` is how many quarter turns to spin the item on the face it lands on (0..3)
+-- `turns` counts presses of the turn key: for modules it is quarter turns on the face (0..3), for
+-- blocks it picks one of the ways round (see Placement.turnCount); it wraps, so any number is fine
 function Placement.resolve(
 	vehicle: Model,
 	itemId: string,
@@ -94,11 +152,25 @@ function Placement.resolve(
 		forward = Vector3.yAxis - normal * Vector3.yAxis:Dot(normal)
 	end
 	forward = forward.Unit
+	local isBlock = def.Module == "block"
+	local turn = math.floor(turns or 0)
+	local pose = CFrame.new() -- how a block sits on the face (blocks only)
+	local spin = 0
+	if isBlock then
+		local poses = blockPoses(itemId)
+		pose = poses[turn % #poses + 1]
+	else
+		spin = turn % 4
+	end
 	local orientation = CFrame.fromMatrix(Vector3.zero, forward:Cross(normal), normal)
-		* CFrame.Angles(0, ((turns or 0) % 4) * math.pi / 2, 0)
+		* CFrame.Angles(0, spin * math.pi / 2, 0)
 
 	-- snap the footprint to the grid along the two directions lying on the face
 	local footX, footZ = ModuleFactory.footprint(itemId)
+	local turned = turnedSize(pose, def.Size)
+	if isBlock then
+		footX, footZ = turned.X, turned.Z
+	end
 	local axisX = Grid.dominant(orientation.RightVector)
 	local axisZ = Grid.dominant(orientation.LookVector)
 	local origin = -body.Size / 2
@@ -108,7 +180,13 @@ function Placement.resolve(
 	position = Grid.with(position, axisX, Grid.snap(contact[axisX], footX, origin[axisX]))
 	position = Grid.with(position, axisZ, Grid.snap(contact[axisZ], footZ, origin[axisZ]))
 
-	local cframe = core * CFrame.new(position) * orientation * ModuleFactory.mountCFrame(itemId):Inverse()
+	local cframe
+	if isBlock then
+		-- the block's face that touches the surface is whichever one the pose put underneath
+		cframe = core * CFrame.new(position) * orientation * CFrame.new(0, turned.Y / 2, 0) * pose
+	else
+		cframe = core * CFrame.new(position) * orientation * ModuleFactory.mountCFrame(itemId):Inverse()
+	end
 	if blocked(vehicle, cframe, def.Size) then
 		return { valid = false, reason = "Something is in the way", cframe = cframe, host = hitPart }
 	end

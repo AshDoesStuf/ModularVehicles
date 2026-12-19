@@ -31,7 +31,7 @@ local player = Players.LocalPlayer
 local ui
 local panelOpen = true
 local mirror = true
-local turns = 0 -- quarter turns applied to the part being placed
+local turns = 0 -- how many times the turn key has been pressed for the part being placed
 local tool = { kind = "item", id = "block" }
 local state = "build"
 local toolKeys = { -- the tool each state remembers
@@ -112,8 +112,8 @@ local function updateGhosts(vehicle: Model)
 	if tool.kind == "edit" then
 		Ghost.hideFrom(1)
 		local size = EditTool.describe()
-		local how = if EditTool.mode() == "move" then "drag an arrow to move" else "drag a face to resize"
-		setStatus(if size then `Selected {size}: {how}   [C] switch handles` else "Click a part to edit it")
+		local how = if EditTool.mode() == "resize" then "a cube to resize" else "a ring to rotate"
+		setStatus(if size then `Selected {size}: drag the part to move, {how}` else "Click a part to edit it")
 		return
 	end
 
@@ -151,6 +151,13 @@ local function updateGhosts(vehicle: Model)
 	end
 end
 
+-- Steps the part in hand to its next way round (spin, tip over, stand on end...)
+local function turnPart()
+	if tool.kind == "item" then
+		turns = (turns + 1) % Placement.turnCount(tool.id)
+	end
+end
+
 local function currentHints()
 	local keys = Config.Keys
 	local list = {}
@@ -162,12 +169,8 @@ local function currentHints()
 		add("LMB", if tool.kind == "remove" then "Remove" else "Place")
 		add(keys.TurnPart, "Turn part")
 	elseif state == "edit" then
-		local grab = if EditTool.mode() == "move" then "Drag arrow to move" else "Drag face to resize"
+		local grab = if EditTool.mode() == "resize" then "Drag to move / resize" else "Drag to move / rotate"
 		add("LMB", if EditTool.selected() then grab else "Select part")
-		add(keys.EditMode, "Move / resize handles")
-		add({ keys.NudgeLeft, keys.NudgeAway, keys.NudgeToward, keys.NudgeRight }, "Nudge")
-		add({ keys.Raise, keys.Lower }, "Up / down")
-		add({ keys.ScaleDown, keys.ScaleUp }, "Halve / double")
 	elseif state == "wheels" then
 		add("LMB", if tool.kind == "flag" then `Toggle {tool.flag}` else "Toggle")
 	elseif state == "move" then
@@ -200,6 +203,10 @@ local function onFrame()
 		EditTool.clear()
 	end
 
+	if building and tool.kind == "edit" then
+		EditTool.update()
+	end
+
 	if building then
 		updateGhosts(vehicle)
 	else
@@ -227,7 +234,10 @@ local function onClick()
 		end
 		local picked = aim(vehicle)
 		if picked and (picked.Instance:GetAttribute("Uid") or 0) > 1 then -- any placed part, not the core or seat
-			EditTool.select(picked.Instance)
+			if picked.Instance ~= EditTool.selected() then
+				EditTool.select(picked.Instance)
+			end
+			EditTool.beginDrag(picked) -- hold and drag to move it
 		else
 			EditTool.clear()
 		end
@@ -297,15 +307,15 @@ local function onKey(keyCode: Enum.KeyCode)
 
 		if state == "build" then
 			if keyCode == keys.TurnPart then
-				turns = (turns + 1) % 4
+				turnPart()
 			end
 		elseif state == "edit" then
-			if keyCode == keys.ScaleUp then
+			if keyCode == keys.EditMode then -- not shown in the hints: the panel buttons do the same
+				setEditMode(if EditTool.mode() == "resize" then "rotate" else "resize")
+			elseif keyCode == keys.ScaleUp then
 				EditTool.scale(2)
 			elseif keyCode == keys.ScaleDown then
 				EditTool.scale(0.5)
-			elseif keyCode == keys.EditMode then
-				setEditMode(if EditTool.mode() == "move" then "resize" else "move")
 			elseif keyCode == keys.NudgeLeft then
 				EditTool.nudge("left")
 			elseif keyCode == keys.NudgeRight then
@@ -362,9 +372,7 @@ function BuildController.init()
 			end
 		end,
 		onEditMode = setEditMode,
-		onTurn = function()
-			turns = (turns + 1) % 4
-		end,
+		onTurn = turnPart,
 		onDrive = function()
 			Remotes.EnterVehicle:FireServer()
 		end,
@@ -376,7 +384,7 @@ function BuildController.init()
 		return mirror
 	end)
 	setState("build")
-	setEditMode("move")
+	setEditMode("resize")
 	ui:setMirror(mirror)
 
 	Remotes.Notify.OnClientEvent:Connect(function(text)
@@ -392,6 +400,12 @@ function BuildController.init()
 			onClick()
 		elseif input.UserInputType == Enum.UserInputType.Keyboard then
 			onKey(input.KeyCode)
+		end
+	end)
+
+	UserInputService.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 then
+			EditTool.endDrag()
 		end
 	end)
 

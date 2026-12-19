@@ -4,7 +4,7 @@
 	table, and BuildController decides what they mean.
 
 	handlers = {
-	  onSpawn(bodyId), onTool(toolKey), onState(stateId), onEditMode("move"|"resize"), onMirror(enabled),
+	  onSpawn(bodyId), onTool(toolKey), onState(stateId), onEditMode("resize"|"rotate"), onMirror(enabled),
 	  onDrivetrain(mode), onTurn(), onDrive(), onDestroy(), onTransform(kind, sign),
 	  onEdit(kind, value),  -- ("rotate", "X"|"Y"|"Z"), ("scale", 2|0.5) or ("nudge", "left"|"right"|"away"|"toward"|"up"|"down")
 	}
@@ -112,14 +112,17 @@ function BuildUI.new(handlers)
 	self:_toolButton(tools, "remove", "Remove", handlers.onTool)
 	mirrorButton(tools)
 	self:_button(tools, "Turn part  [G]", NORMAL, handlers.onTurn)
-	self:_label("Click any face of any part to attach to it. The ghost goes red when something is in the way. Remove a part and anything only held by it falls off.", HINT)
+	self:_label("Click any face of any part to attach to it. Parts can overlap. Remove a part and anything only held by it falls off.", HINT)
 
 	-- 2: EDIT
 	self:_begin("edit")
 	self:_header("EDIT PART")
-	self:_label("Click any part, then drag a handle on it. Blocks can also be resized, rotated and scaled.", HINT)
+	self:_label(
+		"Click a part, then drag it to move it (grab a side face to move it up or down). On a block, pick what the handles do:",
+		HINT
+	)
 	local editModes = self:_grid(2)
-	for _, item in { { "move", "Drag to move" }, { "resize", "Drag to resize" } } do
+	for _, item in { { "resize", "Resize (cubes)" }, { "rotate", "Rotate (rings)" } } do
 		self.editModeButtons[item[1]] = self:_button(editModes, item[2], NORMAL, function()
 			handlers.onEditMode(item[1])
 		end)
@@ -131,26 +134,12 @@ function BuildUI.new(handlers)
 			handlers.onEdit("rotate", axis)
 		end)
 	end
-	self:_button(edit, "Scale x2  []]", NORMAL, function()
+	self:_button(edit, "Scale x2", NORMAL, function()
 		handlers.onEdit("scale", 2)
 	end)
-	self:_button(edit, "Scale x1/2  [[]", NORMAL, function()
+	self:_button(edit, "Scale x1/2", NORMAL, function()
 		handlers.onEdit("scale", 0.5)
 	end)
-	self:_header("NUDGE PART")
-	local nudge = self:_grid(2)
-	for _, item in {
-		{ "Left  [J]", "left" },
-		{ "Right  [L]", "right" },
-		{ "Away  [I]", "away" },
-		{ "Toward  [K]", "toward" },
-		{ "Up  [R]", "up" },
-		{ "Down  [T]", "down" },
-	} do
-		self:_button(nudge, item[1], NORMAL, function()
-			handlers.onEdit("nudge", item[2])
-		end)
-	end
 	mirrorButton(edit)
 
 	-- 3: WHEELS

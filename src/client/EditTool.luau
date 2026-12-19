@@ -10,13 +10,20 @@
 	  EditTool.scale(factor)          2 or 0.5
 	  EditTool.isHovering()           true while the cursor is over a handle
 	  EditTool.nudge(direction)       move the selected part one cell ("left"|"right"|"away"|"toward"|"up"|"down")
-	  EditTool.setMode(mode)          which drag handles show: "move" (arrows) or "resize" (blocks only)
+	  EditTool.setMode(mode) / .mode()  which block handles show: "resize" (cubes) or "rotate" (rings)
+	  EditTool.beginDrag(hit) / .endDrag() / .update()
+	                                  mouse move: grab the selected part and drag it. The face you grab
+	                                  decides the plane it slides in (top face = flat, side face = up / down)
 	  EditTool.describe()             "2x2x4" for the status line, or nil
+
+	Everything is mouse driven: drag the part to move it (always). On blocks, the mode picks the other
+	handle: cubes to resize it, or rings to turn it a quarter turn. They are never shown together.
 ]]
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Vehicles")
 local Config = require(Shared.Config)
@@ -30,8 +37,8 @@ local SEND_INTERVAL = 0.1 -- seconds between resize messages while dragging
 local player = Players.LocalPlayer
 local getMirror: () -> boolean
 local handles: Handles
-local moveHandles: Handles
-local mode = "move" -- which drag handles show: "move" | "resize"
+local arcs: ArcHandles
+local mode = "resize" -- which block handles show: "resize" | "rotate"
 local outline: Highlight
 local current: BasePart? = nil
 
@@ -44,13 +51,20 @@ local lastSendTime = 0
 local dragDistance = 0
 local hovering = false
 
--- the move drag in progress
-local moveAxis: string? = nil
-local moveSign = 1
-local moveStart = 0 -- the part's centre along the axis when the drag began (core space)
-local moveSent = 0
-local moveDistance = 0
-local moveLastSend = 0
+-- the ring (rotate) drag in progress
+local arcAxis: string? = nil -- core axis being turned about
+local arcBase: Vector3? = nil -- the block's size when the drag began
+local arcQuarters = 0 -- quarter turns the cursor is currently at
+local arcAttempt = 0 -- the quarter count a rotate was last sent for
+local arcLastSend = 0
+
+-- the part drag (move) in progress
+local bodyAxis: string? = nil -- core axis the grabbed face points along: the part slides in the other two
+local bodyNormal = Vector3.zero -- that axis in world space
+local bodyStartPoint = Vector3.zero -- where on the part it was grabbed
+local bodyStartCentre = Vector3.zero -- the part's centre when grabbed (core space)
+local bodySent = { X = 0, Y = 0, Z = 0 } -- cells already asked for along each axis
+local bodyLastSend = 0
 
 local function myVehicle(): Model?
 	for _, model in CollectionService:GetTagged(Config.Tags.Vehicle) do
@@ -100,36 +114,19 @@ local function sendResize(target: number)
 	end
 end
 
-local function centreOf(part: BasePart, axis: string): number
-	local vehicle = myVehicle()
-	if not vehicle then
-		return 0
-	end
-	local centre = Grid.measure(vehicle.PrimaryPart.CFrame, part)
-	return centre[axis]
-end
+local AXES = { "X", "Y", "Z" }
+local ACROSS = { X = { "Y", "Z" }, Y = { "X", "Z" }, Z = { "X", "Y" } } -- the two axes a turn swaps
+local AXIS_VECTOR = { X = Vector3.xAxis, Y = Vector3.yAxis, Z = Vector3.zAxis }
 
-local function moveTarget(distance: number): number
-	local grid = Config.Build.Grid
-	return moveStart + moveSign * math.round(distance / grid) * grid
-end
-
-local function sendMove(target: number)
-	if current and moveAxis then
-		moveLastSend = os.clock()
-		moveSent = target
-		Remotes.EditBlock:FireServer("dragto", current, mirrorOn(), moveAxis, target)
+-- Resize cubes and rotate rings only make sense on blocks, and only one set shows at a time
+local function applyVisibility()
+	local isBlock = current ~= nil and current:GetAttribute("Kind") == "block"
+	if handles then
+		handles.Visible = isBlock and mode == "resize"
 	end
-end
-
--- Resize cubes only for blocks in resize mode; otherwise the move arrows
-local function applyMode()
-	if not moveHandles then
-		return
+	if arcs then
+		arcs.Visible = isBlock and mode == "rotate"
 	end
-	local showResize = current ~= nil and mode == "resize" and current:GetAttribute("Kind") == "block"
-	handles.Visible = showResize
-	moveHandles.Visible = current ~= nil and not showResize
 end
 
 function EditTool.init(gui: ScreenGui, mirrorGetter: () -> boolean)
@@ -194,53 +191,45 @@ function EditTool.init(gui: ScreenGui, mirrorGetter: () -> boolean)
 		dragAxis = nil
 	end)
 
-	moveHandles = Instance.new("Handles")
-	moveHandles.Name = "MoveHandles"
-	moveHandles.Style = Enum.HandlesStyle.Movement
-	moveHandles.Color3 = Color3.fromRGB(240, 170, 60)
-	moveHandles.Visible = false
-	moveHandles.Parent = gui
+	arcs = Instance.new("ArcHandles")
+	arcs.Name = "RotateRings"
+	arcs.Color3 = Color3.fromRGB(90, 200, 120)
+	arcs.Visible = false
+	arcs.Parent = gui
 
-	moveHandles.MouseEnter:Connect(function()
+	arcs.MouseEnter:Connect(function()
 		hovering = true
 	end)
-	moveHandles.MouseLeave:Connect(function()
+	arcs.MouseLeave:Connect(function()
 		hovering = false
 	end)
 
-	moveHandles.MouseButton1Down:Connect(function(face: Enum.NormalId)
+	arcs.MouseButton1Down:Connect(function(axis: Enum.Axis)
 		if not current then
 			return
 		end
-		local axis, sign = faceAxis(current, face)
-		if not axis then
+		local vehicle = myVehicle()
+		if not vehicle then
 			return
 		end
-		moveAxis, moveSign = axis, sign
-		moveStart = centreOf(current, axis)
-		moveSent = moveStart
-		moveDistance = 0
+		-- the ring's axis is in the part's space; find which core axis that is
+		local core = vehicle.PrimaryPart.CFrame
+		local world = current.CFrame:VectorToWorldSpace(AXIS_VECTOR[axis.Name])
+		arcAxis = Grid.dominant(core:VectorToObjectSpace(world))
+		local _, size = Grid.measure(core, current)
+		arcBase = size
+		arcQuarters = 0
+		arcAttempt = 0
 	end)
 
-	moveHandles.MouseDrag:Connect(function(_face: Enum.NormalId, distance: number)
-		if not moveAxis then
-			return
-		end
-		moveDistance = distance
-		local target = moveTarget(distance)
-		if target ~= moveSent and os.clock() - moveLastSend >= SEND_INTERVAL then
-			sendMove(target)
+	arcs.MouseDrag:Connect(function(_axis: Enum.Axis, relativeAngle: number)
+		if arcAxis then
+			arcQuarters = math.round(relativeAngle / (math.pi / 2))
 		end
 	end)
 
-	moveHandles.MouseButton1Up:Connect(function(_face: Enum.NormalId)
-		if moveAxis then
-			local target = moveTarget(moveDistance)
-			if target ~= moveSent then
-				sendMove(target)
-			end
-		end
-		moveAxis = nil
+	arcs.MouseButton1Up:Connect(function()
+		arcAxis, arcBase = nil, nil
 	end)
 end
 
@@ -249,33 +238,33 @@ function EditTool.select(part: BasePart)
 	outline.Adornee = part
 	outline.Enabled = true
 	handles.Adornee = part
-	moveHandles.Adornee = part
-	dragAxis, moveAxis = nil, nil
-	applyMode()
+	arcs.Adornee = part
+	dragAxis, arcAxis, bodyAxis = nil, nil, nil
+	applyVisibility()
 end
 
 function EditTool.clear()
 	current = nil
-	dragAxis, moveAxis = nil, nil
+	dragAxis, arcAxis, bodyAxis = nil, nil, nil
 	hovering = false
 	if outline then
 		outline.Adornee = nil
 		outline.Enabled = false
 		handles.Adornee = nil
 		handles.Visible = false
-		moveHandles.Adornee = nil
-		moveHandles.Visible = false
+		arcs.Adornee = nil
+		arcs.Visible = false
 	end
 end
 
 function EditTool.setMode(newMode: string)
-	if newMode ~= "move" and newMode ~= "resize" then
+	if newMode ~= "resize" and newMode ~= "rotate" then
 		return
 	end
 	mode = newMode
-	hovering = false
-	dragAxis, moveAxis = nil, nil
-	applyMode()
+	hovering = false -- the handle under the cursor is about to disappear
+	dragAxis, arcAxis = nil, nil
+	applyVisibility()
 end
 
 function EditTool.mode(): string
@@ -290,7 +279,83 @@ function EditTool.selected(): BasePart?
 end
 
 function EditTool.isHovering(): boolean
-	return hovering or dragAxis ~= nil or moveAxis ~= nil
+	return hovering or dragAxis ~= nil or arcAxis ~= nil or bodyAxis ~= nil
+end
+
+-- Grab the selected part where `hit` landed on it. Call update() every frame while it is held.
+function EditTool.beginDrag(hit: RaycastResult)
+	local vehicle = myVehicle()
+	if not current or not vehicle or hit.Instance ~= current then
+		return
+	end
+	if (current:GetAttribute("Uid") or 0) <= 1 then
+		return -- the core and seat stay put
+	end
+	local core = vehicle.PrimaryPart.CFrame
+	local axis, unit = Grid.dominant(core:VectorToObjectSpace(hit.Normal))
+	bodyAxis = axis
+	bodyNormal = core:VectorToWorldSpace(unit)
+	bodyStartPoint = hit.Position
+	bodyStartCentre = Grid.measure(core, current)
+	bodySent = { X = 0, Y = 0, Z = 0 }
+	bodyLastSend = 0
+end
+
+function EditTool.endDrag()
+	bodyAxis = nil
+end
+
+-- Per-frame work for the drags that are not driven by a handle's own events
+function EditTool.update()
+	local vehicle = myVehicle()
+	if not current or not vehicle then
+		return
+	end
+	local core = vehicle.PrimaryPart.CFrame
+
+	-- ring: turn once whenever the cursor crosses into a new quarter turn
+	if arcAxis and arcBase and arcQuarters ~= arcAttempt and os.clock() - arcLastSend >= SEND_INTERVAL then
+		arcAttempt = arcQuarters
+		local first, second = ACROSS[arcAxis][1], ACROSS[arcAxis][2]
+		if math.abs(arcBase[first] - arcBase[second]) > 1e-3 then
+			-- go by what the block really looks like now, so a turn the server refused can't leave us
+			-- out of step
+			local _, size = Grid.measure(core, current)
+			local swapped = math.abs(size[first] - arcBase[second]) < 1e-3
+			if swapped ~= (arcQuarters % 2 ~= 0) then
+				arcLastSend = os.clock()
+				EditTool.rotate(arcAxis)
+			end
+		end
+	end
+
+	-- part: slide it in the plane of the face that was grabbed, a cell at a time
+	if bodyAxis and os.clock() - bodyLastSend >= SEND_INTERVAL then
+		local location = UserInputService:GetMouseLocation()
+		local ray = workspace.CurrentCamera:ViewportPointToRay(location.X, location.Y)
+		local facing = ray.Direction:Dot(bodyNormal)
+		if math.abs(facing) < 0.05 then
+			return -- looking along the plane: the cursor never meets it
+		end
+		local reach = (bodyStartPoint - ray.Origin):Dot(bodyNormal) / facing
+		if reach < 0 then
+			return
+		end
+		local moved = core:VectorToObjectSpace(ray.Origin + ray.Direction * reach - bodyStartPoint)
+		local grid = Config.Build.Grid
+		for _, axis in AXES do
+			if axis ~= bodyAxis then
+				local cells = math.round(moved[axis] / grid)
+				if cells ~= bodySent[axis] then
+					bodySent[axis] = cells
+					bodyLastSend = os.clock()
+					-- one axis per tick: the server limits how often a player can edit
+					Remotes.EditBlock:FireServer("dragto", current, mirrorOn(), axis, bodyStartCentre[axis] + cells * grid)
+					return
+				end
+			end
+		end
+	end
 end
 
 function EditTool.rotate(axis: string)

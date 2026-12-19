@@ -28,7 +28,7 @@ Config.Keys = {
     NudgeRight = Enum.KeyCode.L,
     NudgeAway = Enum.KeyCode.I,
     NudgeToward = Enum.KeyCode.K,
-    EditMode = Enum.KeyCode.C, -- build mode, Edit state: switch the drag handles between move and resize
+    EditMode = Enum.KeyCode.C, -- build mode, Edit state: switch the block handles between resize and rotate (the panel buttons do the same)
     -- build mode: switch between the palette pages
     States = {
         build = Enum.KeyCode.One,
@@ -49,6 +49,7 @@ Config.Build = {
     MaxPartsPerVehicle = 200, -- blocks + modules (the core and seat don't count)
     Density = 0.7, -- every part uses this density so vehicle mass is predictable
     Grid = 1, -- studs. Parts snap to this grid, which starts at the core's low corner
+    AllowOverlap = true, -- parts may clip into each other (like Build a Boat). false = the old "Something is in the way" check
     OverlapShrink = 0.2, -- a part is checked for overlaps at this much smaller than it really is
     TouchMargin = 0.1, -- parts closer than this count as touching, and get welded together
     MinBlockSize = 1, -- smallest a block can be resized to along any axis, in studs

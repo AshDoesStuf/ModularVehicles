@@ -21,8 +21,8 @@ Rojo maps `src/shared` -> `ReplicatedStorage.Vehicles`, `src/server` -> `ServerS
 | ------------ | ------------------------------------------------------------------- |
 | B            | Toggle build mode (the vehicle is anchored while you build)         |
 | Click        | Place the selected item / remove / toggle a wheel flag              |
-| G            | **Build mode:** turn the part you are about to place a quarter turn |
-| [ / ]        | **Edit tool:** halve / double the selected block                    |
+| G            | **Build mode:** cycle the part you are about to place through every way round (blocks can stand on end) |
+| Mouse        | **Edit tool:** drag a part to move it, a cube to resize, a ring to rotate |
 | F            | Get in and drive                                                    |
 | W / S, A / D | Throttle and steering (A / D roll while airborne)                   |
 | Z / X        | Pitch up / down (vehicles with wings or propellers)                 |
@@ -57,7 +57,7 @@ All keys live in `Config.Keys`.
 - **Anything attaches to anything**: aim at any flat face of any part and click. Blocks and modules both
   work this way. Round parts (wheels, propellers) and the seat can't be built on.
 - **Grid**: parts snap to `Config.Build.Grid` (1 stud). Blocks are whole studs, so they sit flush against
-  each other. Press **G** to turn the part in hand; the ghost goes red when something is in the way.
+  each other. Press **G** to cycle the part in hand through every way round (a beam can lie either way or stand on end).
 - **Welds are a web**: a new part is welded to every part it touches, not just the one you aimed at.
   Remove a part and anything that is now cut off from the core falls off (it is deleted and you get a notice);
   anything still connected another way stays.
