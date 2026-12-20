@@ -21,6 +21,7 @@ Config.Keys = {
     Enter = Enum.KeyCode.F,
     Reset = Enum.KeyCode.Y, -- flip the vehicle upright where it stands
     Garage = Enum.KeyCode.U, -- open / close the Garage: your vehicles, new vehicles and blueprints
+    Settings = Enum.KeyCode.Comma, -- open / close the Settings menu (next to the Garage button): per-vehicle and personal switches, see Settings
     Remote = Enum.KeyCode.P, -- start / stop driving the active vehicle by remote control (it needs an RC Receiver module)
     GridSize = Enum.KeyCode.H, -- build mode: next grid size (hold Shift to switch where the grid is anchored: core / part)
     FreePlace = Enum.KeyCode.LeftAlt, -- build mode: hold to place and move with no grid at all

@@ -20,7 +20,9 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Config = require(ReplicatedStorage:WaitForChild("Vehicles").Config)
+local Shared = ReplicatedStorage:WaitForChild("Vehicles")
+local Config = require(Shared.Config)
+local Settings = require(Shared.Settings)
 
 local Stabilizer = {}
 
@@ -45,8 +47,8 @@ local function targetUp(ctx, grounded: number): Vector3
 end
 
 function Stabilizer.prepare(ctx, stabilizers)
-	if #stabilizers == 0 then
-		return
+	if #stabilizers == 0 or not Settings.get(ctx.vehicle, "Stabilizer") then
+		return -- none fitted, or switched off in the Settings menu (ctx.stabilizerAccel stays zero)
 	end
 	local settings = Config.Stabilizer
 

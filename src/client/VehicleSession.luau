@@ -11,6 +11,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Vehicles")
 local Config = require(Shared.Config)
+local Settings = require(Shared.Settings)
 local VehicleScan = require(Shared.VehicleScan)
 
 local Behaviors = require(script.Parent.Behaviors)
@@ -125,7 +126,7 @@ function VehicleSession:step(dt: number, input)
 	-- stops climbing or sinking, so it settles into a hover by itself. A fixed throttle level can't
 	-- do this (W / S change it in steps too coarse to hit the exact hover value, and the value moves
 	-- whenever parts are added or removed). Hold W / S to climb or descend as usual.
-	local trim = Config.Flight.HoverTrim
+	local trim = if Settings.get(self.vehicle, "HoverAssist") then Config.Flight.HoverTrim else 0
 	if trim > 0 and (input.rawThrottle or 0) == 0 and ctx.thrustLevel > 0.05 and #self.scan.modules.wing == 0 then
 		local lifting = false
 		for _, kind in { "propeller", "jet" } do

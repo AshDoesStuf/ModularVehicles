@@ -45,6 +45,7 @@ Rojo maps `src/shared` -> `ReplicatedStorage.Vehicles`, `src/server` -> `ServerS
 | 5            | **Build mode:** Groups tab. Pick a group number, then click hinges, motors and pistons to put them in it |
 | 6            | **Build mode:** Properties tab. Click a module, then view and change its settings in the panel on the right |
 | Y            | Flip the vehicle upright                                            |
+| ,            | Open / close the Settings menu (the button next to Garage)          |
 | O            | **Driving:** look through the next Camera module, then back to the normal view |
 | Q / E, R / T | **Build mode:** rotate the vehicle, raise / lower it                |
 | Drag, scroll | **Build mode, Move tool:** drag the vehicle along the ground; scroll raises / lowers it while held |
@@ -153,6 +154,15 @@ Press **U** (or the Garage button, top right) to open the Garage.
   _Toggle Steers_ tools override single wheels (those wheels are then left alone). Wheel tags (D / S) float
   over each wheel in build mode.
 
+## Settings menu
+
+The **Settings** button sits next to **Garage** (key `,`, `Config.Keys.Settings`); only one of the two panels is open at a time. Every switch is one entry in `shared/Settings.luau`.
+
+- **Vehicle switches** act on the vehicle you are sitting in, else your active one, and are remembered per vehicle: *Keep running when out*, *Stabilizer* (off = Stabilizer modules do nothing), *Hover assist* (rotor craft trim themselves into a hover), *Self-levelling* (gentle roll / rotor levelling in the air).
+- **Personal switches** live on your client until you leave: *Control hints*, *Driving readout*, *Sprint on foot*.
+
+To add a switch, put an entry in `Settings.Vehicle` (or `Settings.Client`), then make the code it is about obey it: `Settings.get(vehicle, "YourKey")` for a vehicle switch, or an applier for it in `APPLY` in `client/SettingsMenu.luau` for a personal one. The menu, the server check and the defaults all come from that one entry.
+
 ## Handling model
 
 Per wheel (`Behaviors/Wheel.luau`): a raycast spring and damper, plus a tyre. The vehicle's weight is shared
@@ -192,6 +202,7 @@ src/shared    pure data + geometry, used by both sides
   Catalog       cores, blocks, modules (data only)
   Grid          snapping helpers for the build grid
   Remotes       RemoteEvents, created on the server, awaited on the client
+  Settings      the switches in the Settings menu (data) and Settings.get
   ModuleFactory builds the Part for an item (real or ghost)
   Placement     "where does this go and is it legal?" (face, grid, overlap) - shared by ghost preview and server
   Mirror        twin lookup and mirrored placements for the mirror planes - shared by ghost preview and server

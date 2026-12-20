@@ -24,6 +24,7 @@ local NAMES = {
 	"ResetVehicle", -- client -> server
 	"ToggleHitch", -- client -> server (vehicle) couples the vehicle you are driving to a Tow Hitch of yours in range, or lets go if it is coupled
 	"SetKeepRunning", -- client -> server (vehicle, bool) keep the vehicle running after you leave its seat (see server/KeepRunning)
+	"SetVehicleSetting", -- client -> server (vehicle, key, bool) flips one of the vehicle's Settings.Vehicle switches (see server/VehicleSettings)
 	"DestroyVehicle", -- client -> server (vehicleId?) the active vehicle when no id is given
 	"SelectVehicle", -- client -> server (vehicleId) makes it the active vehicle
 	"SaveBlueprint", -- client -> server (name) saves the active vehicle (build mode only)

@@ -19,6 +19,8 @@ local Catalog = require(Shared.Catalog)
 local Config = require(Shared.Config)
 local Remotes = require(Shared.Remotes)
 
+local Panels = require(script.Parent.Panels)
+
 local Garage = {}
 
 local PANEL = Color3.fromRGB(24, 26, 33)
@@ -224,6 +226,7 @@ end
 local function setOpen(open: boolean)
 	panel.Visible = open
 	if open then
+		Panels.opened("garage") -- closes the Settings panel, which sits in the same place
 		Remotes.RequestVehicleList:FireServer()
 	end
 end
@@ -260,6 +263,9 @@ function Garage.init()
 	padding.PaddingLeft, padding.PaddingRight = UDim.new(0, 8), UDim.new(0, 8)
 	padding.Parent = panel
 	listLayout(panel)
+	Panels.register("garage", function()
+		panel.Visible = false
+	end)
 
 	-- your vehicles
 	vehicleHeader = makeHeader(panel, "YOUR VEHICLES", 1)

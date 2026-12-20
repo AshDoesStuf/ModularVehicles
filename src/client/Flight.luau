@@ -23,7 +23,9 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Config = require(ReplicatedStorage:WaitForChild("Vehicles").Config)
+local Shared = ReplicatedStorage:WaitForChild("Vehicles")
+local Config = require(Shared.Config)
+local Settings = require(Shared.Settings)
 local PitchTrim = require(script.Parent.PitchTrim)
 local AeroStability = require(script.Parent.AeroStability)
 local Propeller = require(script.Parent.Behaviors.Propeller)
@@ -95,7 +97,9 @@ function Flight.step(ctx)
 		-- while hovering (a plane's self-levelling scales with airspeed, which is zero in a hover).
 		-- Without it nothing ever brings the nose back level, and any tilt turns into sideways thrust.
 		-- Holding a pitch / roll key hands that axis back to you.
-		local rotorCraft = flight.RotorLevelAssist > 0
+		local levelling = Settings.get(ctx.vehicle, "LevelAssist") -- the Settings menu can switch both kinds off
+		local rotorCraft = levelling
+			and flight.RotorLevelAssist > 0
 			and ctx.thrustLevel > 0
 			and #modules.wing == 0
 			and #modules.propeller + #modules.jet > 0
@@ -106,7 +110,7 @@ function Flight.step(ctx)
 				0,
 				if roll == 0 then tilt.Z else 0
 			) * flight.RotorLevelAssist
-		elseif roll == 0 and flight.LevelAssist > 0 then
+		elseif levelling and roll == 0 and flight.LevelAssist > 0 then
 			local tilt = ctx.cf:VectorToObjectSpace(ctx.up:Cross(Vector3.yAxis))
 			accel += Vector3.new(0, 0, tilt.Z) * flight.LevelAssist * authority
 		end

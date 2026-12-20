@@ -49,6 +49,7 @@ local rightBar: Frame -- the column at the bottom right
 local signature = ""
 local order = 0
 local lists: { [string]: { Hint } } = {}
+local hidden = false -- switched off in the Settings menu
 
 local function keyName(key: any): string
 	if typeof(key) == "EnumItem" then
@@ -262,7 +263,7 @@ local function refresh()
 			break
 		end
 	end
-	gui.Enabled = shown ~= nil
+	gui.Enabled = shown ~= nil and not hidden
 	if shown and owner then
 		render(shown, owner)
 	end
@@ -272,6 +273,14 @@ end
 function Hints.set(owner: string, list: { Hint })
 	lists[owner] = list
 	refresh()
+end
+
+-- The Settings menu's switch: false hides every hint bar (the lists carry on being kept up to date)
+function Hints.setVisible(visible: boolean)
+	hidden = not visible
+	if gui then
+		refresh()
+	end
 end
 
 function Hints.clear(owner: string)

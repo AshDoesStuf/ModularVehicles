@@ -18,6 +18,7 @@ local Config = require(ReplicatedStorage:WaitForChild("Vehicles").Config)
 local Sprint = {}
 
 local player = Players.LocalPlayer
+local enabled = true -- switched off in the Settings menu
 
 -- humanoid -> the walk speed it had before the sprint started (only present while sprinting)
 local sprinting: { [Humanoid]: number } = setmetatable({}, { __mode = "k" })
@@ -29,7 +30,8 @@ local function onStep()
 		return
 	end
 
-	local wants = humanoid.SeatPart == nil
+	local wants = enabled
+		and humanoid.SeatPart == nil
 		and not UserInputService:GetFocusedTextBox()
 		and UserInputService:IsKeyDown(Config.Sprint.Key)
 
@@ -41,6 +43,11 @@ local function onStep()
 		humanoid.WalkSpeed = normal
 		sprinting[humanoid] = nil
 	end
+end
+
+-- The Settings menu's switch: false stops sprinting (and ends one that is under way)
+function Sprint.setEnabled(value: boolean)
+	enabled = value
 end
 
 function Sprint.init()

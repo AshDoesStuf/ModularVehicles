@@ -20,6 +20,7 @@ local frame: Frame
 local speedLabel: TextLabel
 local infoLabel: TextLabel
 local flightLabel: TextLabel
+local hidden = false -- switched off in the Settings menu
 
 local CAN_HOVER = Color3.fromRGB(90, 220, 130)
 local CANT_HOVER = Color3.fromRGB(255, 170, 80)
@@ -107,7 +108,7 @@ function HUD.update(ctx)
 	if not gui then
 		build()
 	end
-	gui.Enabled = true
+	gui.Enabled = not hidden
 	speedLabel.Text = `{math.floor(ctx.speed + 0.5)} studs/s`
 
 	local modules = ctx.scan.modules
@@ -158,6 +159,14 @@ end
 
 function HUD.hide()
 	if gui then
+		gui.Enabled = false
+	end
+end
+
+-- The Settings menu's switch: false keeps the readout off even while driving
+function HUD.setVisible(visible: boolean)
+	hidden = not visible
+	if hidden and gui then
 		gui.Enabled = false
 	end
 end
