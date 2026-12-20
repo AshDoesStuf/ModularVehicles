@@ -5,7 +5,8 @@
 	Press the lock key (Config.Keys.ThrottleLock) to latch the current throttle: the throttle you
 	are holding, or full throttle if you are not holding any. Pressing it again, or pressing S
 	(which also brakes / reverses as normal), lets go. W still raises the throttle above the
-	locked value. Getting out of the vehicle always releases the lock.
+	locked value. Getting out of the vehicle releases the lock, unless the vehicle is set to keep running (see
+	DriveController): then it stays locked until that ends.
 ]]
 
 local ThrottleLock = {}

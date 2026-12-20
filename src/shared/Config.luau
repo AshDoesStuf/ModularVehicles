@@ -27,6 +27,8 @@ Config.Keys = {
     Camera = Enum.KeyCode.O, -- driving: cycle through the vehicle's Camera modules and the normal view
     Boost = Enum.KeyCode.LeftShift, -- needs a Turbo module
     Handbrake = Enum.KeyCode.LeftControl, -- needs a Handbrake module
+    Hitch = Enum.KeyCode.K, -- driving: couple to / release a trailer (needs a Tow Hitch module; K also nudges parts in build mode, which can't clash)
+    KeepRunning = Enum.KeyCode.Semicolon, -- driving: keep the vehicle running (thrust, stabilizer, locked throttle) after you leave it, on / off
     ThrottleLock = Enum.KeyCode.C, -- driving: keep the current throttle without holding W (S or this key again releases it)
     -- build mode: move the (anchored) vehicle around
     RotateLeft = Enum.KeyCode.Q,
@@ -230,6 +232,33 @@ Config.Flight = {
     HoverTrim = 0.01, -- rotor craft without wings: with no W / S held, throttle level change per second per stud/s of vertical speed, so it settles into a hover (0 = off)
     FullAuthoritySpeed = 60,
     MinAuthority = 0.25
+}
+
+-- Stabilizer module (see Behaviors/Stabilizer): levels the vehicle and damps its spin, for cars, planes and
+-- rotor craft alike. Angular accelerations, rad/s^2, using the same crude inertia as Flight.
+Config.Stabilizer = {
+    DefaultStrength = 6, -- level pull in rad/s^2 per radian of tilt, for a module with no Strength attribute
+    DefaultDamping = 4, -- spin damping in 1/s, same for Damping
+    MaxStrength = 20, -- several modules add up to this
+    MaxDamping = 10,
+    MaxAngle = math.rad(60), -- the level pull stops growing past this tilt, so a flipped vehicle rolls back gently
+    MaxAccel = 12, -- cap on the total angular acceleration it ever asks for
+    GroundFactor = 0.5, -- share of its strength it keeps with every wheel on the ground (the suspension helps already)
+    InputDeadzone = 0.05 -- a pitch / roll / yaw / steer input above this takes that axis back from it
+}
+
+-- Tow Hitch module (see server/Hitches): a drawbar and a ball joint between two of a player's vehicles
+Config.Hitch = {
+    Range = 8, -- studs: how close two hitch balls must be to couple with a rigid bar (they must line up)
+    RopeRange = 30, -- studs: how far a rope reaches when coupling, so nothing needs lining up
+    RopeSlack = 2, -- studs of slack a rope gets by default (the Slack property changes it per hitch)
+    RopeThickness = 0.15, -- studs: how thick the rope looks
+    TipOffset = 1.05, -- studs from a hitch's centre along its Y axis to the middle of its ball (keep it in step with Details.hitch)
+    SwingAngle = 80, -- (bar only) degrees the towed vehicle may swing away from the drawbar before the joint stops it (a jackknife limit)
+    TwistLimit = 30, -- (bar only) degrees it may roll about the drawbar, either way
+    Friction = 0, -- (bar only) joint friction torque: raise it to damp trailer sway (0 = swings freely)
+    BarThickness = 0.35, -- studs: (bar only) how thick the drawbar looks
+    Cooldown = 0.5 -- seconds between couple / release presses
 }
 
 return Config

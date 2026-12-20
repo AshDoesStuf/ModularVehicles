@@ -27,6 +27,7 @@ function VehicleSession.new(vehicle: Model, seat: VehicleSeat?, character: Model
 	self.body = vehicle.PrimaryPart :: BasePart
 	self.scan = nil
 	self.dirty = true
+	self.character = character
 
 	self.rayParams = RaycastParams.new()
 	self.rayParams.FilterType = Enum.RaycastFilterType.Exclude
@@ -50,6 +51,15 @@ function VehicleSession.new(vehicle: Model, seat: VehicleSeat?, character: Model
 		vehicle.ChildRemoved:Connect(markDirty),
 	}
 	return self
+end
+
+-- The character changes when the player respawns while a vehicle is kept running
+function VehicleSession:setCharacter(character: Model?)
+	if character == self.character then
+		return
+	end
+	self.character = character
+	self.rayParams.FilterDescendantsInstances = { self.vehicle, character }
 end
 
 function VehicleSession:_releaseParts()
@@ -83,6 +93,7 @@ local function resetModifiers(ctx)
 	ctx.steerAngleScale, ctx.steerResponseScale = 1, 1
 	ctx.handbrake, ctx.handbrakeGrip = false, 1
 	ctx.boost, ctx.boosting, ctx.boostEnergy = 1, false, nil
+	ctx.stabilizerAccel = Vector3.zero
 end
 
 -- input = { throttle, steer, pitch, yaw, boost, handbrake, hinge = { [channel] = -1..1 } }. Returns the frame context (for the HUD).

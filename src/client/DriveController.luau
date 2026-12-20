@@ -3,6 +3,9 @@
 	Notices when the local player sits in a vehicle's driver seat (or is driving one by remote
 	control, see RemoteControl), starts a VehicleSession for it, feeds it input every physics step,
 	and tears it down when they get out.
+	Unless the vehicle is set to keep running (Config.Keys.KeepRunning, server/KeepRunning): then the
+	session carries on after you leave, with neutral controls (a locked throttle stays locked), until
+	you switch it off, enter another vehicle, or the vehicle goes into build mode.
 	In a seat, throttle and steering come from the VehicleSeat, so keyboard, gamepad and mobile all
 	work. By remote control there is no seat, so W / S and A / D are read from the keyboard.
 ]]
@@ -16,6 +19,7 @@ local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Vehicles")
 local Config = require(Shared.Config)
 local RemoteLink = require(Shared.RemoteLink)
+local Remotes = require(Shared.Remotes)
 
 local CameraView = require(script.Parent.CameraView)
 local GroupPanel = require(script.Parent.GroupPanel)
@@ -34,6 +38,7 @@ local session = nil
 local JOINT_KINDS = { "hinge", "piston", "motor" }
 local lastGroups: { number } = {} -- the groups the vehicle had on the last frame, ascending
 local lastThrottle = 0 -- what W / S were doing on the last frame (the throttle lock needs it)
+local idle = false -- the session is for a vehicle that is kept running, with nobody driving it
 
 local function drivenSeat(): VehicleSeat?
 	local character = player.Character
@@ -41,6 +46,27 @@ local function drivenSeat(): VehicleSeat?
 	local seat = humanoid and humanoid.SeatPart
 	if seat and seat:IsA("VehicleSeat") and seat.Parent and CollectionService:HasTag(seat.Parent, Config.Tags.Vehicle) then
 		return seat
+	end
+	return nil
+end
+
+local function isKept(vehicle: Model): boolean
+	return vehicle.Parent ~= nil
+		and vehicle.PrimaryPart ~= nil
+		and vehicle:GetAttribute("OwnerId") == player.UserId
+		and vehicle:GetAttribute("KeepRunning") == true
+		and not vehicle:GetAttribute("Building")
+end
+
+-- The vehicle that is being kept running while nobody drives it: the one already being simulated, else any
+local function keptVehicle(): Model?
+	if session and isKept(session.vehicle) then
+		return session.vehicle
+	end
+	for _, model in CollectionService:GetTagged(Config.Tags.Vehicle) do
+		if isKept(model) then
+			return model
+		end
 	end
 	return nil
 end
@@ -116,6 +142,15 @@ local function driveHints(ctx, groups: { number }, used: { [number]: { [string]:
 	if #modules.handbrake > 0 then
 		add(keys.Handbrake, "Handbrake")
 	end
+	if #modules.hitch > 0 then
+		local coupled = false
+		for _, hitch in modules.hitch do
+			if hitch:GetAttribute("Coupled") then
+				coupled = true
+			end
+		end
+		add(keys.Hitch, if coupled then "Release hitch" else "Couple hitch")
+	end
 	if #groups > 0 then
 		add(keys.GroupMode, if Groups.isOn() then "Group mode: on" else "Group mode: off", "left")
 	end
@@ -146,12 +181,14 @@ local function driveHints(ctx, groups: { number }, used: { [number]: { [string]:
 	if cameraLabel then
 		add(keys.Camera, cameraLabel, "right")
 	end
+	add(keys.KeepRunning, if ctx.vehicle:GetAttribute("KeepRunning") then "Keep running when out: on" else "Keep running when out: off", "right")
 	add(keys.Reset, "Flip upright", "right")
 	add(keys.Build, "Build mode", "right")
 	return list
 end
 
 local function stopSession()
+	idle = false
 	if session then
 		session:destroy()
 		session = nil
@@ -188,6 +225,11 @@ local function onStep(dt: number)
 	local seat = drivenSeat()
 	local remote = if seat then nil else RemoteControl.vehicle()
 	local vehicle = if seat then seat.Parent else remote
+	local kept = false
+	if not vehicle then
+		vehicle = keptVehicle()
+		kept = vehicle ~= nil
+	end
 	if not vehicle then
 		stopSession()
 		return
@@ -195,16 +237,50 @@ local function onStep(dt: number)
 	local scan = if session and session.vehicle == remote then session.scan else nil
 	if remote and not remoteLinkHolds(remote, scan) then
 		RemoteControl.stop() -- the server clears the link; until then RemoteControl.vehicle() says nothing
-		stopSession()
-		return
-	end
-	if not session or session.vehicle ~= vehicle then
-		stopSession()
-		session = VehicleSession.new(vehicle, seat, player.Character)
-		if remote then
-			RemoteControl.attach(remote)
+		remote = nil
+		vehicle = keptVehicle()
+		kept = vehicle ~= nil
+		if not vehicle then
+			stopSession()
+			return
 		end
 	end
+	if not session or session.vehicle ~= vehicle then
+		-- only the vehicle you drove last keeps running: switching to another one lets the old one go
+		if session and isKept(session.vehicle) then
+			Remotes.SetKeepRunning:FireServer(session.vehicle, false)
+		end
+		stopSession()
+		session = VehicleSession.new(vehicle, seat, player.Character)
+	end
+	if remote then
+		RemoteControl.attach(remote) -- does nothing when already attached
+	end
+
+	if kept then
+		-- nobody is driving: carry on with neutral controls (a locked throttle stays locked)
+		if not idle then
+			idle = true
+			RemoteControl.detach()
+			CameraView.reset()
+			GroupPanel.hide()
+			HUD.hide()
+			Hints.clear("drive")
+		end
+		session:setCharacter(player.Character)
+		session:step(dt, {
+			throttle = ThrottleLock.apply(0),
+			rawThrottle = 0,
+			steer = 0,
+			pitch = 0,
+			yaw = 0,
+			boost = false,
+			handbrake = false,
+			hinge = {},
+		})
+		return
+	end
+	idle = false
 
 	-- a seat reports its own throttle and steering (keyboard, gamepad, touch); without one, read the keys
 	local rawThrottle = if seat then seat.ThrottleFloat else axis(Enum.KeyCode.W, Enum.KeyCode.S)
@@ -257,10 +333,16 @@ function DriveController.init()
 			return
 		end
 		local keys = Config.Keys
-		if input.KeyCode == keys.ThrottleLock then
+		if input.KeyCode == keys.KeepRunning then
+			Remotes.SetKeepRunning:FireServer(session.vehicle, session.vehicle:GetAttribute("KeepRunning") ~= true)
+		elseif idle then
+			return -- nobody is driving: nothing else on the keyboard is for this vehicle
+		elseif input.KeyCode == keys.ThrottleLock then
 			ThrottleLock.toggle(lastThrottle)
 		elseif input.KeyCode == keys.Camera then
 			CameraView.cycle()
+		elseif input.KeyCode == keys.Hitch and session.scan and #session.scan.modules.hitch > 0 then
+			Remotes.ToggleHitch:FireServer(session.vehicle) -- the server couples or releases (see server/Hitches)
 		elseif input.KeyCode == keys.GroupMode then
 			Groups.toggle()
 		elseif input.KeyCode == keys.GroupPrev then

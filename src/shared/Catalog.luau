@@ -325,6 +325,20 @@ local modules = {
 		-- normal view. Works from a driver seat and by remote control.
 		Attributes = { FieldOfView = 70, Weightless = true },
 	},
+	hitch = {
+		Module = "hitch",
+		Name = "Tow Hitch",
+		Size = Vector3.new(1.2, 1.2, 1.2),
+		Axis = "Y",
+		Color = Color3.fromRGB(95, 100, 112),
+		Material = Enum.Material.Metal,
+		-- A towing ball on a short neck, pointing out of the face it is mounted on (put one on the back of
+		-- a car and one on the front of a trailer). While driving, Config.Keys.Hitch couples this vehicle to
+		-- the nearest free hitch of your other vehicles and lets go again. See server/Hitches.
+		-- Rope (default): a slack rope that only pulls when tight, reaching Config.Hitch.RopeRange, so a
+		-- copter can hover with a car dangling from it. Untick it for a rigid bar (Config.Hitch.Range).
+		Attributes = { Rope = true, Slack = 2 },
+	},
 	servo = {
 		Module = "servo",
 		Name = "Steering Servo",
@@ -334,6 +348,19 @@ local modules = {
 		-- more steering angle (also at speed) and quicker response
 		Attributes = { AngleBonus = 0.3, ResponseBonus = 0.8 },
 	},
+	stabilizer = {
+		Module = "stabilizer",
+		Name = "Stabilizer",
+		Size = Vector3.new(1.4, 1.2, 1.4),
+		Axis = "Y",
+		Color = Color3.fromRGB(150, 110, 210),
+		Material = Enum.Material.Metal,
+		-- A gyro: pulls the vehicle level (toward the horizon in the air, toward the ground under its wheels
+		-- when driving) and damps its spin. Keys you hold take their axis back. Strength is rad/s^2 of
+		-- correction per radian of tilt, Damping is 1/s. Several add up, capped (Config.Stabilizer).
+		-- Weightless, so bolting one on doesn't change the vehicle's mass or handling.
+		Attributes = { Strength = 6, Damping = 4, Weightless = true },
+	},
 }
 
 -- Order shown in the build palette
@@ -342,9 +369,9 @@ local moduleOrder = {
 	"wheel", "engine", "transmission",
 	"wing", "propeller", "jet",
 	"spoiler", "turbo", "handbrake",
-	"spring_soft", "spring_sport", "servo",
+	"spring_soft", "spring_sport", "servo", "stabilizer",
 	"hinge", "motor", "pivot", "piston", "screw_piston", "slider",
-	"passenger_seat", "rc_receiver", "camera",
+	"passenger_seat", "rc_receiver", "camera", "hitch",
 }
 
 Catalog.Items = {}

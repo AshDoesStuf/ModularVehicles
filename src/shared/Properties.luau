@@ -123,6 +123,14 @@ local BY_KIND: { [string]: { Spec } } = {
 		number("AngleBonus", "Angle bonus", 0, 1.5, 0.05),
 		number("ResponseBonus", "Response bonus", 0, 3, 0.1),
 	},
+	stabilizer = {
+		number("Strength", "Strength", 0, Config.Stabilizer.MaxStrength, 0.5, "rad/s^2"),
+		number("Damping", "Damping", 0, Config.Stabilizer.MaxDamping, 0.5, "1/s"),
+	},
+	hitch = {
+		flag("Rope", "Rope (off = rigid bar)"),
+		number("Slack", "Rope slack", 0, 10, 0.5, "studs"),
+	},
 	hinge = {
 		GROUP,
 		MIN_ANGLE,
@@ -182,13 +190,16 @@ function Properties.find(part: Instance, name: string): Spec?
 	return nil
 end
 
--- What Reset puts back: the entry's own default, else the value in the part's Catalog entry
+-- What Reset puts back: the value in the part's Catalog entry, else the entry's own default (for a setting
+-- the Catalog doesn't give). Catalog first, so a module that ships Weightless (camera, RC receiver,
+-- stabilizer) stays weightless after Reset.
 function Properties.defaultOf(part: Instance, spec: Spec): any?
-	if spec.default ~= nil then
-		return spec.default
-	end
 	local def = Catalog.Items[part:GetAttribute("ItemId")]
-	return if def and def.Attributes then def.Attributes[spec.name] else nil
+	local catalogValue = if def and def.Attributes then def.Attributes[spec.name] else nil
+	if catalogValue ~= nil then
+		return catalogValue
+	end
+	return spec.default
 end
 
 -- The value a part has for an entry right now (its default if it hasn't been written yet)

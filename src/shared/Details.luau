@@ -179,6 +179,20 @@ Items.servo = {
 	box(V3(1, 0.08, 0.22), V3(0, 0.94, 0), RGB(240, 240, 245)),
 }
 
+-- Stabilizer (1.4 x 1.2 x 1.4): flywheel disc and hub on top, green status light on the front
+Items.stabilizer = {
+	ycyl(0.25, 1.2, V3(0, 0.72, 0), STEEL, METAL),
+	ycyl(0.1, 0.5, V3(0, 0.9, 0), DARK, METAL),
+	ball(0.2, V3(0.5, 0.15, -0.71), RGB(120, 230, 160), Enum.Material.Neon),
+}
+
+-- Tow hitch (1.2 cube): a neck and a ball on the +Y face. The ball's centre (y = 1.05) is where the drawbar
+-- plugs in, so it matches Config.Hitch.TipOffset
+Items.hitch = {
+	ycyl(0.4, 0.45, V3(0, 0.8, 0), STEEL, METAL),
+	ball(0.7, V3(0, 1.05, 0), STEEL, METAL),
+}
+
 -- RC receiver (1 x 0.6 x 1.2): antenna with a red tip
 Items.rc_receiver = {
 	box(V3(0.08, 1.4, 0.08), V3(0.35, 1.0, 0.3), STEEL, METAL),

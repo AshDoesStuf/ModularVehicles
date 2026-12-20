@@ -37,6 +37,8 @@ Rojo maps `src/shared` -> `ReplicatedStorage.Vehicles`, `src/server` -> `ServerS
 | Left Shift   | Boost (needs a Turbo module)                                        |
 | Left Shift   | **On foot:** hold to sprint (while driving it is Boost, above)      |
 | Left Ctrl    | Handbrake (needs a Handbrake module)                                |
+| ;            | **Driving:** keep the vehicle running after you get out, on / off (see *Keep running* below) |
+| K            | **Driving:** couple to / release a trailer (needs a Tow Hitch module) |
 | R / T        | **Driving:** move the hinges, motors and pistons in group 1 (G / H group 2, V / N group 3) |
 | M            | **Driving:** group mode on / off. On: only the selected group moves (with R / T) |
 | [ / ]        | **Driving, group mode:** select the previous / next group |
@@ -92,6 +94,8 @@ Press **U** (or the Garage button, top right) to open the Garage.
 | RC Receiver | Lets you drive the vehicle without sitting in it (`P`, or the Garage's RC button). Remote control is a module: no receiver, no remote. It works with or without a driver seat, so a vehicle can have both. `Range` (studs, 0 = no limit) is how far away you can stand; several receivers use the longest. |
 | Camera | Looks out of the face it is mounted on (front face = forward view, back face = rear view). `O` while driving cycles through your cameras and the normal view, from the seat or by remote control. `FieldOfView` is editable. |
 | Steering Servo          | Wider steering angle (even at speed) and faster response. Stacks.                                                                                                                                |
+| Tow Hitch               | A towing ball on a neck, pointing out of the face it is mounted on (back of a car, front of a trailer). Press **K** while driving: the nearest free hitch of your *other* vehicles is coupled to yours, and K again lets go. By default (the hitch's **Rope** property) it ties a slack rope: it reaches `Config.Hitch.RopeRange` (30 studs), needs no lining up, only pulls when tight (the **Slack** property adds length) and adds no stiffness, so a copter can hover with a car hanging from it. Untick Rope for a rigid drawbar and ball joint within `Config.Hitch.Range` (8 studs, balls must line up); the trailer then swings up to `SwingAngle` (80 degrees) and rolls up to `TwistLimit`, but the bar is stiff and acts as a lever on the tow vehicle. A trailer still in build mode is let go of its anchor when coupled. Entering build mode, flipping upright (Y) or removing a hitch releases it. A hitch can be fitted at both ends of a trailer to tow a chain. |
+| Stabilizer              | A weightless gyro for any vehicle: pulls it level (toward the horizon in the air, toward the ground under the wheels when driving, so it doesn't fight slopes) and damps its spin. Keys you hold take their axis back: Z / X for pitch, A / D for roll in the air, Q / E or steering for yaw. Eases off to half strength with every wheel down. `Strength` and `Damping` are editable in the Properties tab. Several add up, up to `Config.Stabilizer`. |
 
 ## How building works
 
@@ -118,6 +122,14 @@ Press **U** (or the Garage button, top right) to open the Garage.
   edit to the twin blocks. An edit is rejected (and undone) if the block would hit another
   part, or if it would cut parts off from the core. Only blocks can be edited, not the core, wheels or other
   modules.
+- **Keep running.** Normally a vehicle stops being driven the moment you leave its seat (or end remote
+  control): rotors spin down, the stabilizer lets go, a locked throttle is released. Press **;** while
+  driving (`Config.Keys.KeepRunning`) to turn *Keep running when out* on for that vehicle: after you get out
+  your client keeps simulating it with neutral controls, so a copter holds its hover (the hover trim keeps
+  working), the stabilizer keeps levelling, and a locked throttle (C) keeps pushing. Press ; again, from the
+  seat or while standing next to it, to turn it off. It also ends when you drive another vehicle (only the
+  one you drove last keeps running) or the vehicle goes into build mode. Hinge keys do nothing while you are
+  out, and joints return to rest. The server keeps you as the physics owner meanwhile (`KeepRunning`).
 - **Weightless**: in the Properties tab (6) every block and module has a Weightless switch. A weightless part adds no mass, so it doesn't change the vehicle's weight, centre of mass or handling, but it still collides and stays welded. Good for cameras, antennas, trim and decoration. It has no effect on the head of a joint (hinge, motor, ...), only on its base.
 - **Moving the vehicle**: it is anchored in build mode, so use the _Move tool_ (**4**). Point at the vehicle and it is
   outlined; hold the left button on it and drag it across the ground, and use the scroll wheel to raise / lower it
@@ -199,6 +211,8 @@ src/server    authority
   BlockEditor     resize / rotate / scale a block, with overlap + connectivity checks and rollback
   PropertyEditor  validate and apply a settings change (and its mirror twins); Hinges.refresh re-applies joint limits
   ModuleSetup     per-part setup (creates the VectorForce for wheels/wings/props)
+  KeepRunning     the per-vehicle "keep running when I get out" switch (physics ownership)
+  Hitches         Tow Hitch: couple / release two of a player's vehicles (rope or drawbar + ball joint; HitchLinks builds them)
   BuildService    remote handlers: type, ownership, range and rate checks
 
 src/client    feel + physics
@@ -241,6 +255,7 @@ creates the `VectorForce` instances once; the client only writes their `Force` e
   won't climb: add engines or a transmission (low gears pull hardest).
 - Plane won't take off or never stalls: `Config.Air` (`Density`, `LiftSlope`, `StallAngle`) and wing `Area`.
 - Plane too twitchy or sluggish: `Config.Flight`.
+- Stabilizer too weak, too stiff, or fights the wheels: `Config.Stabilizer` (`GroundFactor` is how much strength it keeps with every wheel down; `MaxAccel` caps it), or edit the module's `Strength` / `Damping`.
 
 ## Known limitations
 
@@ -251,6 +266,8 @@ creates the `VectorForce` instances once; the client only writes their `Force` e
 - Joints (hinge, motor, pivot, piston, slider): Servos and motors go back to rest when you leave the seat (the server's copy is never told the angle), while free joints (pivot, slider) stay wherever they end up. Parts on an arm never collide with the rest of the vehicle, only with the world. Only groups 1 to 3 have their own keys (`Config.Keys.Hinge`).
 - Only box-shaped blocks for now (no wedges or curves), and parts can't be rotated except in quarter turns.
 - Welds never break: a part is either attached or removed, nothing snaps off in a crash.
+- Tow Hitch: you can only couple your own vehicles to each other, one coupling per hitch ball, and the tow vehicle has to be the one you are driving. The driver's client is given the trailer's physics too (`Hitches` sets its network owner), but this is untested: if a trailer jitters, that is the first place to look. A trailer's mass isn't in the HUD, the suspension or the flight inertia of the tow vehicle: a copter towing a car feels its full weight as a pull, so it needs enough throttle and thrust for both.
+- The Stabilizer works through the same per-frame driving loop as everything else, so it only acts while someone is driving (seated or by remote control). An empty vehicle isn't held level. It levels pitch and roll only (no heading hold), and it has no on / off key yet: remove the module to fly without it.
 - `MaxPartsPerVehicle` (200) caps the part count. Very big builds will also be heavy for the physics.
 - Only the owner can sit in the driver's seat or drive by remote control; other players can sit on Passenger Seats.
 - Blueprints can only be saved in build mode, and are rebuilt by placing their parts again in the order they were first placed, so a part that was held up only by one that has since been removed from the Catalog is welded to the core (or its arm) instead.

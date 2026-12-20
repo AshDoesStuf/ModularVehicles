@@ -16,6 +16,9 @@
 	PitchTrim adds the torque that cancels the pitching moment of the wings and engines, so
 	where they were bolted on doesn't decide whether the plane flips. AeroStability adds a
 	weathervane pull that brings the nose back toward the direction of travel.
+
+	A Stabilizer module (Behaviors/Stabilizer) adds its own levelling and damping torque on top of all
+	this, and it works on vehicles with no wings or propellers too.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -24,6 +27,7 @@ local Config = require(ReplicatedStorage:WaitForChild("Vehicles").Config)
 local PitchTrim = require(script.Parent.PitchTrim)
 local AeroStability = require(script.Parent.AeroStability)
 local Propeller = require(script.Parent.Behaviors.Propeller)
+local Stabilizer = require(script.Parent.Behaviors.Stabilizer)
 
 local Flight = {}
 
@@ -48,7 +52,8 @@ function Flight.step(ctx)
 
 	local modules = ctx.scan.modules
 	if #modules.wing + #modules.propeller + #modules.jet == 0 then
-		torque.Torque = Vector3.zero
+		-- nothing to fly, but a Stabilizer still levels a car (zero when there is none)
+		torque.Torque = Stabilizer.torque(ctx)
 		return
 	end
 
@@ -108,7 +113,7 @@ function Flight.step(ctx)
 	end
 
 	-- the wings and engines run before this, so their forces for this frame are already written
-	torque.Torque = ctx.cf:VectorToWorldSpace(accel) * inertia + PitchTrim.torque(ctx)
+	torque.Torque = ctx.cf:VectorToWorldSpace(accel) * inertia + PitchTrim.torque(ctx) + Stabilizer.torque(ctx)
 end
 
 return Flight

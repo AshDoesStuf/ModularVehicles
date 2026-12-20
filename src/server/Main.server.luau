@@ -9,6 +9,8 @@ local Config = require(ReplicatedStorage:WaitForChild("Vehicles").Config)
 local VehicleService = require(script.Parent.VehicleService)
 local BuildService = require(script.Parent.BuildService)
 local GarageService = require(script.Parent.GarageService)
+local Hitches = require(script.Parent.Hitches)
+local KeepRunning = require(script.Parent.KeepRunning)
 
 -- parts on a swinging arm pass through the rest of the vehicle (and other arms) but hit the world
 local collision = Config.Collision
@@ -23,3 +25,5 @@ PhysicsService:CollisionGroupSetCollidable(collision.Arm, collision.Arm, false)
 VehicleService.init()
 BuildService.init()
 GarageService.init()
+Hitches.init()
+KeepRunning.init()
