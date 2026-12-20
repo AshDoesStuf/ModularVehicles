@@ -163,14 +163,17 @@ local function renderVehicles()
 		end
 		makeButton(line, text, if vehicle.active then SELECTED else NORMAL, function()
 			Remotes.SelectVehicle:FireServer(vehicle.id)
-		end, UDim2.new(1, -92, 1, 0))
-		makeButton(line, if vehicle.remote then "Stop" else "RC", if vehicle.remote then ACTION else NORMAL, function()
-			if vehicle.remote then
-				Remotes.StopRemote:FireServer()
-			else
-				Remotes.StartRemote:FireServer(vehicle.id)
-			end
-		end, UDim2.new(0, 40, 1, 0))
+		end, UDim2.new(1, if vehicle.canRemote or vehicle.remote then -92 else -44, 1, 0))
+		-- the RC button only shows for a vehicle that carries an RC Receiver module
+		if vehicle.canRemote or vehicle.remote then
+			makeButton(line, if vehicle.remote then "Stop" else "RC", if vehicle.remote then ACTION else NORMAL, function()
+				if vehicle.remote then
+					Remotes.StopRemote:FireServer()
+				else
+					Remotes.StartRemote:FireServer(vehicle.id)
+				end
+			end, UDim2.new(0, 40, 1, 0))
+		end
 		makeConfirmButton(line, "x", UDim2.new(0, 40, 1, 0), function()
 			Remotes.DestroyVehicle:FireServer(vehicle.id)
 		end)
@@ -269,7 +272,7 @@ function Garage.init()
 	vehicleList.Parent = panel
 	makeLabel(
 		panel,
-		`Click one to work on it. RC drives it by remote control [{UserInputService:GetStringForKeyCode(Config.Keys.Remote)}], x deletes it.`,
+		`Click one to work on it. RC (vehicles with an RC Receiver module) drives it by remote control [{UserInputService:GetStringForKeyCode(Config.Keys.Remote)}], x deletes it.`,
 		3
 	)
 

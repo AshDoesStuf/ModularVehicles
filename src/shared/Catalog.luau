@@ -301,6 +301,30 @@ local modules = {
 		-- The seat faces the way the part does: turn it with G while placing. Only works outside build
 		-- mode (VehicleService turns it off while the owner is building).
 	},
+	rc_receiver = {
+		Module = "rc",
+		Name = "RC Receiver",
+		Size = Vector3.new(1, 0.6, 1.2),
+		Axis = "Y",
+		Color = Color3.fromRGB(60, 64, 78),
+		-- Lets you drive the vehicle without sitting in it (key Config.Keys.Remote, or the Garage's RC
+		-- button). A vehicle with no receiver can't be remote controlled. It works with or without a
+		-- driver seat. `Range` is how far (studs) your character can be from the vehicle before the
+		-- link drops; 0 = no limit. With several receivers the longest range counts.
+		Attributes = { Range = 500, Weightless = true },
+	},
+	camera = {
+		Module = "camera",
+		Name = "Camera",
+		Size = Vector3.new(1.2, 1.2, 1.4),
+		Axis = "Y",
+		Color = Color3.fromRGB(46, 50, 62),
+		Material = Enum.Material.Metal,
+		-- Looks out of the face it is mounted on (a camera on the front face looks forward, on the back
+		-- a rear view). While driving, Config.Keys.Camera cycles through the vehicle's cameras and the
+		-- normal view. Works from a driver seat and by remote control.
+		Attributes = { FieldOfView = 70, Weightless = true },
+	},
 	servo = {
 		Module = "servo",
 		Name = "Steering Servo",
@@ -320,7 +344,7 @@ local moduleOrder = {
 	"spoiler", "turbo", "handbrake",
 	"spring_soft", "spring_sport", "servo",
 	"hinge", "motor", "pivot", "piston", "screw_piston", "slider",
-	"passenger_seat",
+	"passenger_seat", "rc_receiver", "camera",
 }
 
 Catalog.Items = {}

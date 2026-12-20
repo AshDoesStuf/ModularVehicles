@@ -27,7 +27,9 @@ Rojo maps `src/shared` -> `ReplicatedStorage.Vehicles`, `src/server` -> `ServerS
 | Mouse        | **Edit tool:** drag a part to move it, a cube to resize, a ring to rotate |
 | F            | Get in and drive                                                    |
 | U            | Open / close the **Garage**: your vehicles, new vehicles, blueprints |
-| P            | Drive the active vehicle by **remote control** (no seat needed); P again stops |
+| P            | Drive the active vehicle by **remote control** (needs an RC Receiver module; no seat needed); P again stops |
+| H            | **Build mode:** next grid size (0.25 / 0.5 / 1 / 2 studs). Shift + H switches where the grid is anchored: the part you aim at, or the core |
+| Alt (hold)   | **Build mode:** no grid: place and move parts exactly where the cursor is |
 | W / S, A / D | Throttle and steering (A / D roll while airborne)                   |
 | Z / X        | Pitch up / down (vehicles with wings or propellers)                 |
 | Q / E        | Yaw left / right (driving)                                          |
@@ -41,6 +43,7 @@ Rojo maps `src/shared` -> `ReplicatedStorage.Vehicles`, `src/server` -> `ServerS
 | 5            | **Build mode:** Groups tab. Pick a group number, then click hinges, motors and pistons to put them in it |
 | 6            | **Build mode:** Properties tab. Click a module, then view and change its settings in the panel on the right |
 | Y            | Flip the vehicle upright                                            |
+| O            | **Driving:** look through the next Camera module, then back to the normal view |
 | Q / E, R / T | **Build mode:** rotate the vehicle, raise / lower it                |
 | Drag, scroll | **Build mode, Move tool:** drag the vehicle along the ground; scroll raises / lowers it while held |
 
@@ -86,6 +89,8 @@ Press **U** (or the Garage button, top right) to open the Garage.
 | Screw Piston            | A piston whose head also turns about its own axis while it extends / retracts (`SpinPerStud` degrees per stud in `Catalog`; 0 = plain piston). Augers, drills, screw jacks.|
 | Slider                  | A free slide: its head runs along the base's X axis between `MinTravel` and `MaxTravel`, wherever gravity and pushes send it. |
 | Passenger Seat          | A seat any player can sit on while you drive. Faces the way the part does (turn it with G when placing). It is switched off while you are building. |
+| RC Receiver | Lets you drive the vehicle without sitting in it (`P`, or the Garage's RC button). Remote control is a module: no receiver, no remote. It works with or without a driver seat, so a vehicle can have both. `Range` (studs, 0 = no limit) is how far away you can stand; several receivers use the longest. |
+| Camera | Looks out of the face it is mounted on (front face = forward view, back face = rear view). `O` while driving cycles through your cameras and the normal view, from the seat or by remote control. `FieldOfView` is editable. |
 | Steering Servo          | Wider steering angle (even at speed) and faster response. Stacks.                                                                                                                                |
 
 ## How building works
@@ -94,8 +99,7 @@ Press **U** (or the Garage button, top right) to open the Garage.
   part everything else is built outwards from, and the build grid starts at its low corner.
 - **Anything attaches to anything**: aim at any flat face of any part and click. Blocks and modules both
   work this way. Round parts (wheels, propellers) and the seat can't be built on.
-- **Grid**: parts snap to `Config.Build.Grid` (1 stud). Blocks are whole studs, so they sit flush against
-  each other. Press **G** to cycle the part in hand through every way round (a beam can lie either way or stand on end).
+- **Grid**: parts snap to the grid, and the face you aim at shows its lines. **H** cycles the size (`Config.Build.GridSizes`: 0.25 / 0.5 / 1 / 2 studs), **Shift + H** switches the anchor, and holding **Alt** turns the grid off while you hold it. With the **part** anchor (the default) the grid starts at the low corner of the part you aim at, so new parts line up with it even when it sits off the core's grid; with **core** it always starts at the core's low corner. A part only borrows its neighbour's grid along axes where that neighbour is a whole number of cells wide, which keeps mirrored copies symmetric. Parts a whole number of cells wide snap by their edges, so they sit flush against each other; anything else (a wheel) snaps its centre. The grid applies to placing, resizing, scaling, nudging and dragging, and blocks can be as small as `Config.Build.MinBlockSize` (0.25). Press **G** to cycle the part in hand through every way round (a beam can lie either way or stand on end).
 - **Welds are a web**: a new part is welded to every part it touches, not just the one you aimed at.
   Remove a part and anything that is now cut off from the core falls off (it is deleted and you get a notice);
   anything still connected another way stays.
@@ -114,6 +118,7 @@ Press **U** (or the Garage button, top right) to open the Garage.
   edit to the twin blocks. An edit is rejected (and undone) if the block would hit another
   part, or if it would cut parts off from the core. Only blocks can be edited, not the core, wheels or other
   modules.
+- **Weightless**: in the Properties tab (6) every block and module has a Weightless switch. A weightless part adds no mass, so it doesn't change the vehicle's weight, centre of mass or handling, but it still collides and stays welded. Good for cameras, antennas, trim and decoration. It has no effect on the head of a joint (hinge, motor, ...), only on its base.
 - **Moving the vehicle**: it is anchored in build mode, so use the _Move tool_ (**4**). Point at the vehicle and it is
   outlined; hold the left button on it and drag it across the ground, and use the scroll wheel to raise / lower it
   while you hold it. Clicking the ground (not on the vehicle) still drops it there. Q / E rotate it, R / T raise / lower
@@ -179,6 +184,7 @@ src/shared    pure data + geometry, used by both sides
   Placement     "where does this go and is it legal?" (face, grid, overlap) - shared by ghost preview and server
   Mirror        twin lookup and mirrored placements for the mirror planes - shared by ghost preview and server
   VehicleScan   finds the modules that are genuinely attached
+  RemoteLink    "may this vehicle be remote controlled, and from how far?" (needs an RC Receiver)
   Properties    which settings of each module can be edited, and their ranges - shared by the panel and the server
   Drivetrain    FWD/RWD/AWD = Driven flag per wheel, axles from the centre of mass
 
@@ -199,12 +205,14 @@ src/client    feel + physics
   Main.client     entry
   BuildController / BuildUI / Ghost / Markers   build mode
   EditTool        selected block, face handles, edit requests
+  GridState / GridOverlay   the grid in use (size, anchor, Alt = free) and the lines drawn on the aimed face
   Inspector / PropertiesPanel   Properties tab: the selected module, and the panel of its settings
   DriveController -> VehicleSession   per-frame loop while seated or remote controlling
   RemoteControl   driving without a seat: asks the server, frees the character, points the camera
   Garage          the panel: vehicles, new vehicle, blueprints
   Behaviors/      one module per Kind (Engine, Transmission, Wheel, Wing, Propeller)
   Flight          attitude control; PitchTrim and AeroStability are its two pitch helpers
+  RemoteControl / CameraView   remote driving (RC Receiver) and looking through Camera modules
   HUD
 ```
 

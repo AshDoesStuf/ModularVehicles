@@ -1,6 +1,7 @@
 --[[
 	RemoteControl
-	Driving a vehicle you are not sitting in. The server decides who may (VehicleService.startRemote
+	Driving a vehicle you are not sitting in. It needs an RC Receiver module on the vehicle (the
+	server checks, see shared/RemoteLink). The server decides who may (VehicleService.startRemote
 	sets the vehicle's `RemoteBy` attribute to the player's UserId); this module asks for it, notices
 	the attribute, and sets the player up while it lasts:
 	  - the character's own controls are switched off, so W / A / S / D drive the vehicle and don't
@@ -9,7 +10,8 @@
 	DriveController does the actual driving: it asks `vehicle()` which vehicle (if any) is remote
 	controlled, and feeds the keyboard to it exactly like it feeds a driver seat's input.
 
-	Key (Config.Keys.Remote): start remote control of your active vehicle, or stop it.
+	Key (Config.Keys.Remote): start remote control of your active vehicle, or stop it. A vehicle can
+	also have Camera modules to look through while you drive it (see CameraView).
 ]]
 
 local CollectionService = game:GetService("CollectionService")

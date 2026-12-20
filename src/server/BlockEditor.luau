@@ -11,6 +11,10 @@
 	Rotate and scale keep the block stuck to the face it is attached to and grow away from it, so a
 	beam bolted onto a wall pivots about its base instead of sinking into the wall.
 
+	Every edit takes the player's grid (a Grid.Snap, last argument; nil = the default): lengths round to
+	its cell size, or are kept as they are when it is free (cell 0). With a "part" anchor a block's other
+	edges stay on its own grid rather than being pulled onto the core's.
+
 	Every function returns true, or false plus a reason to show the player.
 ]]
 
@@ -30,10 +34,15 @@ local AXES = { "X", "Y", "Z" }
 local FLUSH = 0.15 -- faces closer than this count as touching
 local ACROSS = { X = { "Y", "Z" }, Y = { "X", "Z" }, Z = { "X", "Y" } } -- the two axes a turn swaps
 
--- A length rounded to whole grid cells and kept within the allowed block sizes
-local function snapExtent(length: number): number
-	local cell = Config.Build.Grid
-	return math.clamp(math.round(length / cell) * cell, Config.Build.MinBlockSize, Config.Build.MaxBlockSize)
+local MAX_MOVE = 32 -- studs one move can cover
+
+-- A length rounded to whole grid cells and kept within the allowed block sizes (free: just kept within)
+local function snapExtent(length: number, cell: number): number
+	local build = Config.Build
+	if cell <= 0 then
+		return math.clamp(math.round(length * 1000) / 1000, build.MinBlockSize, build.MaxBlockSize)
+	end
+	return math.clamp(math.round(length / cell) * cell, math.max(cell, build.MinBlockSize), build.MaxBlockSize)
 end
 
 -- How much two intervals (centre + length each) overlap; zero or less when they don't
@@ -100,7 +109,14 @@ local function apply(vehicle: Model, part: BasePart, centre: Vector3, size: Vect
 end
 
 -- Changes a block's shape while keeping it stuck to the face it sits on
-local function reshape(vehicle: Model, part: BasePart, centre: Vector3, size: Vector3, newSize: Vector3)
+local function reshape(
+	vehicle: Model,
+	part: BasePart,
+	centre: Vector3,
+	size: Vector3,
+	newSize: Vector3,
+	snap: Grid.Snap
+)
 	local anchorAxis, anchorSign = anchorFace(vehicle, part, centre, size)
 	local origin = -vehicle.PrimaryPart.Size / 2
 	local newCentre = centre
@@ -109,10 +125,15 @@ local function reshape(vehicle: Model, part: BasePart, centre: Vector3, size: Ve
 		local plane = centre[anchorAxis] - anchorSign * size[anchorAxis] / 2
 		newCentre = Grid.with(newCentre, anchorAxis, plane + anchorSign * newSize[anchorAxis] / 2)
 	end
-	-- along every other axis, put its edges back on the grid
+	-- along every other axis, put its edges back on the grid (free: leave it where it is)
 	for _, axis in AXES do
-		if axis ~= anchorAxis then
-			newCentre = Grid.with(newCentre, axis, Grid.snap(newCentre[axis], newSize[axis], origin[axis]))
+		if axis ~= anchorAxis and snap.cell > 0 then
+			-- with a part anchor the block keeps the grid its own edges were on, so it isn't pulled onto the core's
+			local start = origin[axis]
+			if snap.anchor == "part" and Grid.isWhole(size[axis], snap.cell) then
+				start = centre[axis] - size[axis] / 2
+			end
+			newCentre = Grid.with(newCentre, axis, Grid.snap(newCentre[axis], newSize[axis], start, snap.cell))
 		end
 	end
 	return apply(vehicle, part, newCentre, newSize)
@@ -120,9 +141,16 @@ end
 
 -- Drags one face of the block to `target` studs along `axis`; the opposite face stays where it is.
 -- `sign` says which face: +1 is the one on the positive side of the axis.
-function BlockEditor.resize(vehicle: Model, part: BasePart, axis: string, sign: number, target: number)
+function BlockEditor.resize(
+	vehicle: Model,
+	part: BasePart,
+	axis: string,
+	sign: number,
+	target: number,
+	snap: Grid.Snap?
+)
 	local centre, size = Grid.measure(vehicle.PrimaryPart.CFrame, part)
-	local extent = snapExtent(target)
+	local extent = snapExtent(target, (snap or Grid.default()).cell)
 	local change = extent - size[axis]
 	if math.abs(change) < 1e-3 then
 		return true
@@ -131,41 +159,36 @@ function BlockEditor.resize(vehicle: Model, part: BasePart, axis: string, sign: 
 end
 
 -- Quarter turn about one of the core's axes (X across the vehicle, Y up, Z along it)
-function BlockEditor.rotate(vehicle: Model, part: BasePart, axis: string)
+function BlockEditor.rotate(vehicle: Model, part: BasePart, axis: string, snap: Grid.Snap?)
 	local centre, size = Grid.measure(vehicle.PrimaryPart.CFrame, part)
 	local first, second = ACROSS[axis][1], ACROSS[axis][2]
 	local newSize = Grid.with(Grid.with(size, first, size[second]), second, size[first])
 	if newSize == size then
 		return false, "It's the same shape that way round"
 	end
-	return reshape(vehicle, part, centre, size, newSize)
+	return reshape(vehicle, part, centre, size, newSize, snap or Grid.default())
 end
 
--- Scales every side by `factor` (rounded to whole grid cells, within Config.Build min / max)
-function BlockEditor.scale(vehicle: Model, part: BasePart, factor: number)
+-- Scales every side by `factor` (rounded to whole grid cells unless the grid is free, within Config.Build min / max)
+function BlockEditor.scale(vehicle: Model, part: BasePart, factor: number, snap: Grid.Snap?)
+	local settings = snap or Grid.default()
 	local centre, size = Grid.measure(vehicle.PrimaryPart.CFrame, part)
-	local newSize = Vector3.new(snapExtent(size.X * factor), snapExtent(size.Y * factor), snapExtent(size.Z * factor))
+	local cell = settings.cell
+	local newSize = Vector3.new(snapExtent(size.X * factor, cell), snapExtent(size.Y * factor, cell), snapExtent(size.Z * factor, cell))
 	if newSize == size then
 		return false, if factor > 1 then "Already as big as it goes" else "Already as small as it goes"
 	end
-	return reshape(vehicle, part, centre, size, newSize)
+	return reshape(vehicle, part, centre, size, newSize, settings)
 end
 
--- Slides a part `steps` grid cells along a core axis (sign is +1 or -1). Everything that is only
--- attached through it goes along. Put back exactly as it was if the move is blocked or would cut
--- parts off.
-function BlockEditor.move(
-	vehicle: Model,
-	part: BasePart,
-	axis: string,
-	sign: number,
-	steps: number?
-): (boolean, string?)
+-- Slides a part `distance` studs along a core axis. Everything that is only attached through it goes
+-- along. Put back exactly as it was if the move is blocked or would cut parts off.
+function BlockEditor.shift(vehicle: Model, part: BasePart, axis: string, distance: number): (boolean, string?)
 	local core = vehicle.PrimaryPart.CFrame
 	local group = Assembly.heldBy(vehicle, part)
 	table.insert(group, 1, part)
 
-	local delta = core:VectorToWorldSpace(Grid.with(Vector3.zero, axis, sign * (steps or 1) * Config.Build.Grid))
+	local delta = core:VectorToWorldSpace(Grid.with(Vector3.zero, axis, distance))
 	local old = {}
 	for i, member in group do
 		old[i] = member.CFrame
@@ -202,18 +225,46 @@ function BlockEditor.move(
 	return true
 end
 
+-- Slides a part `steps` grid cells along a core axis (sign is +1 or -1). A free grid steps by the
+-- finest grid size.
+function BlockEditor.move(
+	vehicle: Model,
+	part: BasePart,
+	axis: string,
+	sign: number,
+	steps: number?,
+	snap: Grid.Snap?
+): (boolean, string?)
+	return BlockEditor.shift(vehicle, part, axis, sign * (steps or 1) * Grid.step(snap))
+end
+
 -- Moves a part so its centre ends up on `target` (core space, studs) along one axis, snapped to the
--- grid. If the full distance is blocked it settles for the furthest cell it can reach.
-function BlockEditor.moveTo(vehicle: Model, part: BasePart, axis: string, target: number): (boolean, string?)
+-- grid. If the full distance is blocked it settles for the furthest cell it can reach. With a free
+-- grid it goes exactly there, or not at all.
+function BlockEditor.moveTo(
+	vehicle: Model,
+	part: BasePart,
+	axis: string,
+	target: number,
+	snap: Grid.Snap?
+): (boolean, string?)
+	local settings = snap or Grid.default()
 	local centre = Grid.measure(vehicle.PrimaryPart.CFrame, part)
-	local steps = math.clamp(math.round((target - centre[axis]) / Config.Build.Grid), -32, 32)
+	if settings.cell <= 0 then
+		local distance = math.clamp(target - centre[axis], -MAX_MOVE, MAX_MOVE)
+		if math.abs(distance) < 1e-3 then
+			return true
+		end
+		return BlockEditor.shift(vehicle, part, axis, distance)
+	end
+	local steps = math.clamp(math.round((target - centre[axis]) / settings.cell), -MAX_MOVE / settings.cell, MAX_MOVE / settings.cell)
 	if steps == 0 then
 		return true
 	end
 	local sign = math.sign(steps)
 	local lastReason
 	for n = math.abs(steps), 1, -1 do
-		local ok, reason = BlockEditor.move(vehicle, part, axis, sign, n)
+		local ok, reason = BlockEditor.move(vehicle, part, axis, sign, n, settings)
 		if ok then
 			return true
 		end

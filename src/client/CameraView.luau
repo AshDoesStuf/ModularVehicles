@@ -1,0 +1,122 @@
+--[[
+	CameraView
+	Looking through the vehicle's Camera modules while you drive it (from the seat or by remote
+	control). The normal view is view 0; Config.Keys.Camera steps through the cameras (sorted by part
+	Uid, so the order is stable) and back to the normal view.
+
+	A camera looks out of the face it is mounted on (its local +Y), with the vehicle's up as "up".
+	DriveController calls update() every frame with the cameras the session scanned, cycle() on the
+	key, and reset() when driving stops.
+]]
+
+local RunService = game:GetService("RunService")
+
+local CameraView = {}
+
+local BIND_NAME = "VehicleCameraView"
+local DEFAULT_FOV = 70
+local LENS_GAP = 0.4 -- studs in front of the camera's face, so the camera part itself isn't in view
+
+local cameras: { BasePart } = {}
+local vehicleModel: Model? = nil
+local index = 0 -- 0 = the normal view, else the camera being looked through
+local saved: { type: Enum.CameraType, fov: number }? = nil
+local bound = false
+
+local function lensCFrame(part: BasePart, body: BasePart?): CFrame
+	local look = part.CFrame.UpVector
+	local position = part.Position + look * (part.Size.Y / 2 + LENS_GAP)
+	local up = if body then body.CFrame.UpVector else Vector3.yAxis
+	if math.abs(look:Dot(up)) > 0.98 then
+		up = if body then body.CFrame.LookVector else Vector3.zAxis
+	end
+	return CFrame.lookAt(position, position + look, up)
+end
+
+local function render()
+	local camera = workspace.CurrentCamera
+	local part = cameras[index]
+	if not camera or not part or not part.Parent then
+		return
+	end
+	camera.CameraType = Enum.CameraType.Scriptable
+	camera.CFrame = lensCFrame(part, if vehicleModel then vehicleModel.PrimaryPart else nil)
+	local fov = part:GetAttribute("FieldOfView")
+	camera.FieldOfView = if typeof(fov) == "number" then math.clamp(fov, 20, 120) else DEFAULT_FOV
+end
+
+local function leaveCameras()
+	index = 0
+	if bound then
+		bound = false
+		RunService:UnbindFromRenderStep(BIND_NAME)
+	end
+	local camera = workspace.CurrentCamera
+	if saved and camera then
+		camera.CameraType = saved.type
+		camera.FieldOfView = saved.fov
+	end
+	saved = nil
+end
+
+local function enter(newIndex: number)
+	local camera = workspace.CurrentCamera
+	if not camera then
+		return
+	end
+	if newIndex == 0 then
+		leaveCameras()
+		return
+	end
+	if not saved then
+		saved = { type = camera.CameraType, fov = camera.FieldOfView }
+	end
+	index = newIndex
+	if not bound then
+		bound = true
+		RunService:BindToRenderStep(BIND_NAME, Enum.RenderPriority.Camera.Value + 1, render)
+	end
+end
+
+local function byUid(a: BasePart, b: BasePart): boolean
+	return (a:GetAttribute("Uid") or 0) < (b:GetAttribute("Uid") or 0)
+end
+
+-- Called every frame with the vehicle being driven and its scanned camera parts
+function CameraView.update(vehicle: Model, parts: { BasePart })
+	vehicleModel = vehicle
+	cameras = table.clone(parts)
+	table.sort(cameras, byUid)
+	-- a camera that was removed while looking through it: back to the normal view
+	if index > #cameras then
+		leaveCameras()
+	end
+end
+
+-- Next camera, then the normal view, then the first camera again
+function CameraView.cycle()
+	if #cameras == 0 then
+		return
+	end
+	enter((index + 1) % (#cameras + 1))
+end
+
+-- Driving has stopped: give the camera back
+function CameraView.reset()
+	cameras = {}
+	vehicleModel = nil
+	leaveCameras()
+end
+
+-- For the hint: nil when there is nothing to cycle through
+function CameraView.label(): string?
+	if #cameras == 0 then
+		return nil
+	end
+	if index == 0 then
+		return "Camera view"
+	end
+	return `Camera {index}/{#cameras}`
+end
+
+return CameraView

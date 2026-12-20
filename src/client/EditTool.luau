@@ -29,6 +29,7 @@ local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Vehicles")
 local Config = require(Shared.Config)
 local Grid = require(Shared.Grid)
+local GridState = require(script.Parent.GridState)
 local Remotes = require(Shared.Remotes)
 
 local EditTool = {}
@@ -102,9 +103,17 @@ local function extentOf(part: BasePart, axis: string): number
 	return size[axis]
 end
 
+local FREE_STEP = 0.05 -- studs: how finely a drag moves while the grid is free
+
+-- How far one "cell" of a drag is: the grid size, or a fine step when the grid is free
+local function stepOf(snap): number
+	return if snap.cell > 0 then snap.cell else FREE_STEP
+end
+
 local function targetFor(distance: number): number
 	local build = Config.Build
-	local grown = dragStart + math.round(distance / build.Grid) * build.Grid
+	local step = stepOf(GridState.snap())
+	local grown = dragStart + math.round(distance / step) * step
 	return math.clamp(grown, build.MinBlockSize, build.MaxBlockSize)
 end
 
@@ -112,7 +121,7 @@ local function sendResize(target: number)
 	if current and dragAxis then
 		lastSendTime = os.clock()
 		dragSent = target
-		Remotes.EditBlock:FireServer("resize", current, mirrorOn(), dragAxis, dragSign, target)
+		Remotes.EditBlock:FireServer("resize", current, mirrorOn(), dragAxis, dragSign, target, GridState.snap())
 	end
 end
 
@@ -344,7 +353,8 @@ function EditTool.update()
 			return
 		end
 		local moved = core:VectorToObjectSpace(ray.Origin + ray.Direction * reach - bodyStartPoint)
-		local grid = Config.Build.Grid
+		local snap = GridState.snap()
+		local grid = stepOf(snap)
 		for _, axis in AXES do
 			if axis ~= bodyAxis then
 				local cells = math.round(moved[axis] / grid)
@@ -352,7 +362,7 @@ function EditTool.update()
 					bodySent[axis] = cells
 					bodyLastSend = os.clock()
 					-- one axis per tick: the server limits how often a player can edit
-					Remotes.EditBlock:FireServer("dragto", current, mirrorOn(), axis, bodyStartCentre[axis] + cells * grid)
+					Remotes.EditBlock:FireServer("dragto", current, mirrorOn(), axis, bodyStartCentre[axis] + cells * grid, false, snap)
 					return
 				end
 			end
@@ -362,17 +372,17 @@ end
 
 function EditTool.rotate(axis: string)
 	if current then
-		Remotes.EditBlock:FireServer("rotate", current, mirrorOn(), axis)
+		Remotes.EditBlock:FireServer("rotate", current, mirrorOn(), axis, false, false, GridState.snap())
 	end
 end
 
 function EditTool.scale(factor: number)
 	if current then
-		Remotes.EditBlock:FireServer("scale", current, mirrorOn(), factor)
+		Remotes.EditBlock:FireServer("scale", current, mirrorOn(), factor, false, false, GridState.snap())
 	end
 end
 
--- Moves the selected part one grid cell. direction: "left" | "right" | "away" | "toward" | "up" | "down",
+-- Moves the selected part one grid cell (the finest size when the grid is free). direction: "left" | "right" | "away" | "toward" | "up" | "down",
 -- relative to the camera, snapped to whichever vehicle axis that is closest to.
 function EditTool.nudge(direction: string)
 	local part = EditTool.selected()
@@ -401,7 +411,7 @@ function EditTool.nudge(direction: string)
 	end
 
 	local axis, unit = Grid.dominant(vehicle.PrimaryPart.CFrame:VectorToObjectSpace(world))
-	Remotes.EditBlock:FireServer("move", part, mirrorOn(), axis, unit[axis])
+	Remotes.EditBlock:FireServer("move", part, mirrorOn(), axis, unit[axis], false, GridState.snap())
 end
 
 function EditTool.describe(): string?

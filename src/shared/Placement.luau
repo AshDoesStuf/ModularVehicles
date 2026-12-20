@@ -107,6 +107,7 @@ end
 
 Placement.isBlocked = blocked
 
+-- `snap` is the grid to use (Grid.Snap; nil = the default): its size, or 0 for no grid, and where it starts.
 -- `turns` counts presses of the turn key: for modules it is quarter turns on the face (0..3), for
 -- blocks it picks one of the ways round (see Placement.turnCount); it wraps, so any number is fine
 function Placement.resolve(
@@ -115,12 +116,14 @@ function Placement.resolve(
 	hitPart: BasePart?,
 	hitPos: Vector3,
 	hitNormal: Vector3,
-	turns: number?
+	turns: number?,
+	snap: Grid.Snap?
 )
 	local def = Catalog.Items[itemId]
 	if not def then
 		return invalid("Unknown item")
 	end
+	local snapping = snap or Grid.default()
 	local body = vehicle.PrimaryPart
 	if not body or not hitPart or not hitPart:IsDescendantOf(vehicle) then
 		return invalid("Aim at your vehicle")
@@ -182,12 +185,12 @@ function Placement.resolve(
 	end
 	local axisX = Grid.dominant(orientation.RightVector)
 	local axisZ = Grid.dominant(orientation.LookVector)
-	local origin = -body.Size / 2
+	local origin = Grid.origin(core, body, hitPart, snapping)
 	local contact = core:PointToObjectSpace(hitPos)
 
 	local position = Grid.with(contact, normalAxis, faceCoordinate)
-	position = Grid.with(position, axisX, Grid.snap(contact[axisX], footX, origin[axisX]))
-	position = Grid.with(position, axisZ, Grid.snap(contact[axisZ], footZ, origin[axisZ]))
+	position = Grid.with(position, axisX, Grid.snap(contact[axisX], footX, origin[axisX], snapping.cell))
+	position = Grid.with(position, axisZ, Grid.snap(contact[axisZ], footZ, origin[axisZ], snapping.cell))
 
 	local cframe
 	if isBlock then

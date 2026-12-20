@@ -19,6 +19,7 @@ local Mirror = require(Shared.Mirror)
 local Properties = require(Shared.Properties)
 
 local Hinges = require(script.Parent.Hinges)
+local ModuleSetup = require(script.Parent.ModuleSetup)
 
 local PropertyEditor = {}
 
@@ -42,6 +43,7 @@ local function write(part: BasePart, spec: Properties.Spec, value: any)
 	end
 	-- a joint's limits and friction also live on its constraint (does nothing for any other part)
 	Hinges.refresh(part)
+	ModuleSetup.applyMass(part) -- Weightless
 end
 
 function PropertyEditor.set(vehicle: Model, part: BasePart, name: any, value: any, plane: string?): (boolean, string?)
@@ -74,6 +76,7 @@ local function resetPart(part: BasePart)
 		end
 	end
 	Hinges.refresh(part)
+	ModuleSetup.applyMass(part)
 end
 
 function PropertyEditor.reset(vehicle: Model, part: BasePart, plane: string?): (boolean, string?)

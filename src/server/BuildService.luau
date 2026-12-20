@@ -12,6 +12,7 @@ local Config = require(Shared.Config)
 local Catalog = require(Shared.Catalog)
 local Placement = require(Shared.Placement)
 local Drivetrain = require(Shared.Drivetrain)
+local Grid = require(Shared.Grid)
 local Mirror = require(Shared.Mirror)
 local Remotes = require(Shared.Remotes)
 
@@ -119,7 +120,8 @@ local function onPlace(
 	position: any,
 	normal: any,
 	mirror: any,
-	turnsArg: any
+	turnsArg: any,
+	snapArg: any
 )
 	if typeof(itemId) ~= "string" or not Catalog.Items[itemId] then
 		return
@@ -133,6 +135,8 @@ local function onPlace(
 	if typeof(turnsArg) == "number" and turnsArg == turnsArg and math.abs(turnsArg) < 1000 then
 		turns = math.floor(turnsArg)
 	end
+	-- the grid the player was using (size, or 0 = free, and where it starts): only allowed values get through
+	local snap = Grid.sanitize(snapArg)
 	local vehicle = buildingVehicle(player)
 	if not vehicle or throttled(player) then
 		return
@@ -148,16 +152,16 @@ local function onPlace(
 
 	-- `mirror` is false or a plane (see Mirror). The copies are worked out first, while the
 	-- vehicle is still as the player saw it
-	local copies, missing = Mirror.targets(vehicle, itemId, part, position, normal, turns, Mirror.normalize(mirror))
+	local copies, missing = Mirror.targets(vehicle, itemId, part, position, normal, turns, Mirror.normalize(mirror), snap)
 
-	local ok, reason = Assembly.place(vehicle, itemId, part, position, normal, turns)
+	local ok, reason = Assembly.place(vehicle, itemId, part, position, normal, turns, snap)
 	if not ok then
 		notify(player, reason or "Can't place that here")
 		return
 	end
 
 	for _, copy in copies do
-		local copyOk, copyReason = Assembly.place(vehicle, itemId, copy.host, copy.position, copy.normal, turns)
+		local copyOk, copyReason = Assembly.place(vehicle, itemId, copy.host, copy.position, copy.normal, turns, snap)
 		if not copyOk then
 			notify(player, "Mirror: " .. (copyReason or "can't place"))
 		end
@@ -204,11 +208,13 @@ end
 --   scale:  factor (2 or 0.5)
 --   move:   axis, sign (+1 or -1): one grid cell; the part carries whatever hangs off it
 --   dragto: axis, target (centre position along that axis, in the core's space)
-local function onEditBlock(player: Player, kind: any, target: any, mirror: any, a: any, b: any, c: any)
+-- `snapArg` (last) is the grid in use, as for placing: a size (or 0 = free) and where it starts.
+local function onEditBlock(player: Player, kind: any, target: any, mirror: any, a: any, b: any, c: any, snapArg: any)
 	local vehicle = buildingVehicle(player)
 	if not vehicle or editThrottled(player) then
 		return
 	end
+	local snap = Grid.sanitize(snapArg)
 	local part = ownPart(vehicle, target)
 	if part and part:GetAttribute("Kind") == "hingehead" then
 		part = Hinges.baseOf(part) -- moving a head means moving its hinge (and the arm goes along)
@@ -225,35 +231,35 @@ local function onEditBlock(player: Player, kind: any, target: any, mirror: any, 
 			return
 		end
 		edit = function(block, flips)
-			return BlockEditor.move(vehicle, block, a, if flips and flips[a] then -b else b)
+			return BlockEditor.move(vehicle, block, a, if flips and flips[a] then -b else b, 1, snap)
 		end
 	elseif kind == "dragto" then
 		if not isAxis(a) or not isFiniteNumber(b) or (part:GetAttribute("Uid") or 0) <= 1 then
 			return
 		end
 		edit = function(block, flips)
-			return BlockEditor.moveTo(vehicle, block, a, if flips and flips[a] then -b else b)
+			return BlockEditor.moveTo(vehicle, block, a, if flips and flips[a] then -b else b, snap)
 		end
 	elseif kind == "resize" then
 		if not isAxis(a) or (b ~= 1 and b ~= -1) or not isFiniteNumber(c) then
 			return
 		end
 		edit = function(block, flips)
-			return BlockEditor.resize(vehicle, block, a, if flips and flips[a] then -b else b, c)
+			return BlockEditor.resize(vehicle, block, a, if flips and flips[a] then -b else b, c, snap)
 		end
 	elseif kind == "rotate" then
 		if not isAxis(a) then
 			return
 		end
 		edit = function(block)
-			return BlockEditor.rotate(vehicle, block, a)
+			return BlockEditor.rotate(vehicle, block, a, snap)
 		end
 	elseif kind == "scale" then
 		if a ~= 2 and a ~= 0.5 then
 			return
 		end
 		edit = function(block)
-			return BlockEditor.scale(vehicle, block, a)
+			return BlockEditor.scale(vehicle, block, a, snap)
 		end
 	else
 		return

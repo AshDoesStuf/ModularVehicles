@@ -20,6 +20,10 @@
 	Screw Piston shows SpinPerStud and a plain Piston doesn't, though both are Kind "piston".
 
 	To make a new module's numbers editable, add its Kind to BY_KIND below.
+
+	Every placed part (blocks and modules alike) also gets Weightless, a checkbox: a weightless part
+	adds no mass to the vehicle (the server sets Massless on it, see ModuleSetup.applyMass), so it
+	doesn't change the weight, the centre of mass or the handling. It still collides and is still welded.
 ]]
 
 local Catalog = require(script.Parent.Catalog)
@@ -113,6 +117,8 @@ local BY_KIND: { [string]: { Spec } } = {
 		number("TravelBonus", "Travel", -1, 3, 0.1, "studs"),
 		number("DampingBonus", "Damping", -0.5, 1, 0.05),
 	},
+	rc = { number("Range", "Range (0 = no limit)", 0, 5000, 50, "studs") },
+	camera = { number("FieldOfView", "Field of view", 30, 110, 5, "deg") },
 	servo = {
 		number("AngleBonus", "Angle bonus", 0, 1.5, 0.05),
 		number("ResponseBonus", "Response bonus", 0, 3, 0.1),
@@ -147,7 +153,10 @@ local BY_KIND: { [string]: { Spec } } = {
 	},
 }
 
--- The entries that apply to this part, in the order the panel shows them (none for blocks, the core, ...)
+-- On every placed part (anything with an ItemId): it adds no mass to the vehicle
+local WEIGHTLESS: Spec = { name = "Weightless", label = "Weightless", type = "boolean", default = false }
+
+-- The entries that apply to this part, in the order the panel shows them (none for the core and seat)
 function Properties.forPart(part: Instance): { Spec }
 	local kind = part:GetAttribute("Kind")
 	local specs = if typeof(kind) == "string" then BY_KIND[kind] else nil
@@ -156,6 +165,9 @@ function Properties.forPart(part: Instance): { Spec }
 		if spec.default ~= nil or part:GetAttribute(spec.name) ~= nil then
 			table.insert(list, spec)
 		end
+	end
+	if typeof(part:GetAttribute("ItemId")) == "string" then
+		table.insert(list, WEIGHTLESS)
 	end
 	return list
 end

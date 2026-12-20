@@ -216,7 +216,7 @@ local function rebuild(part: BasePart?, specs: { Properties.Spec })
 
 	if not part then
 		nameLabel.Text = "Nothing selected"
-		helpLabel.Text = "Click a module on your vehicle to see its settings and change them."
+		helpLabel.Text = "Click a block or module on your vehicle to see its settings and change them."
 	else
 		local def = Catalog.Items[part:GetAttribute("ItemId")]
 		nameLabel.Text = if def then def.Name else part.Name

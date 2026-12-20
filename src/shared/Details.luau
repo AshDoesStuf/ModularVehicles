@@ -179,6 +179,18 @@ Items.servo = {
 	box(V3(1, 0.08, 0.22), V3(0, 0.94, 0), RGB(240, 240, 245)),
 }
 
+-- RC receiver (1 x 0.6 x 1.2): antenna with a red tip
+Items.rc_receiver = {
+	box(V3(0.08, 1.4, 0.08), V3(0.35, 1.0, 0.3), STEEL, METAL),
+	ball(0.25, V3(0.35, 1.75, 0.3), RGB(200, 50, 50)),
+}
+
+-- Camera (1.2 x 1.2 x 1.4): the lens sticks out of the face it is mounted on (+Y)
+Items.camera = {
+	ycyl(0.3, 0.8, V3(0, 0.75, 0), BLACK, METAL),
+	ycyl(0.05, 0.55, V3(0, 0.92, 0), RGB(60, 110, 190)),
+}
+
 -- Passenger seat (2 x 1 x 2, faces -Z): backrest, headrest, armrests
 Items.passenger_seat = join({
 	box(V3(2, 1.4, 0.2), V3(0, 1.2, 0.9)),

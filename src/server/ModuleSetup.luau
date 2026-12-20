@@ -33,8 +33,16 @@ local function addForce(part: BasePart)
 	force.Parent = part
 end
 
+-- A part with Weightless set adds no mass to the vehicle: it still collides and is still welded, but
+-- the physics engine counts it as massless. (Roblox ignores Massless on the part that is the root of
+-- its assembly, so on a joint's head or a part that is attached to nothing it has no effect.)
+function ModuleSetup.applyMass(part: BasePart)
+	part.Massless = part:GetAttribute("Weightless") == true
+end
+
 function ModuleSetup.setup(vehicle: Model, part: BasePart)
 	local kind = part:GetAttribute("Kind")
+	ModuleSetup.applyMass(part) -- placed from the Catalog or restored from a blueprint, the attribute is in place by now
 	if FORCE_KINDS[kind] then
 		addForce(part)
 	end

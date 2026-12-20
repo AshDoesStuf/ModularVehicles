@@ -45,6 +45,8 @@ function BuildUI.new(handlers)
 	self.stateButtons = {}
 	self.mirrorButtons = {}
 	self.planeButtons = {}
+	self.gridButtons = {}
+	self.anchorButtons = {}
 	self.editModeButtons = {}
 	self.sections = {} -- state name -> the gui objects shown only in that state
 	self.section = nil -- state the objects being created belong to (nil = always visible)
@@ -87,6 +89,13 @@ function BuildUI.new(handlers)
 	end
 	self.mirror = true
 
+	-- Grid size and where the grid starts. BuildController owns the state (GridState) and calls
+	-- setGrid, so the keys and the buttons can't disagree.
+	local function gridButtons(parent: Instance)
+		table.insert(self.gridButtons, self:_button(parent, "Grid: 1 [H]", NORMAL, handlers.onGridSize))
+		table.insert(self.anchorButtons, self:_button(parent, "Anchor: Part", NORMAL, handlers.onGridAnchor))
+	end
+
 	-- always visible
 	self:_header("VEHICLE BUILDER   [B]")
 	self.status = self:_label("Pick a core to start", Color3.fromRGB(200, 205, 215))
@@ -120,8 +129,13 @@ function BuildUI.new(handlers)
 	local tools = self:_grid(2)
 	self:_toolButton(tools, "remove", "Remove", handlers.onTool)
 	mirrorButtons(tools)
+	gridButtons(tools)
 	self:_button(tools, "Turn part  [G]", NORMAL, handlers.onTurn)
 	self:_label("Click any face of any part to attach to it. Parts can overlap. Remove a part and anything only held by it falls off.", HINT)
+	self:_label(
+		"Grid [H] sets the snap size, [Shift+H] switches between snapping to the part you aim at and to the core. Hold Alt to place with no grid.",
+		HINT
+	)
 
 	-- 2: EDIT
 	self:_begin("edit")
@@ -150,6 +164,7 @@ function BuildUI.new(handlers)
 		handlers.onEdit("scale", 0.5)
 	end)
 	mirrorButtons(edit)
+	gridButtons(edit)
 
 	-- 3: WHEELS
 	self:_begin("wheels")
@@ -348,6 +363,17 @@ function BuildUI:setMirror(enabled: boolean, plane: string)
 	end
 	for _, button in self.planeButtons do
 		button.Text = `Plane: {Mirror.SHORT[plane]}`
+	end
+end
+
+-- cell: the grid size in studs; anchor: "part" or "core"
+function BuildUI:setGrid(cell: number, anchor: string)
+	for _, button in self.gridButtons do
+		button.Text = `Grid: {cell} [H]`
+	end
+	for _, button in self.anchorButtons do
+		button.Text = if anchor == "part" then "Anchor: Part" else "Anchor: Core"
+		button.BackgroundColor3 = if anchor == "part" then SELECTED else NORMAL
 	end
 end
 

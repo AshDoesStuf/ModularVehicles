@@ -16,17 +16,15 @@ Config.Vehicles = {
     DefaultSeat = true -- the Garage's "Driver seat" switch starts on (true) or off (false)
 }
 
--- Driving a vehicle you are not sitting in (see client/RemoteControl)
-Config.Remote = {
-    MaxDistance = 500 -- studs between your character and the vehicle before the link drops (0 = no limit)
-}
-
 Config.Keys = {
     Build = Enum.KeyCode.B,
     Enter = Enum.KeyCode.F,
     Reset = Enum.KeyCode.Y, -- flip the vehicle upright where it stands
     Garage = Enum.KeyCode.U, -- open / close the Garage: your vehicles, new vehicles and blueprints
-    Remote = Enum.KeyCode.P, -- start / stop driving the active vehicle by remote control (it needs no seat)
+    Remote = Enum.KeyCode.P, -- start / stop driving the active vehicle by remote control (it needs an RC Receiver module)
+    GridSize = Enum.KeyCode.H, -- build mode: next grid size (hold Shift to switch where the grid is anchored: core / part)
+    FreePlace = Enum.KeyCode.LeftAlt, -- build mode: hold to place and move with no grid at all
+    Camera = Enum.KeyCode.O, -- driving: cycle through the vehicle's Camera modules and the normal view
     Boost = Enum.KeyCode.LeftShift, -- needs a Turbo module
     Handbrake = Enum.KeyCode.LeftControl, -- needs a Handbrake module
     ThrottleLock = Enum.KeyCode.C, -- driving: keep the current throttle without holding W (S or this key again releases it)
@@ -102,11 +100,13 @@ Config.Build = {
     ReachDistance = 120, -- max distance from the player's character to a placement (server-checked)
     MaxPartsPerVehicle = 200, -- blocks + modules (the core and seat don't count)
     Density = 0.7, -- every part uses this density so vehicle mass is predictable
-    Grid = 1, -- studs. Parts snap to this grid, which starts at the core's low corner
+    Grid = 1, -- studs: the grid size build mode starts on (one of GridSizes). Parts snap to the grid, see Grid.origin
+    GridSizes = {0.25, 0.5, 1, 2}, -- the sizes the grid key cycles through (the server only accepts these, or 0 = free)
+    Anchor = "part", -- where the grid starts: "core" = the core's low corner, "part" = the low corner of the part you aim at
     AllowOverlap = true, -- parts may clip into each other (like Build a Boat). false = the old "Something is in the way" check
     OverlapShrink = 0.2, -- a part is checked for overlaps at this much smaller than it really is
     TouchMargin = 0.1, -- parts closer than this count as touching, and get welded together
-    MinBlockSize = 1, -- smallest a block can be resized to along any axis, in studs
+    MinBlockSize = 0.25, -- smallest a block can be resized to along any axis, in studs (keep it at or below the smallest grid size)
     MaxBlockSize = 32, -- largest
     EditCooldown = 0.03, -- seconds between block edits (resizing sends a stream of them)
     PlaceCooldown = 0.08,

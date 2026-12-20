@@ -7,7 +7,8 @@
 	joined to it through hinges, motors, pistons and the like (an arm). (The server also
 	deletes anything that comes loose when a part is removed, so this is a second line of defence.)
 
-	To support a new module kind, add it to KINDS and give it a behaviour on the client.
+	To support a new module kind, add it to KINDS and give it a behaviour on the client (or, for a
+	module with no physics like rc / camera, read scan.modules[kind] where it is used).
 ]]
 
 local VehicleScan = {}
@@ -15,6 +16,7 @@ local VehicleScan = {}
 VehicleScan.KINDS = {
 	"engine", "transmission", "spring", "servo", "handbrake", "turbo",
 	"wheel", "wing", "propeller", "jet", "spoiler", "hinge", "motor", "piston",
+	"rc", "camera", -- no physics behaviour: DriveController / RemoteControl / CameraView read these
 }
 
 export type Scan = {

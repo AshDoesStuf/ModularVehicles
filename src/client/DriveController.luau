@@ -13,8 +13,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
-local Config = require(ReplicatedStorage:WaitForChild("Vehicles").Config)
+local Shared = ReplicatedStorage:WaitForChild("Vehicles")
+local Config = require(Shared.Config)
+local RemoteLink = require(Shared.RemoteLink)
 
+local CameraView = require(script.Parent.CameraView)
 local GroupPanel = require(script.Parent.GroupPanel)
 local Groups = require(script.Parent.Groups)
 local HUD = require(script.Parent.HUD)
@@ -139,6 +142,10 @@ local function driveHints(ctx, groups: { number }, used: { [number]: { [string]:
 	if ctx.vehicle:GetAttribute("RemoteBy") == player.UserId then
 		add(keys.Remote, "Stop remote control", "right")
 	end
+	local cameraLabel = CameraView.label()
+	if cameraLabel then
+		add(keys.Camera, cameraLabel, "right")
+	end
 	add(keys.Reset, "Flip upright", "right")
 	add(keys.Build, "Build mode", "right")
 	return list
@@ -150,22 +157,31 @@ local function stopSession()
 		session = nil
 	end
 	RemoteControl.detach()
+	CameraView.reset()
 	ThrottleLock.reset()
 	GroupPanel.hide()
 	HUD.hide()
 	Hints.clear("drive")
 end
 
--- Remote control only goes on while the player is alive and the vehicle is within reach
-local function remoteLinkHolds(vehicle: Model): boolean
+-- Remote control only goes on while the player is alive, the vehicle still carries an RC Receiver and
+-- it is within that receiver's range. `scan` is the session's last scan (nil on the first frame,
+-- before there is one: the receiver was checked by the server when the link started).
+local function remoteLinkHolds(vehicle: Model, scan): boolean
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	if not humanoid or humanoid.Health <= 0 or not root or not vehicle.PrimaryPart then
 		return false
 	end
-	local maxDistance = Config.Remote.MaxDistance
-	return maxDistance <= 0 or (root.Position - vehicle.PrimaryPart.Position).Magnitude <= maxDistance
+	if not scan then
+		return true
+	end
+	local range = RemoteLink.rangeOf(scan)
+	if range == nil then
+		return false
+	end
+	return RemoteLink.inRange(range, (root.Position - vehicle.PrimaryPart.Position).Magnitude)
 end
 
 local function onStep(dt: number)
@@ -176,7 +192,8 @@ local function onStep(dt: number)
 		stopSession()
 		return
 	end
-	if remote and not remoteLinkHolds(remote) then
+	local scan = if session and session.vehicle == remote then session.scan else nil
+	if remote and not remoteLinkHolds(remote, scan) then
 		RemoteControl.stop() -- the server clears the link; until then RemoteControl.vehicle() says nothing
 		stopSession()
 		return
@@ -219,6 +236,8 @@ local function onStep(dt: number)
 	end
 	GroupPanel.update(entries, Groups.isOn(), Groups.selected())
 
+	CameraView.update(vehicle, ctx.scan.modules.camera)
+
 	HUD.update(ctx)
 	Hints.set("drive", driveHints(ctx, groups, used))
 end
@@ -240,6 +259,8 @@ function DriveController.init()
 		local keys = Config.Keys
 		if input.KeyCode == keys.ThrottleLock then
 			ThrottleLock.toggle(lastThrottle)
+		elseif input.KeyCode == keys.Camera then
+			CameraView.cycle()
 		elseif input.KeyCode == keys.GroupMode then
 			Groups.toggle()
 		elseif input.KeyCode == keys.GroupPrev then

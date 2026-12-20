@@ -206,9 +206,10 @@ function Assembly.place(
 	hitPart: BasePart,
 	position: Vector3,
 	normal: Vector3,
-	turns: number?
+	turns: number?,
+	snap: Grid.Snap?
 ): (boolean, string?)
-	local result = Placement.resolve(vehicle, itemId, hitPart, position, normal, turns)
+	local result = Placement.resolve(vehicle, itemId, hitPart, position, normal, turns, snap)
 	if not result.valid then
 		return false, result.reason
 	end

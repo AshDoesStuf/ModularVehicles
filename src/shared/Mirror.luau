@@ -124,7 +124,8 @@ function Mirror.targets(
 	hitPos: Vector3,
 	hitNormal: Vector3,
 	turns: number?,
-	plane: string?
+	plane: string?,
+	snap: Grid.Snap?
 ): ({ Target }, string?)
 	local list: { Target } = {}
 	local def = Catalog.Items[itemId]
@@ -135,7 +136,7 @@ function Mirror.targets(
 
 	local core = vehicle.PrimaryPart.CFrame
 	local taken: { Vector3 } = {} -- where something is already going
-	local original = Placement.resolve(vehicle, itemId, hitPart, hitPos, hitNormal, turns)
+	local original = Placement.resolve(vehicle, itemId, hitPart, hitPos, hitNormal, turns, snap)
 	if original.cframe then
 		table.insert(taken, original.cframe.Position)
 	end
@@ -153,7 +154,7 @@ function Mirror.targets(
 
 		local position = core:PointToWorldSpace(reflect(core:PointToObjectSpace(hitPos), axes))
 		local normal = core:VectorToWorldSpace(reflect(core:VectorToObjectSpace(hitNormal), axes))
-		local result = Placement.resolve(vehicle, itemId, host, position, normal, turns)
+		local result = Placement.resolve(vehicle, itemId, host, position, normal, turns, snap)
 
 		local spot = if result.cframe then result.cframe.Position else position
 		local duplicate = false

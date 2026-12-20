@@ -26,6 +26,7 @@ local Catalog = require(Shared.Catalog)
 local Blueprint = require(script.Parent.Blueprint)
 local BodyFactory = require(script.Parent.BodyFactory)
 local Hinges = require(script.Parent.Hinges)
+local RemoteLink = require(Shared.RemoteLink)
 
 local VehicleService = {}
 
@@ -353,7 +354,7 @@ function VehicleService.enter(player: Player): (boolean, string?)
 	end
 	local seat = vehicle:FindFirstChild("DriverSeat") :: BasePart?
 	if not seat then
-		return false, "That vehicle has no driver seat: press P to drive it by remote control"
+		return false, "That vehicle has no driver seat (add an RC Receiver module to drive it by remote control)"
 	end
 	local body = vehicle.PrimaryPart :: BasePart
 	if (root.Position - body.Position).Magnitude > Config.Build.ReachDistance then
@@ -387,8 +388,12 @@ function VehicleService.startRemote(player: Player, vehicle: Model): (boolean, s
 	if seat and seat.Occupant then
 		return false, "Somebody is sitting in that vehicle"
 	end
-	local maxDistance = Config.Remote.MaxDistance
-	if maxDistance > 0 and (root.Position - body.Position).Magnitude > maxDistance then
+	-- remote control is a module: the vehicle needs an RC Receiver, which also sets how far away you can be
+	local range = RemoteLink.range(vehicle)
+	if range == nil then
+		return false, "That vehicle has no RC Receiver module"
+	end
+	if not RemoteLink.inRange(range, (root.Position - body.Position).Magnitude) then
 		return false, "Too far from that vehicle"
 	end
 

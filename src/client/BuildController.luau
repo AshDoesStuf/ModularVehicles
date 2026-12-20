@@ -20,6 +20,8 @@ local Remotes = require(Shared.Remotes)
 local BuildUI = require(script.Parent.BuildUI)
 local EditTool = require(script.Parent.EditTool)
 local Ghost = require(script.Parent.Ghost)
+local GridOverlay = require(script.Parent.GridOverlay)
+local GridState = require(script.Parent.GridState)
 local Garage = require(script.Parent.Garage)
 local Hints = require(script.Parent.Hints)
 local Inspector = require(script.Parent.Inspector)
@@ -131,6 +133,9 @@ end
 
 -- Ghost preview for the item under the cursor (and its mirror copies)
 local function updateGhosts(vehicle: Model)
+	if tool.kind ~= "item" then
+		GridOverlay.hide() -- the grid is only drawn while placing
+	end
 	if tool.kind == "move" then
 		Ghost.hideFrom(1)
 		VehicleDrag.update(vehicle, aim, aimAtWorld)
@@ -169,11 +174,14 @@ local function updateGhosts(vehicle: Model)
 	local hit = aim(vehicle)
 	if tool.kind ~= "item" or not hit then
 		Ghost.hideFrom(1)
+		GridOverlay.hide()
 		setStatus(if tool.kind == "item" then "Aim at your vehicle" else "Click a part")
 		return
 	end
 
-	local result = Placement.resolve(vehicle, tool.id, hit.Instance, hit.Position, hit.Normal, turns)
+	local snap = GridState.snap()
+	GridOverlay.show(vehicle, hit.Instance, hit.Position, hit.Normal, snap)
+	local result = Placement.resolve(vehicle, tool.id, hit.Instance, hit.Position, hit.Normal, turns, snap)
 	if not result.valid then
 		if result.cframe then
 			-- legal spot, but occupied: show where it would have gone, in red
@@ -189,7 +197,7 @@ local function updateGhosts(vehicle: Model)
 
 	-- the copies land on whichever parts mirror the one under the cursor
 	local plane = if mirrorOn then mirrorPlane else nil
-	local copies, missing = Mirror.targets(vehicle, tool.id, hit.Instance, hit.Position, hit.Normal, turns, plane)
+	local copies, missing = Mirror.targets(vehicle, tool.id, hit.Instance, hit.Position, hit.Normal, turns, plane, snap)
 	local shown = 1
 	for _, copy in copies do
 		if copy.result.valid then
@@ -198,7 +206,12 @@ local function updateGhosts(vehicle: Model)
 		end
 	end
 	Ghost.hideFrom(shown + 1)
-	setStatus(if missing then `Click to place   [G] turn   (mirror: {missing})` else "Click to place   [G] turn")
+	local gridText = `grid {GridState.label()}`
+	setStatus(
+		if missing
+			then `Click to place   [G] turn   {gridText}   (mirror: {missing})`
+			else `Click to place   [G] turn   {gridText}`
+	)
 end
 
 -- Steps the part in hand to its next way round (spin, tip over, stand on end...)
@@ -221,14 +234,23 @@ local function currentHints()
 		add({ Enum.KeyCode.LeftShift, keys.Mirror }, "Switch plane")
 	end
 
+	-- the grid applies to placing and to editing parts
+	local function addGrid()
+		add(keys.GridSize, `Grid: {GridState.label()}`)
+		add({ Enum.KeyCode.LeftShift, keys.GridSize }, `Anchor: {if GridState.anchor() == "part" then "part" else "core"}`)
+		add(keys.FreePlace, "Hold: no grid")
+	end
+
 	if state == "build" then
 		add("LMB", if tool.kind == "remove" then "Remove" else "Place")
 		add(keys.TurnPart, "Turn part")
 		addMirror()
+		addGrid()
 	elseif state == "edit" then
 		local grab = if EditTool.mode() == "resize" then "Drag to move / resize" else "Drag to move / rotate"
 		add("LMB", if EditTool.selected() then grab else "Select part")
 		addMirror()
+		addGrid()
 	elseif state == "wheels" then
 		add("LMB", if tool.kind == "flag" then `Toggle {tool.flag}` else "Toggle")
 		addMirror()
@@ -294,6 +316,7 @@ local function onFrame()
 		updateGhosts(vehicle)
 	else
 		Ghost.hideFrom(1)
+		GridOverlay.hide()
 	end
 end
 
@@ -345,7 +368,7 @@ local function onClick()
 	end
 
 	if tool.kind == "item" then
-		Remotes.Place:FireServer(tool.id, hit.Instance, hit.Position, hit.Normal, mirrorArg(), turns)
+		Remotes.Place:FireServer(tool.id, hit.Instance, hit.Position, hit.Normal, mirrorArg(), turns, GridState.snap())
 	elseif tool.kind == "remove" then
 		Remotes.Remove:FireServer(hit.Instance, mirrorArg())
 	elseif tool.kind == "channel" then
@@ -403,6 +426,15 @@ local function onKey(keyCode: Enum.KeyCode)
 				nextMirrorPlane()
 			else
 				setMirror(not mirrorOn)
+			end
+			return
+		end
+
+		if keyCode == keys.GridSize then
+			if UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) or UserInputService:IsKeyDown(Enum.KeyCode.RightShift) then
+				GridState.toggleAnchor()
+			else
+				GridState.cycleSize(1)
 			end
 			return
 		end
@@ -466,6 +498,10 @@ function BuildController.init()
 		onState = setState,
 		onMirror = setMirror,
 		onMirrorPlane = nextMirrorPlane,
+		onGridSize = function()
+			GridState.cycleSize(1)
+		end,
+		onGridAnchor = GridState.toggleAnchor,
 		onDrivetrain = function(mode)
 			Remotes.SetDrivetrain:FireServer(mode)
 		end,
@@ -500,6 +536,10 @@ function BuildController.init()
 	setState("build")
 	setEditMode("resize")
 	ui:setMirror(mirrorOn, mirrorPlane)
+	GridState.onChanged(function()
+		ui:setGrid(GridState.size(), GridState.anchor())
+	end)
+	ui:setGrid(GridState.size(), GridState.anchor())
 
 	Remotes.Notify.OnClientEvent:Connect(function(text)
 		noticeUntil = os.clock() + NOTICE_SECONDS

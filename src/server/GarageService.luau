@@ -15,6 +15,7 @@ local Shared = ReplicatedStorage:WaitForChild("Vehicles")
 local Config = require(Shared.Config)
 local Catalog = require(Shared.Catalog)
 local Remotes = require(Shared.Remotes)
+local RemoteLink = require(Shared.RemoteLink)
 
 local Assembly = require(script.Parent.Assembly)
 local Blueprint = require(script.Parent.Blueprint)
@@ -82,6 +83,7 @@ local function pushState(player: Player)
 				active = vehicle == active,
 				seat = vehicle:GetAttribute("HasSeat") ~= false,
 				remote = vehicle:GetAttribute("RemoteBy") == player.UserId,
+				canRemote = RemoteLink.range(vehicle) ~= nil, -- it carries an RC Receiver
 				parts = Assembly.countParts(vehicle),
 			})
 		end
