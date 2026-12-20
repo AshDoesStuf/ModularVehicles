@@ -127,6 +127,7 @@ local modules = {
 		Module = "wing",
 		Name = "Wing",
 		Mirrorable = true,
+		KeepUp = true, -- top face up on both sides of the vehicle, so mirrored wings match (see Placement)
 		Size = Vector3.new(10, 0.35, 4),
 		Axis = "X",
 		Color = Color3.fromRGB(210, 215, 225),
@@ -139,7 +140,7 @@ local modules = {
 		Size = Vector3.new(0.4, 5, 5),
 		Axis = "X",
 		Color = Color3.fromRGB(120, 90, 160),
-		Attributes = { Thrust = 3500 },
+		Attributes = { Thrust = 7000 },
 	},
 	jet = {
 		Module = "jet",

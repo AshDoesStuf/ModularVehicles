@@ -9,6 +9,8 @@
 
 local Config = require(script.Parent.Config)
 local Catalog = require(script.Parent.Catalog)
+local Models = require(script.Parent.Models)
+local Details = require(script.Parent.Details)
 
 local ModuleFactory = {}
 
@@ -30,6 +32,60 @@ function ModuleFactory.footprint(itemId: string): (number, number, number)
 		return size.Y, size.Z, size.X
 	end
 	return size.X, size.Z, size.Y
+end
+
+-- Cosmetic only: a SpecialMesh on the part replaces how the box is drawn. Collision, size, welds
+-- and physics still use the box, so nothing else in the system needs to know about it.
+local function applyModel(part: BasePart, itemId: string): boolean
+	local model = Models[itemId]
+	if not model or not model.MeshId then
+		return false
+	end
+	local mesh = Instance.new("SpecialMesh")
+	mesh.Name = "Model"
+	mesh.MeshType = Enum.MeshType.FileMesh
+	mesh.MeshId = model.MeshId
+	mesh.TextureId = model.TextureId or ""
+	mesh.Scale = model.Scale or Vector3.one
+	mesh.Offset = model.Offset or Vector3.zero
+	mesh.Parent = part
+	return true
+end
+
+-- Cosmetic only: small decorative parts (see Details.luau) held on by a plain Weld. They are
+-- children of the module, massless, non-colliding and invisible to spatial queries, and they use a
+-- Weld rather than a WeldConstraint so Assembly's connectivity search never sees them.
+local function applyDetails(part: BasePart, itemId: string)
+	local list = Details.Items[itemId]
+	if not list then
+		return
+	end
+	for _, spec in list do
+		local detail = Instance.new("Part")
+		detail.Name = "Detail"
+		detail.TopSurface = Enum.SurfaceType.Smooth
+		detail.BottomSurface = Enum.SurfaceType.Smooth
+		if spec.Shape then
+			detail.Shape = spec.Shape
+		end
+		detail.Size = spec.Size
+		detail.Color = spec.Color or part.Color
+		detail.Material = spec.Material or part.Material
+		detail.Anchored = false
+		detail.Massless = true
+		detail.CanCollide = false
+		detail.CanQuery = false
+		detail.CanTouch = false
+
+		local rotation = spec.Rotation or Vector3.zero
+		local weld = Instance.new("Weld")
+		weld.Part0 = part
+		weld.Part1 = detail
+		weld.C0 = CFrame.new(spec.Offset)
+			* CFrame.Angles(math.rad(rotation.X), math.rad(rotation.Y), math.rad(rotation.Z))
+		weld.Parent = detail
+		detail.Parent = part
+	end
 end
 
 function ModuleFactory.create(itemId: string, asGhost: boolean): BasePart
@@ -70,6 +126,13 @@ function ModuleFactory.create(itemId: string, asGhost: boolean): BasePart
 		part:SetAttribute(key, value)
 	end
 	part:SetAttribute("ItemId", itemId)
+	-- a mesh replaces the box's look, so details (which are shaped around the box) are skipped for it
+	if not applyModel(part, itemId) then
+		applyDetails(part, itemId)
+		if Details.HideBox[itemId] then
+			part.Transparency = 1 -- the ghost is built earlier and keeps showing the box
+		end
+	end
 	return part
 end
 

@@ -164,7 +164,14 @@ function Placement.resolve(
 	else
 		spin = turn % 4
 	end
-	local orientation = CFrame.fromMatrix(Vector3.zero, forward:Cross(normal), normal)
+	local tangent = forward:Cross(normal)
+	if def.KeepUp and tangent.Y > 0.5 then
+		-- On a side face the tangent points up on one side and down on the other, which turned a
+		-- mirrored wing upside down. Items with KeepUp always take the downward one, which puts
+		-- their local +Y (the "top" of an Axis = "X" item) up on both sides.
+		tangent = -tangent
+	end
+	local orientation = CFrame.fromMatrix(Vector3.zero, tangent, normal)
 		* CFrame.Angles(0, spin * math.pi / 2, 0)
 
 	-- snap the footprint to the grid along the two directions lying on the face

@@ -105,6 +105,10 @@ function VehicleSession:step(dt: number, input)
 	ctx.speed = velocity.Magnitude
 	ctx.forwardSpeed = velocity:Dot(ctx.forward)
 	ctx.throttle = input.throttle
+	-- propellers and jets have a persistent throttle level: W raises it, S lowers it, and it stays
+	-- where you leave it (so a rotor can hold a hover). It lives in ctx, so it starts at 0 each time
+	-- you get in.
+	ctx.thrustLevel = math.clamp((ctx.thrustLevel or 0) + (input.rawThrottle or 0) * Config.Air.ThrustRate * dt, 0, 1)
 	ctx.steer = input.steer
 	ctx.pitch = input.pitch
 	ctx.yaw = input.yaw

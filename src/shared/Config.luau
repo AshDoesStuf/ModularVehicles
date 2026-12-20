@@ -188,7 +188,8 @@ Config.Air = {
     StallRange = math.rad(8), -- lift fades to ~55% over this many radians past the stall angle
     BaseDrag = 0.03,
     InducedDrag = 0.09,
-    PropMaxSpeed = 220 -- propeller thrust fades out toward this airspeed
+    PropMaxSpeed = 220, -- propeller thrust fades out toward this airspeed
+    ThrustRate = 0.5 -- propeller / jet throttle level change per second while W / S is held (0.5 = two seconds from 0 to full)
 }
 
 -- Control torques while airborne (angular accelerations, rad/s^2)

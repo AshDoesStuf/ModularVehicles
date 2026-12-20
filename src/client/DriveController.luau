@@ -162,6 +162,7 @@ local function onStep(dt: number)
 	local keys = Config.Keys
 	local ctx = session:step(dt, {
 		throttle = ThrottleLock.apply(seat.ThrottleFloat),
+		rawThrottle = seat.ThrottleFloat, -- what W / S are doing right now, for the propeller throttle level
 		steer = seat.SteerFloat,
 		pitch = axis(keys.NoseUp, keys.NoseDown),
 		yaw = axis(keys.YawRight, keys.YawLeft),

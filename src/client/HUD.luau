@@ -1,16 +1,32 @@
 --[[
 	HUD
-	A small readout shown while driving: speed, drivetrain, wheels on the ground (and altitude
-	if the vehicle has wings).
+	A small readout shown while driving:
+	  line 1  speed
+	  line 2  drivetrain, gear, wheels on the ground, boost, and altitude if the vehicle flies
+	  line 3  (only with propellers or jets) their throttle level (W up, S down, holds), mass, "lift"
+	          (the upward push at full throttle as a share of the vehicle's weight; 100% or more
+	          means it can hover, and the hover throttle is shown), thrust now / at full, and
+	          vertical speed.
 ]]
 
 local Players = game:GetService("Players")
 
+local Propeller = require(script.Parent.Behaviors.Propeller)
+
 local HUD = {}
 
 local gui: ScreenGui?
+local frame: Frame
 local speedLabel: TextLabel
 local infoLabel: TextLabel
+local flightLabel: TextLabel
+
+local CAN_HOVER = Color3.fromRGB(90, 220, 130)
+local CANT_HOVER = Color3.fromRGB(255, 170, 80)
+local NEUTRAL = Color3.fromRGB(180, 190, 205)
+
+local HEIGHT_BASIC = 78
+local HEIGHT_FLIGHT = 100
 
 local function build()
 	gui = Instance.new("ScreenGui")
@@ -19,10 +35,10 @@ local function build()
 	gui.Enabled = false
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 
-	local frame = Instance.new("Frame")
+	frame = Instance.new("Frame")
 	frame.AnchorPoint = Vector2.new(0.5, 1)
 	frame.Position = UDim2.new(0.5, 0, 1, -64) -- sits above the control hints (see Hints): their 16 margin + 40 bar + 8 gap
-	frame.Size = UDim2.fromOffset(360, 78)
+	frame.Size = UDim2.fromOffset(420, HEIGHT_BASIC)
 	frame.BackgroundColor3 = Color3.fromRGB(20, 22, 28)
 	frame.BackgroundTransparency = 0.25
 	frame.BorderSizePixel = 0
@@ -44,8 +60,47 @@ local function build()
 	infoLabel.Position = UDim2.fromOffset(0, 50)
 	infoLabel.Font = Enum.Font.Gotham
 	infoLabel.TextSize = 13
-	infoLabel.TextColor3 = Color3.fromRGB(180, 190, 205)
+	infoLabel.TextColor3 = NEUTRAL
 	infoLabel.Parent = frame
+
+	flightLabel = Instance.new("TextLabel")
+	flightLabel.BackgroundTransparency = 1
+	flightLabel.Size = UDim2.new(1, 0, 0, 22)
+	flightLabel.Position = UDim2.fromOffset(0, 72)
+	flightLabel.Font = Enum.Font.GothamMedium
+	flightLabel.TextSize = 13
+	flightLabel.TextColor3 = NEUTRAL
+	flightLabel.Visible = false
+	flightLabel.Parent = frame
+end
+
+-- 13400 -> "13.4k", 820 -> "820"
+local function short(n: number): string
+	if n >= 1000 then
+		return string.format("%.1fk", n / 1000)
+	end
+	return tostring(math.floor(n + 0.5))
+end
+
+-- Thrust now and at full throttle across every propeller and jet, and how much of that full
+-- thrust pushes up (the part that can fight gravity).
+local function thrustTotals(ctx)
+	local now, max, up = 0, 0, 0
+	for _, kind in { "propeller", "jet" } do
+		for _, part in ctx.scan.modules[kind] do
+			local direction = Propeller.direction(part, ctx.forward, ctx.up)
+			if direction then
+				local thrust = part:GetAttribute("Thrust") or 0
+				max += thrust
+				up += thrust * math.max(direction.Y, 0)
+				local force = part:FindFirstChild("Force")
+				if force and force:IsA("VectorForce") then
+					now += force.Force.Magnitude
+				end
+			end
+		end
+	end
+	return now, max, up
 end
 
 function HUD.update(ctx)
@@ -55,16 +110,50 @@ function HUD.update(ctx)
 	gui.Enabled = true
 	speedLabel.Text = `{math.floor(ctx.speed + 0.5)} studs/s`
 
+	local modules = ctx.scan.modules
+	local pushers = #modules.propeller + #modules.jet
+
 	local parts = { ctx.vehicle:GetAttribute("Drivetrain") }
 	table.insert(parts, if ctx.gearIndex > 0 then `gear {ctx.gearIndex}` else "direct drive")
 	table.insert(parts, `{ctx.groundedWheels}/{ctx.wheelCount} wheels`)
 	if ctx.boostEnergy then
 		table.insert(parts, `boost {math.floor(ctx.boostEnergy * 100)}%`)
 	end
-	if #ctx.scan.modules.wing + #ctx.scan.modules.jet > 0 then
+	if #modules.wing + pushers > 0 then
 		table.insert(parts, `alt {math.floor(ctx.body.Position.Y)}`)
 	end
 	infoLabel.Text = table.concat(parts, "  ·  ")
+
+	if pushers == 0 then
+		flightLabel.Visible = false
+		frame.Size = UDim2.fromOffset(420, HEIGHT_BASIC)
+		return
+	end
+
+	local weight = ctx.mass * workspace.Gravity
+	local now, max, up = thrustTotals(ctx)
+	local flight = { `throttle {math.floor(ctx.thrustLevel * 100 + 0.5)}%`, `mass {short(ctx.mass)}` }
+	local color = NEUTRAL
+	if up > 0 and weight > 0 then
+		local lift = up / weight
+		if lift >= 1 then
+			table.insert(flight, `lift {math.floor(lift * 100 + 0.5)}% (hover at {math.ceil(100 / lift)}%)`)
+		else
+			table.insert(flight, `lift {math.floor(lift * 100 + 0.5)}% of weight`)
+		end
+		color = if lift >= 1 then CAN_HOVER else CANT_HOVER
+	elseif max > 0 then
+		table.insert(flight, "no upward thrust")
+	else
+		table.insert(flight, "axle points sideways")
+	end
+	table.insert(flight, `thrust {short(now)}/{short(max)}`)
+	table.insert(flight, `v/s {math.floor(ctx.velocity.Y + 0.5)}`)
+
+	flightLabel.Text = table.concat(flight, "  ·  ")
+	flightLabel.TextColor3 = color
+	flightLabel.Visible = true
+	frame.Size = UDim2.fromOffset(420, HEIGHT_FLIGHT)
 end
 
 function HUD.hide()

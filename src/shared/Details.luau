@@ -1,0 +1,190 @@
+--[[
+	Details
+	Small decorative parts added on top of a module's box, keyed by item id (the keys in
+	Catalog.Items). Purely visual: they are massless, never collide, and are invisible to the
+	placement / overlap / weld queries, so the box in Catalog still decides all of that.
+
+	Each detail is a list entry:
+	  Size      Vector3 size of the detail part
+	  Offset    Vector3 from the module's centre, in the module's local axes
+	  Rotation  Vector3 in degrees (optional)
+	  Color     optional, defaults to the module's colour
+	  Material  optional, defaults to the module's material
+	  Shape     optional Enum.PartType (Block by default)
+
+	Local axes: Axis = "Y" items point away from their mount surface along +Y (so +Y is "up" when
+	mounted on top of something). Axis = "X" items point away along +X.
+
+	Helpers below make the common shapes short to write. Cylinders in Roblox lie along X, so
+	`ycyl` / `zcyl` rotate one to stand up / lie along Z.
+
+	HideBox lists items whose own box is made invisible once placed, for when the details are the
+	whole look (the build ghost still shows the box). The box keeps colliding and snapping as before.
+	An item that has a mesh in Models.luau skips its details and is never hidden.
+	Blocks, wheels and joint heads have no details.
+]]
+
+local Items = {}
+
+-- items whose own box is hidden once placed (the ghost still shows it), because the details are the look
+local HideBox = { propeller = true }
+
+local V3 = Vector3.new
+local RGB = Color3.fromRGB
+
+local DARK = RGB(40, 42, 50)
+local STEEL = RGB(150, 154, 165)
+local BLACK = RGB(20, 20, 24)
+local METAL = Enum.Material.Metal
+
+local function box(size, offset, color, material)
+	return { Size = size, Offset = offset, Color = color, Material = material }
+end
+
+-- cylinder along the item's X axis
+local function xcyl(length, diameter, offset, color, material)
+	return {
+		Size = V3(length, diameter, diameter),
+		Offset = offset,
+		Color = color,
+		Material = material,
+		Shape = Enum.PartType.Cylinder,
+	}
+end
+
+-- cylinder standing along Y
+local function ycyl(height, diameter, offset, color, material)
+	local d = xcyl(height, diameter, offset, color, material)
+	d.Rotation = V3(0, 0, 90)
+	return d
+end
+
+-- cylinder lying along Z
+local function zcyl(length, diameter, offset, color, material)
+	local d = xcyl(length, diameter, offset, color, material)
+	d.Rotation = V3(0, 90, 0)
+	return d
+end
+
+local function ball(diameter, offset, color, material)
+	return {
+		Size = V3(diameter, diameter, diameter),
+		Offset = offset,
+		Color = color,
+		Material = material,
+		Shape = Enum.PartType.Ball,
+	}
+end
+
+-- a stack of thin rings standing along Y, for springs
+local function springRings(count, height, diameter, color)
+	local rings = {}
+	for i = 1, count do
+		local y = -height / 2 + (i - 0.5) * (height / count)
+		table.insert(rings, ycyl(0.12, diameter, V3(0, y, 0), color, METAL))
+	end
+	return rings
+end
+
+local function join(...)
+	local out = {}
+	for _, list in { ... } do
+		for _, d in list do
+			table.insert(out, d)
+		end
+	end
+	return out
+end
+
+-- Engine (3 x 2.4 x 4): valve cover, four stacks on top, vent slats down both sides
+Items.engine = {
+	box(V3(2.2, 0.3, 3), V3(0, 1.35, 0), DARK, METAL),
+	ycyl(0.5, 0.5, V3(-0.7, 1.75, -1), STEEL, METAL),
+	ycyl(0.5, 0.5, V3(0.7, 1.75, -1), STEEL, METAL),
+	ycyl(0.5, 0.5, V3(-0.7, 1.75, 1), STEEL, METAL),
+	ycyl(0.5, 0.5, V3(0.7, 1.75, 1), STEEL, METAL),
+	box(V3(0.12, 0.18, 2.6), V3(1.56, -0.5, 0), BLACK),
+	box(V3(0.12, 0.18, 2.6), V3(1.56, 0, 0), BLACK),
+	box(V3(0.12, 0.18, 2.6), V3(1.56, 0.5, 0), BLACK),
+	box(V3(0.12, 0.18, 2.6), V3(-1.56, -0.5, 0), BLACK),
+	box(V3(0.12, 0.18, 2.6), V3(-1.56, 0, 0), BLACK),
+	box(V3(0.12, 0.18, 2.6), V3(-1.56, 0.5, 0), BLACK),
+}
+
+-- Transmission (2 x 1.4 x 2.6): end flanges and ribs on top
+Items.transmission = {
+	box(V3(2.2, 1.6, 0.15), V3(0, 0, 1.375), DARK, METAL),
+	box(V3(2.2, 1.6, 0.15), V3(0, 0, -1.375), DARK, METAL),
+	box(V3(1.8, 0.12, 0.2), V3(0, 0.76, -0.8), STEEL, METAL),
+	box(V3(1.8, 0.12, 0.2), V3(0, 0.76, 0), STEEL, METAL),
+	box(V3(1.8, 0.12, 0.2), V3(0, 0.76, 0.8), STEEL, METAL),
+	ycyl(0.2, 0.4, V3(0.5, -0.8, 0), BLACK, METAL),
+}
+
+-- Wing (10 x 0.35 x 4, root at -X): spar stripe, panel lines, wingtip light, root fairing
+Items.wing = {
+	box(V3(9.4, 0.04, 0.25), V3(0, 0.19, 0), DARK),
+	box(V3(9.4, 0.03, 0.05), V3(0, 0.19, 1.3), DARK),
+	box(V3(9.4, 0.03, 0.05), V3(0, 0.19, -1.3), DARK),
+	ball(0.5, V3(4.9, 0, 0), RGB(220, 60, 60), Enum.Material.Neon),
+	box(V3(0.5, 0.6, 2.4), V3(-4.8, 0, 0)),
+}
+
+-- Propeller (0.4 x 5 x 5 disc, along X): the disc itself is hidden once placed (see HideBox), so
+-- these two pitched blades and the hub are what you see
+Items.propeller = {
+	{ Size = V3(0.1, 0.5, 4.8), Offset = V3(0, 0, 0), Rotation = V3(0, 0, 25), Color = DARK, Material = METAL },
+	{ Size = V3(0.1, 4.8, 0.5), Offset = V3(0, 0, 0), Rotation = V3(0, 25, 0), Color = DARK, Material = METAL },
+	ball(0.9, V3(0, 0, 0), STEEL, METAL),
+}
+
+-- Jet engine (5 x 2.6 x 2.6, along X): rings along the body, lip and dark opening at both ends
+Items.jet = {
+	xcyl(0.25, 2.8, V3(-1.5, 0, 0), DARK, METAL),
+	xcyl(0.25, 2.8, V3(0, 0, 0), DARK, METAL),
+	xcyl(0.25, 2.8, V3(1.5, 0, 0), DARK, METAL),
+	xcyl(0.3, 2.9, V3(2.35, 0, 0), STEEL, METAL),
+	xcyl(0.3, 2.9, V3(-2.35, 0, 0), STEEL, METAL),
+	xcyl(0.06, 2, V3(2.53, 0, 0), BLACK),
+	xcyl(0.06, 2, V3(-2.53, 0, 0), BLACK),
+}
+
+-- Spoiler (5 x 0.4 x 1.8): end plates and a centre stripe
+Items.spoiler = {
+	box(V3(0.12, 0.8, 1.8), V3(2.56, 0.2, 0), DARK),
+	box(V3(0.12, 0.8, 1.8), V3(-2.56, 0.2, 0), DARK),
+	box(V3(1, 0.04, 1.4), V3(0, 0.22, 0), RGB(200, 50, 50)),
+}
+
+-- Turbo (1.6 x 1.6 x 2.4): intake and exhaust rings, blow-off valve on top
+Items.turbo = {
+	zcyl(0.3, 1.1, V3(0, 0, 1.35), STEEL, METAL),
+	zcyl(0.3, 1.1, V3(0, 0, -1.35), DARK, METAL),
+	ycyl(0.5, 0.35, V3(0, 1.05, 0.3), RGB(200, 50, 50), METAL),
+}
+
+-- Handbrake (1 x 1.4 x 1): lever with a grip
+Items.handbrake = {
+	box(V3(0.15, 0.9, 0.15), V3(0, 1.15, 0), STEEL, METAL),
+	ball(0.35, V3(0, 1.7, 0), BLACK),
+}
+
+-- Springs: stacked coil rings
+Items.spring_soft = springRings(5, 1.8, 1.4, RGB(255, 225, 120))
+Items.spring_sport = springRings(5, 1.2, 1.4, RGB(255, 140, 100))
+
+-- Steering servo (1.4 cube): output horn on top
+Items.servo = {
+	ycyl(0.2, 0.7, V3(0, 0.8, 0), STEEL, METAL),
+	box(V3(1, 0.08, 0.22), V3(0, 0.94, 0), RGB(240, 240, 245)),
+}
+
+-- Passenger seat (2 x 1 x 2, faces -Z): backrest, headrest, armrests
+Items.passenger_seat = join({
+	box(V3(2, 1.4, 0.2), V3(0, 1.2, 0.9)),
+	box(V3(1, 0.5, 0.25), V3(0, 2.05, 0.9)),
+	box(V3(0.2, 0.35, 1.2), V3(0.9, 0.675, 0)),
+	box(V3(0.2, 0.35, 1.2), V3(-0.9, 0.675, 0)),
+})
+
+return { Items = Items, HideBox = HideBox }
