@@ -158,7 +158,7 @@ Press **U** (or the Garage button, top right) to open the Garage.
 
 The **Settings** button sits next to **Garage** (key `,`, `Config.Keys.Settings`); only one of the two panels is open at a time. Every switch is one entry in `shared/Settings.luau`.
 
-- **Vehicle switches** act on the vehicle you are sitting in, else your active one, and are remembered per vehicle: *Keep running when out*, *Stabilizer* (off = Stabilizer modules do nothing), *Hover assist* (rotor craft trim themselves into a hover), *Self-levelling* (gentle roll / rotor levelling in the air).
+- **Vehicle switches** act on the vehicle you are sitting in, else your active one, and are remembered per vehicle: *Keep running when out*, *Stabilizer* (off = Stabilizer modules do nothing), *Hover assist* (rotor craft trim themselves into a hover), *Self-levelling* (gentle roll / rotor levelling in the air). *Players add weight* (on by default; off = players sitting in the driver's or a passenger seat add no mass to the vehicle and players standing on it don't press it down, while anyone can still stand and walk on top).
 - **Personal switches** live on your client until you leave: *Control hints*, *Driving readout*, *Sprint on foot*.
 
 To add a switch, put an entry in `Settings.Vehicle` (or `Settings.Client`), then make the code it is about obey it: `Settings.get(vehicle, "YourKey")` for a vehicle switch, or an applier for it in `APPLY` in `client/SettingsMenu.luau` for a personal one. The menu, the server check and the defaults all come from that one entry.
@@ -223,6 +223,7 @@ src/server    authority
   PropertyEditor  validate and apply a settings change (and its mirror twins); Hinges.refresh re-applies joint limits
   ModuleSetup     per-part setup (creates the VectorForce for wheels/wings/props)
   KeepRunning     the per-vehicle "keep running when I get out" switch (physics ownership)
+  RiderMass       the per-vehicle "players add weight" switch, seated half (seated characters made Massless while it is off)
   Hitches         Tow Hitch: couple / release two of a player's vehicles (rope or drawbar + ball joint; HitchLinks builds them)
   BuildService    remote handlers: type, ownership, range and rate checks
 
@@ -238,6 +239,7 @@ src/client    feel + physics
   Behaviors/      one module per Kind (Engine, Transmission, Wheel, Wing, Propeller)
   Flight          attitude control; PitchTrim and AeroStability are its two pitch helpers
   RemoteControl / CameraView   remote driving (RC Receiver) and looking through Camera modules
+  StandingLoad    the standing half of the "players add weight" switch (cancels the push of your weight on a vehicle)
   HUD
 ```
 

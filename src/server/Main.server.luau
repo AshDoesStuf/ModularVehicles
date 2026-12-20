@@ -12,6 +12,7 @@ local GarageService = require(script.Parent.GarageService)
 local Hitches = require(script.Parent.Hitches)
 local KeepRunning = require(script.Parent.KeepRunning)
 local VehicleSettings = require(script.Parent.VehicleSettings)
+local RiderMass = require(script.Parent.RiderMass)
 
 -- parts on a swinging arm pass through the rest of the vehicle (and other arms) but hit the world
 local collision = Config.Collision
@@ -29,3 +30,4 @@ GarageService.init()
 Hitches.init()
 KeepRunning.init()
 VehicleSettings.init()
+RiderMass.init()

@@ -50,6 +50,12 @@ Settings.Vehicle = {
 		info = "Gently rolls a flying vehicle back level (and pitches a rotor craft level) when you are not steering it.",
 		default = true,
 	},
+	{
+		key = "RiderMass",
+		label = "Players add weight",
+		info = "Players sitting in or standing on the vehicle weigh on it. Off, they weigh nothing to it; people can still stand and walk on top.",
+		default = true,
+	},
 } :: { Setting }
 
 Settings.Client = {
