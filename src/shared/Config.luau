@@ -9,10 +9,24 @@ Config.Tags = {
     Module = "VehicleModule" -- every placed part, blocks included
 }
 
+-- Several vehicles per player, and saved blueprints (see server/VehicleService, server/Blueprint)
+Config.Vehicles = {
+    MaxPerPlayer = 5, -- vehicles one player can have in the world at once (the Garage lists them)
+    MaxBlueprints = 12, -- saved blueprints per player
+    DefaultSeat = true -- the Garage's "Driver seat" switch starts on (true) or off (false)
+}
+
+-- Driving a vehicle you are not sitting in (see client/RemoteControl)
+Config.Remote = {
+    MaxDistance = 500 -- studs between your character and the vehicle before the link drops (0 = no limit)
+}
+
 Config.Keys = {
     Build = Enum.KeyCode.B,
     Enter = Enum.KeyCode.F,
     Reset = Enum.KeyCode.Y, -- flip the vehicle upright where it stands
+    Garage = Enum.KeyCode.U, -- open / close the Garage: your vehicles, new vehicles and blueprints
+    Remote = Enum.KeyCode.P, -- start / stop driving the active vehicle by remote control (it needs no seat)
     Boost = Enum.KeyCode.LeftShift, -- needs a Turbo module
     Handbrake = Enum.KeyCode.LeftControl, -- needs a Handbrake module
     ThrottleLock = Enum.KeyCode.C, -- driving: keep the current throttle without holding W (S or this key again releases it)
@@ -189,6 +203,7 @@ Config.Air = {
     BaseDrag = 0.03,
     InducedDrag = 0.09,
     PropMaxSpeed = 220, -- propeller thrust fades out toward this airspeed
+    RotorMaxSpeed = 80, -- same for a propeller / jet that points UP: thrust fades out toward this climb rate (and rises while sinking). Lower = a firmer hover but a slower top climb (top climb is about this x (1 - 1/lift))
     ThrustRate = 0.5 -- propeller / jet throttle level change per second while W / S is held (0.5 = two seconds from 0 to full)
 }
 
@@ -198,6 +213,7 @@ Config.Flight = {
     PitchAccel = 2.2,
     RollAccel = 3.0,
     YawAccel = 1.4,
+    RotorYawAccel = 3.0, -- yaw acceleration with a lifting propeller / jet running, needs no airspeed (settles at about this / YawDamping rad/s: 3.0 / 2.2 = ~78 deg/s)
     AngularDamping = 2.2, -- roll damping, only while airborne
     PitchDamping = 2.2, -- pitch damping, always on (also while the wheels are down, so the nose can't whip over)
     YawDamping = 2.2, -- yaw damping, always on (so a plane on its wheels can't spin out)
@@ -205,9 +221,13 @@ Config.Flight = {
     WingTrim = 1.0, -- share of the wings' pitching moment about the centre of mass that is cancelled (0 = off, 1 = wings act through the centre of mass)
     ThrustTrim = 1.0, -- same for propeller / jet thrust that doesn't point through the centre of mass
     PitchStability = 3.0, -- nose-down pull in rad/s^2 per radian of angle of attack, at FullAuthoritySpeed (0 = off)
+    RotorLevelAssist = 3.0, -- wing-less propeller / jet craft: pitch and roll self-levelling in rad/s^2 per radian of tilt, full strength even in a hover (0 = off)
+    RotorDrag = 0.5, -- same craft, in the air: horizontal drag, fraction of speed lost per second (0 = off)
+    RotorDragSquared = 0.01, -- and extra drag that grows with speed (sets a top speed when tilted; 0 = off)
     MaxStabilityAngle = math.rad(30), -- angle of attack beyond which that pull stops growing
     MaxStabilityScale = 3, -- the pull grows with airspeed squared, up to this multiple of its FullAuthoritySpeed value
     LevelAssist = 1.0, -- gentle roll self-levelling while airborne with no roll input (0 = off)
+    HoverTrim = 0.01, -- rotor craft without wings: with no W / S held, throttle level change per second per stud/s of vertical speed, so it settles into a hover (0 = off)
     FullAuthoritySpeed = 60,
     MinAuthority = 0.25
 }

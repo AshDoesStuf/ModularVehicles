@@ -1,7 +1,7 @@
 --[[
 	BodyFactory
-	Creates the empty vehicle: a Model holding the body, a driver seat and the constraints the
-	client uses to fly it. Everything else gets welded on later by BuildService.
+	Creates the empty vehicle: a Model holding the body, a driver seat (optional) and the constraints
+	the client uses to fly it. Everything else gets welded on later by BuildService.
 
 	The body is the vehicle's core: the one part everything else is built outwards from, and the
 	origin of the build grid.
@@ -49,11 +49,14 @@ local function createSeat(model: Model, body: BasePart, bodySize: Vector3)
 	return seat
 end
 
-function BodyFactory.create(owner: Player, bodyId: string, cframe: CFrame): Model
+-- options.seat      false builds the vehicle without a driver seat (it is driven by remote control)
+-- options.name      the Model's name
+function BodyFactory.create(owner: Player, bodyId: string, cframe: CFrame, options: { seat: boolean?, name: string? }?): Model
 	local def = Catalog.Bodies[bodyId]
+	local withSeat = options == nil or options.seat ~= false
 
 	local model = Instance.new("Model")
-	model.Name = `{owner.Name} Vehicle`
+	model.Name = if options and options.name then options.name else `{owner.Name} Vehicle`
 
 	local body = Instance.new("Part")
 	body.Name = "Body"
@@ -83,9 +86,13 @@ function BodyFactory.create(owner: Player, bodyId: string, cframe: CFrame): Mode
 	torque.Torque = Vector3.zero
 	torque.Parent = body
 
-	createSeat(model, body, def.Size)
+	if withSeat then
+		createSeat(model, body, def.Size)
+	end
 
 	model:SetAttribute("OwnerId", owner.UserId)
+	model:SetAttribute("BodyId", bodyId)
+	model:SetAttribute("HasSeat", withSeat)
 	model:SetAttribute("Drivetrain", Config.Build.DefaultDrivetrain)
 	model:SetAttribute("Building", true)
 	model:SetAttribute("NextUid", 2)

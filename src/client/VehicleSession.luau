@@ -20,7 +20,7 @@ local Flight = require(script.Parent.Flight)
 local VehicleSession = {}
 VehicleSession.__index = VehicleSession
 
-function VehicleSession.new(vehicle: Model, seat: VehicleSeat, character: Model)
+function VehicleSession.new(vehicle: Model, seat: VehicleSeat?, character: Model)
 	local self = setmetatable({}, VehicleSession)
 	self.vehicle = vehicle
 	self.seat = seat
@@ -109,6 +109,26 @@ function VehicleSession:step(dt: number, input)
 	-- where you leave it (so a rotor can hold a hover). It lives in ctx, so it starts at 0 each time
 	-- you get in.
 	ctx.thrustLevel = math.clamp((ctx.thrustLevel or 0) + (input.rawThrottle or 0) * Config.Air.ThrustRate * dt, 0, 1)
+
+	-- Hover trim: with no W / S held, a wing-less rotor craft nudges its throttle level until it
+	-- stops climbing or sinking, so it settles into a hover by itself. A fixed throttle level can't
+	-- do this (W / S change it in steps too coarse to hit the exact hover value, and the value moves
+	-- whenever parts are added or removed). Hold W / S to climb or descend as usual.
+	local trim = Config.Flight.HoverTrim
+	if trim > 0 and (input.rawThrottle or 0) == 0 and ctx.thrustLevel > 0.05 and #self.scan.modules.wing == 0 then
+		local lifting = false
+		for _, kind in { "propeller", "jet" } do
+			for _, part in self.scan.modules[kind] do
+				local direction = Behaviors.propeller.direction(part, ctx.forward, ctx.up)
+				if direction and math.abs(direction:Dot(ctx.up)) > math.abs(direction:Dot(ctx.forward)) then
+					lifting = true
+				end
+			end
+		end
+		if lifting then
+			ctx.thrustLevel = math.clamp(ctx.thrustLevel - velocity.Y * trim * dt, 0, 1)
+		end
+	end
 	ctx.steer = input.steer
 	ctx.pitch = input.pitch
 	ctx.yaw = input.yaw
@@ -131,6 +151,24 @@ function VehicleSession:step(dt: number, input)
 			for _, part in modules[kind] do
 				behavior.step(ctx, part, dt)
 			end
+		end
+	end
+
+	-- Body drag for a wing-less propeller / jet craft. Only wings make drag in this model, so a
+	-- quad with nothing else would coast sideways forever once anything nudged it. This slows its
+	-- horizontal speed (linear + squared) while it is in the air; the squared part also gives a
+	-- top speed for a tilted rotor. Cars, planes and anything on its wheels are untouched.
+	local drag, dragSquared = Config.Flight.RotorDrag, Config.Flight.RotorDragSquared
+	if (drag > 0 or dragSquared > 0)
+		and ctx.groundedWheels == 0
+		and #modules.wing == 0
+		and #modules.propeller + #modules.jet > 0
+	then
+		local horizontal = Vector3.new(velocity.X, 0, velocity.Z)
+		local speed = horizontal.Magnitude
+		if speed > 0.01 then
+			local slowdown = math.min((drag + dragSquared * speed) * dt, 0.5)
+			body:ApplyImpulse(-horizontal * slowdown * body.AssemblyMass)
 		end
 	end
 

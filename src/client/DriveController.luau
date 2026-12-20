@@ -1,8 +1,10 @@
 --[[
 	DriveController
-	Notices when the local player sits in a vehicle's driver seat, starts a VehicleSession for it,
-	feeds it input every physics step, and tears it down when they get out.
-	Throttle and steering come from the VehicleSeat, so keyboard, gamepad and mobile all work.
+	Notices when the local player sits in a vehicle's driver seat (or is driving one by remote
+	control, see RemoteControl), starts a VehicleSession for it, feeds it input every physics step,
+	and tears it down when they get out.
+	In a seat, throttle and steering come from the VehicleSeat, so keyboard, gamepad and mobile all
+	work. By remote control there is no seat, so W / S and A / D are read from the keyboard.
 ]]
 
 local CollectionService = game:GetService("CollectionService")
@@ -17,6 +19,7 @@ local GroupPanel = require(script.Parent.GroupPanel)
 local Groups = require(script.Parent.Groups)
 local HUD = require(script.Parent.HUD)
 local Hints = require(script.Parent.Hints)
+local RemoteControl = require(script.Parent.RemoteControl)
 local VehicleSession = require(script.Parent.VehicleSession)
 local ThrottleLock = require(script.Parent.ThrottleLock)
 
@@ -27,6 +30,7 @@ local session = nil
 
 local JOINT_KINDS = { "hinge", "piston", "motor" }
 local lastGroups: { number } = {} -- the groups the vehicle had on the last frame, ascending
+local lastThrottle = 0 -- what W / S were doing on the last frame (the throttle lock needs it)
 
 local function drivenSeat(): VehicleSeat?
 	local character = player.Character
@@ -132,6 +136,9 @@ local function driveHints(ctx, groups: { number }, used: { [number]: { [string]:
 			end
 		end
 	end
+	if ctx.vehicle:GetAttribute("RemoteBy") == player.UserId then
+		add(keys.Remote, "Stop remote control", "right")
+	end
 	add(keys.Reset, "Flip upright", "right")
 	add(keys.Build, "Build mode", "right")
 	return list
@@ -142,28 +149,56 @@ local function stopSession()
 		session:destroy()
 		session = nil
 	end
+	RemoteControl.detach()
 	ThrottleLock.reset()
 	GroupPanel.hide()
 	HUD.hide()
 	Hints.clear("drive")
 end
 
+-- Remote control only goes on while the player is alive and the vehicle is within reach
+local function remoteLinkHolds(vehicle: Model): boolean
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not humanoid or humanoid.Health <= 0 or not root or not vehicle.PrimaryPart then
+		return false
+	end
+	local maxDistance = Config.Remote.MaxDistance
+	return maxDistance <= 0 or (root.Position - vehicle.PrimaryPart.Position).Magnitude <= maxDistance
+end
+
 local function onStep(dt: number)
 	local seat = drivenSeat()
-	if not seat then
+	local remote = if seat then nil else RemoteControl.vehicle()
+	local vehicle = if seat then seat.Parent else remote
+	if not vehicle then
 		stopSession()
 		return
 	end
-	if not session or session.seat ~= seat then
+	if remote and not remoteLinkHolds(remote) then
+		RemoteControl.stop() -- the server clears the link; until then RemoteControl.vehicle() says nothing
 		stopSession()
-		session = VehicleSession.new(seat.Parent, seat, player.Character)
+		return
 	end
+	if not session or session.vehicle ~= vehicle then
+		stopSession()
+		session = VehicleSession.new(vehicle, seat, player.Character)
+		if remote then
+			RemoteControl.attach(remote)
+		end
+	end
+
+	-- a seat reports its own throttle and steering (keyboard, gamepad, touch); without one, read the keys
+	local rawThrottle = if seat then seat.ThrottleFloat else axis(Enum.KeyCode.W, Enum.KeyCode.S)
+	local rawSteer = if seat then seat.SteerFloat else axis(Enum.KeyCode.D, Enum.KeyCode.A)
+	lastThrottle = rawThrottle
 
 	local keys = Config.Keys
 	local ctx = session:step(dt, {
-		throttle = ThrottleLock.apply(seat.ThrottleFloat),
-		rawThrottle = seat.ThrottleFloat, -- what W / S are doing right now, for the propeller throttle level
-		steer = seat.SteerFloat,
+		throttle = ThrottleLock.apply(rawThrottle),
+		rawThrottle = rawThrottle, -- what W / S are doing right now, for the propeller throttle level
+		steer = rawSteer,
 		pitch = axis(keys.NoseUp, keys.NoseDown),
 		yaw = axis(keys.YawRight, keys.YawLeft),
 		boost = held(keys.Boost),
@@ -196,6 +231,7 @@ function DriveController.init()
 			Groups.setOn(true)
 		end,
 	})
+	RemoteControl.init()
 	RunService.Heartbeat:Connect(onStep)
 	UserInputService.InputBegan:Connect(function(input, processed)
 		if processed or not session then
@@ -203,7 +239,7 @@ function DriveController.init()
 		end
 		local keys = Config.Keys
 		if input.KeyCode == keys.ThrottleLock then
-			ThrottleLock.toggle(session.seat.ThrottleFloat)
+			ThrottleLock.toggle(lastThrottle)
 		elseif input.KeyCode == keys.GroupMode then
 			Groups.toggle()
 		elseif input.KeyCode == keys.GroupPrev then

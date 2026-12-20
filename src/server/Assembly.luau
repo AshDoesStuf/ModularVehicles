@@ -119,6 +119,86 @@ local function attach(vehicle: Model, itemId: string, cframe: CFrame, host: Base
 	return part
 end
 
+-- The part everything of a group is ultimately held by: the core for the main body, otherwise the
+-- head of the joint that makes that arm
+local function groupRoot(vehicle: Model, group: number): BasePart?
+	if group == 0 then
+		return vehicle.PrimaryPart
+	end
+	for _, child in vehicle:GetChildren() do
+		if child:IsA("BasePart") and child:GetAttribute("Kind") == "hingehead" and child:GetAttribute("Uid") == group then
+			return child
+		end
+	end
+	return nil
+end
+
+-- Attributes that belong to the vehicle rather than to the saved part (see restore)
+local NOT_RESTORED = { Uid = true, Group = true, Kind = true, ItemId = true }
+
+local function restoreAttributes(part: BasePart, attributes: { [string]: any }, only: { string }?)
+	for name, value in attributes do
+		local plain = typeof(value) == "number" or typeof(value) == "string" or typeof(value) == "boolean"
+		if type(name) == "string" and not NOT_RESTORED[name] and plain then
+			if not only or table.find(only, name) then
+				part:SetAttribute(name, value)
+			end
+		end
+	end
+end
+
+-- Rebuilds a part from a saved blueprint (see Blueprint): the same steps as attach, but the position,
+-- size, settings and group are given instead of worked out from where the player aimed.
+--   size        only used for blocks
+--   attributes  the saved settings (Channel, Thrust, ...), copied over what the Catalog gave the part
+--   group       0 = the main body, otherwise the Uid of the joint head whose arm it is on
+-- Returns the part, and the head that was made for it when it is a joint.
+function Assembly.restore(
+	vehicle: Model,
+	itemId: string,
+	cframe: CFrame,
+	size: Vector3?,
+	attributes: { [string]: any },
+	group: number
+): (BasePart, BasePart?)
+	local part = ModuleFactory.create(itemId, false)
+	part.CFrame = cframe
+	local kind = part:GetAttribute("Kind")
+	if size and kind == "block" then
+		part.Size = size
+	end
+	-- before the part exists on the vehicle, so a joint is built from the saved limits and friction
+	restoreAttributes(part, attributes)
+
+	part:SetAttribute("Uid", takeUid(vehicle))
+	if kind == "passenger" then
+		part.Disabled = true
+	end
+	part:SetAttribute("Group", group)
+	part.CollisionGroup = if group ~= 0 then Config.Collision.Arm else Config.Collision.Body
+
+	part.Parent = vehicle
+	if Assembly.weldToTouching(vehicle, part) == 0 then
+		local root = groupRoot(vehicle, group)
+		if root then
+			weld(part, root)
+		end
+	end
+
+	CollectionService:AddTag(part, Config.Tags.Module)
+	ModuleSetup.setup(vehicle, part)
+	if kind == "wheel" then
+		-- setting a wheel up works its flags out again; what was saved (a hand-set Driven / Steers) wins
+		restoreAttributes(part, attributes, { "Driven", "Steers", "Manual", "RollSign" })
+	end
+
+	local head
+	if Hinges.isJoint(itemId) then
+		head = Hinges.create(vehicle, part, takeUid(vehicle))
+	end
+	return part, head
+end
+
 -- Places one item where the player aimed. Returns true, or false plus a reason to show them.
 function Assembly.place(
 	vehicle: Model,

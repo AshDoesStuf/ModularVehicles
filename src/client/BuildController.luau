@@ -20,6 +20,7 @@ local Remotes = require(Shared.Remotes)
 local BuildUI = require(script.Parent.BuildUI)
 local EditTool = require(script.Parent.EditTool)
 local Ghost = require(script.Parent.Ghost)
+local Garage = require(script.Parent.Garage)
 local Hints = require(script.Parent.Hints)
 local Inspector = require(script.Parent.Inspector)
 local Markers = require(script.Parent.Markers)
@@ -95,7 +96,7 @@ end
 
 local function myVehicle(): Model?
 	for _, model in CollectionService:GetTagged(Config.Tags.Vehicle) do
-		if model:GetAttribute("OwnerId") == player.UserId and model.PrimaryPart then
+		if model:GetAttribute("OwnerId") == player.UserId and model:GetAttribute("Active") == true and model.PrimaryPart then
 			return model
 		end
 	end
@@ -487,6 +488,7 @@ function BuildController.init()
 			Remotes.DestroyVehicle:FireServer()
 		end,
 	})
+	Garage.init()
 	EditTool.init(ui.gui, mirrorArg)
 	Inspector.init(ui.gui, mirrorArg)
 	PropertiesPanel.init({

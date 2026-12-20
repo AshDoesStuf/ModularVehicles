@@ -18,11 +18,15 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("Vehicles").Config)
 local Util = require(script.Parent.Util)
+local Telemetry = require(script.Parent.Parent.Telemetry)
 
 local Propeller = {}
 
 -- below this alignment with forward / up the axle counts as pointing sideways
 local MIN_ALIGNMENT = 0.35
+
+-- a lifting rotor makes at most this multiple of its thrust while sinking
+local MAX_SINK_GAIN = 1.5
 
 -- The way this propeller (or jet) pushes the vehicle, or nil if its axle points sideways.
 function Propeller.direction(propeller: BasePart, forward: Vector3, up: Vector3): Vector3?
@@ -47,18 +51,30 @@ function Propeller.step(ctx, propeller: BasePart, dt: number)
 	local direction = Propeller.direction(propeller, ctx.forward, ctx.up)
 	if not direction then
 		force.Force = Vector3.zero
+		Telemetry.recordThrust(propeller, 0)
 		return
 	end
 
-	-- jets reuse this behaviour with a higher MaxSpeed attribute
-	local maxSpeed = propeller:GetAttribute("MaxSpeed") or Config.Air.PropMaxSpeed
-	local axialSpeed = math.max(ctx.velocity:Dot(direction), 0)
-	local speedFade = math.clamp(1 - axialSpeed / maxSpeed, 0, 1)
+	local axialSpeed = ctx.velocity:Dot(direction)
+	local speedFade
+	if math.abs(direction:Dot(ctx.up)) > math.abs(direction:Dot(ctx.forward)) then
+		-- a lifting rotor reacts to its climb rate much more strongly than a forward propeller
+		-- does to airspeed: climbing loses thrust, sinking gains it. That is what makes a hover
+		-- settle instead of drifting (with the gentle fade below, being 1% over the hover
+		-- throttle meant a steady climb of ~2 studs/s that nothing pushed back against).
+		local rotorSpeed = propeller:GetAttribute("RotorSpeed") or Config.Air.RotorMaxSpeed
+		speedFade = math.clamp(1 - axialSpeed / rotorSpeed, 0, MAX_SINK_GAIN)
+	else
+		-- jets reuse this behaviour with a higher MaxSpeed attribute
+		local maxSpeed = propeller:GetAttribute("MaxSpeed") or Config.Air.PropMaxSpeed
+		speedFade = math.clamp(1 - math.max(axialSpeed, 0) / maxSpeed, 0, 1)
+	end
 	local thrust = (propeller:GetAttribute("Thrust") or 0)
 		* ctx.thrustLevel
 		* speedFade
 		* ctx.boost
 	force.Force = direction * thrust
+	Telemetry.recordThrust(propeller, math.clamp(ctx.thrustLevel * speedFade, 0, 1))
 end
 
 return Propeller

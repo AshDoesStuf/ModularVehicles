@@ -100,11 +100,16 @@ local function ownPart(vehicle: Model, value: any): BasePart?
 	return nil
 end
 
-local function onSpawnBody(player: Player, bodyId: any)
+-- `seat` and `replace` both default to true (what the build palette's core buttons send): a new vehicle
+-- with a seat that takes the place of the active one. The Garage sends replace = false to add another.
+local function onSpawnBody(player: Player, bodyId: any, seat: any, replace: any)
 	if typeof(bodyId) ~= "string" or not Catalog.Bodies[bodyId] or throttled(player) then
 		return
 	end
-	VehicleService.spawn(player, bodyId)
+	local vehicle, reason = VehicleService.spawn(player, bodyId, { seat = seat ~= false, replace = replace ~= false })
+	if not vehicle and reason then
+		notify(player, reason)
+	end
 end
 
 local function onPlace(

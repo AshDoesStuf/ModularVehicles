@@ -1,8 +1,9 @@
 --[[
 	Telemetry
 	A tiny one-way mailbox from the physics code to the visuals. The driver's Wheel behaviour
-	records the exact steering angle each wheel is using, so WheelVisuals can show precisely what
-	the physics is doing for the local driver. Everyone else's wheels fall back to an estimate.
+	records the exact steering angle each wheel is using (and the Propeller behaviour how hard each
+	propeller is pushing), so the visuals can show precisely what the physics is doing for the
+	local driver. Everyone else's wheels fall back to an estimate.
 	Weak tables, so destroyed wheels clean themselves up.
 ]]
 
@@ -14,6 +15,25 @@ local times: { [BasePart]: number } = setmetatable({}, { __mode = "k" })
 function Telemetry.recordSteer(wheel: BasePart, angle: number)
 	angles[wheel] = angle
 	times[wheel] = os.clock()
+end
+
+local thrusts: { [BasePart]: number } = setmetatable({}, { __mode = "k" })
+local thrustTimes: { [BasePart]: number } = setmetatable({}, { __mode = "k" })
+
+-- The propeller's behaviour records how hard it is pushing (0 to 1), so PropellerVisuals can spin
+-- the blades to match for the local driver
+function Telemetry.recordThrust(propeller: BasePart, level: number)
+	thrusts[propeller] = level
+	thrustTimes[propeller] = os.clock()
+end
+
+-- The recorded thrust level (0 to 1), or nil if the physics hasn't updated it within maxAge seconds
+function Telemetry.thrust(propeller: BasePart, maxAge: number): number?
+	local time = thrustTimes[propeller]
+	if time and os.clock() - time <= maxAge then
+		return thrusts[propeller]
+	end
+	return nil
 end
 
 -- The recorded steering angle, or nil if the physics hasn't updated it within maxAge seconds

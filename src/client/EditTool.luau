@@ -69,7 +69,7 @@ local bodyLastSend = 0
 
 local function myVehicle(): Model?
 	for _, model in CollectionService:GetTagged(Config.Tags.Vehicle) do
-		if model:GetAttribute("OwnerId") == player.UserId and model.PrimaryPart then
+		if model:GetAttribute("OwnerId") == player.UserId and model:GetAttribute("Active") == true and model.PrimaryPart then
 			return model
 		end
 	end

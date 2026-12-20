@@ -26,6 +26,8 @@ Rojo maps `src/shared` -> `ReplicatedStorage.Vehicles`, `src/server` -> `ServerS
 | Shift + M    | **Build mode:** switch the mirror plane: left / right, front / back, up / down, 4-way |
 | Mouse        | **Edit tool:** drag a part to move it, a cube to resize, a ring to rotate |
 | F            | Get in and drive                                                    |
+| U            | Open / close the **Garage**: your vehicles, new vehicles, blueprints |
+| P            | Drive the active vehicle by **remote control** (no seat needed); P again stops |
 | W / S, A / D | Throttle and steering (A / D roll while airborne)                   |
 | Z / X        | Pitch up / down (vehicles with wings or propellers)                 |
 | Q / E        | Yaw left / right (driving)                                          |
@@ -43,6 +45,25 @@ Rojo maps `src/shared` -> `ReplicatedStorage.Vehicles`, `src/server` -> `ServerS
 | Drag, scroll | **Build mode, Move tool:** drag the vehicle along the ground; scroll raises / lowers it while held |
 
 All keys live in `Config.Keys`.
+
+## Garage, blueprints and remote control
+
+Press **U** (or the Garage button, top right) to open the Garage.
+
+- **Several vehicles.** You can have `Config.Vehicles.MaxPerPlayer` (5) vehicles at once. One is the
+  *active* one: the build tools, F, Y and Destroy all work on it. Click a vehicle in the Garage to make
+  it active. The core buttons in the build palette still replace the active vehicle.
+- **New vehicle.** Pick a core and press *Spawn vehicle*; turn *Driver seat* off for a vehicle that is
+  only driven by remote control.
+- **Blueprints.** In build mode, type a name and press *Save active vehicle*; click a saved blueprint
+  to spawn a fresh copy (it is built part by part, so it has the same parts, sizes, settings, joint
+  groups and drivetrain). Up to `Config.Vehicles.MaxBlueprints` (12) per player, kept in a DataStore.
+  In Studio, turn on *Game Settings > Security > Enable Studio Access to API Services* or they only
+  last until you leave (the Garage says so).
+- **Remote control.** Press **P** (or *RC* next to a vehicle) to drive it without sitting in it: W / S
+  throttle, A / D steer, and every other driving key as usual. Your character stands still and the
+  camera follows the vehicle. P again, B (build mode) or F (get in) ends it; so does going further than
+  `Config.Remote.MaxDistance` or dying.
 
 ## Modules
 
@@ -163,7 +184,10 @@ src/shared    pure data + geometry, used by both sides
 
 src/server    authority
   Main.server   entry
-  VehicleService  spawn / destroy / build mode / enter / reset
+  VehicleService  each player's vehicles (several, one active): spawn / select / destroy / build mode / enter / remote control / reset
+  GarageService   remote handlers for the Garage: select, blueprints, remote control; sends the Garage its state
+  Blueprint       a vehicle <-> plain data (serialize / restore)
+  BlueprintStore  each player's saved blueprints, in a DataStore
   BodyFactory     the empty vehicle (core, seat, FlightTorque)
   Assembly        attach (weld to every touching part) and remove (drop what comes loose)
   BlockEditor     resize / rotate / scale a block, with overlap + connectivity checks and rollback
@@ -176,7 +200,9 @@ src/client    feel + physics
   BuildController / BuildUI / Ghost / Markers   build mode
   EditTool        selected block, face handles, edit requests
   Inspector / PropertiesPanel   Properties tab: the selected module, and the panel of its settings
-  DriveController -> VehicleSession   per-frame loop while seated
+  DriveController -> VehicleSession   per-frame loop while seated or remote controlling
+  RemoteControl   driving without a seat: asks the server, frees the character, points the camera
+  Garage          the panel: vehicles, new vehicle, blueprints
   Behaviors/      one module per Kind (Engine, Transmission, Wheel, Wing, Propeller)
   Flight          attitude control; PitchTrim and AeroStability are its two pitch helpers
   HUD
@@ -218,5 +244,6 @@ creates the `VectorForce` instances once; the client only writes their `Force` e
 - Only box-shaped blocks for now (no wedges or curves), and parts can't be rotated except in quarter turns.
 - Welds never break: a part is either attached or removed, nothing snaps off in a crash.
 - `MaxPartsPerVehicle` (200) caps the part count. Very big builds will also be heavy for the physics.
-- One vehicle per player. Only the owner can sit in the driver's seat; other players can sit on Passenger Seats.
-- No saving of builds yet.
+- Only the owner can sit in the driver's seat or drive by remote control; other players can sit on Passenger Seats.
+- Blueprints can only be saved in build mode, and are rebuilt by placing their parts again in the order they were first placed, so a part that was held up only by one that has since been removed from the Catalog is welded to the core (or its arm) instead.
+- Remote control reads the keyboard only (no gamepad stick or touch yet), and other players see your propellers at a steady speed rather than your throttle.

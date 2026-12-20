@@ -9,7 +9,7 @@ local RunService = game:GetService("RunService")
 
 -- `mirror`, wherever it appears, is false or a plane name from Mirror.PLANES ("X" | "Z" | "Y" | "XZ").
 local NAMES = {
-	"SpawnBody", -- client -> server (bodyId)
+	"SpawnBody", -- client -> server (bodyId, seat = true, replace = true): a new vehicle; `replace` swaps out the active one instead of adding one
 	"Place", -- client -> server (itemId, hitPart, position, normal, mirror, turns)
 	"Remove", -- client -> server (part, mirror)
 	"EditBlock", -- client -> server ("resize"|"rotate"|"scale"|"move"|"dragto", part, mirror, a, b, c)
@@ -22,7 +22,15 @@ local NAMES = {
 	"TransformVehicle", -- client -> server ("to", Vector3) | ("rotate", degrees) | ("lift", studs)
 	"EnterVehicle", -- client -> server
 	"ResetVehicle", -- client -> server
-	"DestroyVehicle", -- client -> server
+	"DestroyVehicle", -- client -> server (vehicleId?) the active vehicle when no id is given
+	"SelectVehicle", -- client -> server (vehicleId) makes it the active vehicle
+	"SaveBlueprint", -- client -> server (name) saves the active vehicle (build mode only)
+	"SpawnBlueprint", -- client -> server (name)
+	"DeleteBlueprint", -- client -> server (name)
+	"StartRemote", -- client -> server (vehicleId?) drive a vehicle without sitting in it
+	"StopRemote", -- client -> server
+	"RequestVehicleList", -- client -> server
+	"VehicleList", -- server -> client (state: { vehicles, blueprints, max, maxBlueprints, persistent })
 	"Notify", -- server -> client (text)
 }
 

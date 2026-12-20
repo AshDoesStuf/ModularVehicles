@@ -23,8 +23,22 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage:WaitForChild("Vehicles").Config)
 local PitchTrim = require(script.Parent.PitchTrim)
 local AeroStability = require(script.Parent.AeroStability)
+local Propeller = require(script.Parent.Behaviors.Propeller)
 
 local Flight = {}
+
+-- true if any propeller / jet pushes mostly UP (a helicopter rotor or drone prop)
+local function hasLiftingRotor(ctx, modules): boolean
+	for _, kind in { "propeller", "jet" } do
+		for _, part in modules[kind] do
+			local direction = Propeller.direction(part, ctx.forward, ctx.up)
+			if direction and math.abs(direction:Dot(ctx.up)) > math.abs(direction:Dot(ctx.forward)) then
+				return true
+			end
+		end
+	end
+	return false
+end
 
 function Flight.step(ctx)
 	local torque = ctx.torque
@@ -46,10 +60,19 @@ function Flight.step(ctx)
 	local inertia = ctx.mass * flight.InertiaRadius ^ 2
 	local roll = if airborne then ctx.steer else 0
 
+	-- A plane yaws with its rudder, which needs airspeed. A rotor craft yaws by torque / differential
+	-- thrust, which works while hovering, so with a lifting rotor running the yaw does not wait for
+	-- airspeed (and uses its own, higher, rate).
+	local yawAccel = flight.YawAccel * authority
+	if ctx.thrustLevel > 0 and hasLiftingRotor(ctx, modules) then
+		local rotorAuthority = math.clamp(ctx.thrustLevel / 0.25, 0, 1)
+		yawAccel = math.max(yawAccel, flight.RotorYawAccel * rotorAuthority)
+	end
+
 	-- angular acceleration in the vehicle's own axes: X = pitch up, Y = yaw left, Z = roll left
 	local accel = Vector3.new(
 		ctx.pitch * flight.PitchAccel * pitchAuthority,
-		-ctx.yaw * flight.YawAccel * authority,
+		-ctx.yaw * yawAccel,
 		-roll * flight.RollAccel * authority
 	)
 
@@ -63,7 +86,22 @@ function Flight.step(ctx)
 	if airborne then
 		accel -= Vector3.new(0, 0, angularVelocity.Z) * flight.AngularDamping
 
-		if roll == 0 and flight.LevelAssist > 0 then
+		-- A wing-less rotor craft levels itself in pitch as well as roll, at full strength even
+		-- while hovering (a plane's self-levelling scales with airspeed, which is zero in a hover).
+		-- Without it nothing ever brings the nose back level, and any tilt turns into sideways thrust.
+		-- Holding a pitch / roll key hands that axis back to you.
+		local rotorCraft = flight.RotorLevelAssist > 0
+			and ctx.thrustLevel > 0
+			and #modules.wing == 0
+			and #modules.propeller + #modules.jet > 0
+		if rotorCraft then
+			local tilt = ctx.cf:VectorToObjectSpace(ctx.up:Cross(Vector3.yAxis))
+			accel += Vector3.new(
+				if ctx.pitch == 0 then tilt.X else 0,
+				0,
+				if roll == 0 then tilt.Z else 0
+			) * flight.RotorLevelAssist
+		elseif roll == 0 and flight.LevelAssist > 0 then
 			local tilt = ctx.cf:VectorToObjectSpace(ctx.up:Cross(Vector3.yAxis))
 			accel += Vector3.new(0, 0, tilt.Z) * flight.LevelAssist * authority
 		end
