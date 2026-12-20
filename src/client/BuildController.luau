@@ -21,7 +21,9 @@ local BuildUI = require(script.Parent.BuildUI)
 local EditTool = require(script.Parent.EditTool)
 local Ghost = require(script.Parent.Ghost)
 local Hints = require(script.Parent.Hints)
+local Inspector = require(script.Parent.Inspector)
 local Markers = require(script.Parent.Markers)
+local PropertiesPanel = require(script.Parent.PropertiesPanel)
 local VehicleDrag = require(script.Parent.VehicleDrag)
 
 local BuildController = {}
@@ -42,6 +44,7 @@ local toolKeys = { -- the tool each state remembers
 	wheels = "flag:Driven",
 	move = "move",
 	groups = "channel:1",
+	props = "props",
 }
 local noticeUntil = 0
 
@@ -57,6 +60,8 @@ local function parseTool(key: string)
 		return { kind = "move" }
 	elseif kind == "edit" then
 		return { kind = "edit" }
+	elseif kind == "props" then
+		return { kind = "props" }
 	end
 	return { kind = "remove" }
 end
@@ -150,6 +155,16 @@ local function updateGhosts(vehicle: Model)
 		return
 	end
 
+	if tool.kind == "props" then
+		Ghost.hideFrom(1)
+		setStatus(
+			if Inspector.selected()
+				then "Change its settings in the panel on the right, or click another part"
+				else "Click a module to see its settings"
+		)
+		return
+	end
+
 	local hit = aim(vehicle)
 	if tool.kind ~= "item" or not hit then
 		Ghost.hideFrom(1)
@@ -219,6 +234,9 @@ local function currentHints()
 	elseif state == "groups" then
 		add("LMB", if tool.kind == "channel" then `Put in group {tool.channel}` else "Set group")
 		addMirror()
+	elseif state == "props" then
+		add("LMB", "Select part")
+		addMirror()
 	elseif state == "move" then
 		add("LMB", "Drag vehicle / click ground")
 		add("Scroll", "Raise / lower (dragging)")
@@ -227,13 +245,13 @@ local function currentHints()
 	end
 
 	-- what you are doing stays in the middle; the controls that are always there go in the right column
-	-- (the palette panel takes the left, so a hint there ran into the middle bar). The five mode keys
-	-- are shown as one keycap, "1-5", so the column stays narrow.
+	-- (the palette panel takes the left, so a hint there ran into the middle bar). The six mode keys
+	-- are shown as one keycap, "1-6", so the column stays narrow.
 	local function keyLabel(key: Enum.KeyCode): string
 		local name = UserInputService:GetStringForKeyCode(key)
 		return if name ~= "" then name else key.Name
 	end
-	add(`{keyLabel(keys.States.build)}-{keyLabel(keys.States.groups)}`, "Mode", "right")
+	add(`{keyLabel(keys.States.build)}-{keyLabel(keys.States.props)}`, "Mode", "right")
 	add(keys.Reset, "Flip upright", "right")
 	add(keys.Enter, "Drive", "right")
 	add(keys.Build, "Exit build", "right")
@@ -259,9 +277,16 @@ local function onFrame()
 	if not building or tool.kind ~= "move" then
 		VehicleDrag.clear()
 	end
+	if not building or tool.kind ~= "props" then
+		Inspector.clear()
+		PropertiesPanel.hide()
+	end
 
 	if building and tool.kind == "edit" then
 		EditTool.update()
+	end
+	if building and tool.kind == "props" then
+		PropertiesPanel.update(Inspector.selected())
 	end
 
 	if building then
@@ -299,6 +324,16 @@ local function onClick()
 			EditTool.beginDrag(picked) -- hold and drag to move it
 		else
 			EditTool.clear()
+		end
+		return
+	end
+
+	if tool.kind == "props" then
+		local picked = aim(vehicle)
+		if picked and (picked.Instance:GetAttribute("Uid") or 0) > 1 then -- any placed part, not the core or seat
+			Inspector.select(picked.Instance)
+		else
+			Inspector.clear()
 		end
 		return
 	end
@@ -453,6 +488,13 @@ function BuildController.init()
 		end,
 	})
 	EditTool.init(ui.gui, mirrorArg)
+	Inspector.init(ui.gui, mirrorArg)
+	PropertiesPanel.init({
+		onSet = Inspector.set,
+		onNudge = Inspector.nudge,
+		onToggle = Inspector.toggle,
+		onReset = Inspector.reset,
+	})
 	setState("build")
 	setEditMode("resize")
 	ui:setMirror(mirrorOn, mirrorPlane)

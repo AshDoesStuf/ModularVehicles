@@ -1,0 +1,215 @@
+--[[
+	Properties
+	Which numbers on a module the player may change in build mode, and how far. Pure data plus a few
+	small helpers, shared by the client (the Properties panel draws one row per entry) and the server
+	(which checks every edit against the same entry, so a client can only ever set what is listed here).
+
+	An entry (a Spec):
+	  name     the attribute on the part (see `Attributes` in Catalog)
+	  label    what the panel calls it
+	  type     "number" (default) | "integer" | "boolean"
+	  min/max  the allowed range; a value outside it is clamped
+	  step     what the panel's - / + buttons move it by
+	  unit     shown after the label ("deg/s", "studs")
+	  default  what Reset puts back, for a setting the Catalog doesn't give a value for
+	  flag     a wheel flag (Driven / Steers): setting one marks the wheel as set by hand, so the
+	           drivetrain buttons leave it alone, and Reset hands it back to them
+	  channel  the value is a joint group: the panel tints it in that group's colour
+
+	An entry applies to a part when the part has that attribute (or the entry has a `default`), so a
+	Screw Piston shows SpinPerStud and a plain Piston doesn't, though both are Kind "piston".
+
+	To make a new module's numbers editable, add its Kind to BY_KIND below.
+]]
+
+local Catalog = require(script.Parent.Catalog)
+local Config = require(script.Parent.Config)
+
+local Properties = {}
+
+export type Spec = {
+	name: string,
+	label: string,
+	type: string?,
+	min: number?,
+	max: number?,
+	step: number?,
+	unit: string?,
+	default: any?,
+	flag: boolean?,
+	channel: boolean?,
+}
+
+local function number(name: string, label: string, min: number, max: number, step: number, unit: string?): Spec
+	return { name = name, label = label, min = min, max = max, step = step, unit = unit }
+end
+
+local function integer(name: string, label: string, min: number, max: number): Spec
+	return { name = name, label = label, type = "integer", min = min, max = max, step = 1 }
+end
+
+local function flag(name: string, label: string): Spec
+	return { name = name, label = label, type = "boolean", flag = true }
+end
+
+-- Joint groups (see Config.Channels)
+local GROUP = {
+	name = "Channel",
+	label = "Group",
+	type = "integer",
+	min = 1,
+	max = Config.Channels.Count,
+	step = 1,
+	channel = true,
+}
+
+-- A joint rests at 0 while you build, so its limits always straddle it: the low one is 0 or less and
+-- the high one 0 or more. That also means the two can never cross.
+local MIN_ANGLE = number("MinAngle", "Min angle", -180, 0, 5, "deg")
+local MAX_ANGLE = number("MaxAngle", "Max angle", 0, 180, 5, "deg")
+local MIN_TRAVEL = number("MinTravel", "Min travel", -32, 0, 0.5, "studs")
+local MAX_TRAVEL = number("MaxTravel", "Max travel", 0, 32, 0.5, "studs")
+
+-- Speeds above what the joint's servo can follow (Config.Joints) would do nothing, so they stop there
+local BY_KIND: { [string]: { Spec } } = {
+	wheel = { flag("Driven", "Driven"), flag("Steers", "Steers") },
+	engine = {
+		number("Thrust", "Thrust", 0, 40000, 250),
+		number("TopSpeed", "Top speed", 10, 500, 5, "studs/s"),
+	},
+	transmission = {
+		integer("Gears", "Gears", 1, 8),
+		number("LowRatio", "Low ratio", 0.5, 4, 0.05),
+		number("HighRatio", "High ratio", 0.3, 2, 0.05),
+	},
+	wing = { number("Area", "Area", 1, 200, 1) },
+	propeller = {
+		number("Thrust", "Thrust", 0, 20000, 250),
+		{
+			name = "MaxSpeed",
+			label = "Max speed",
+			min = 20,
+			max = 600,
+			step = 10,
+			unit = "studs/s",
+			default = Config.Air.PropMaxSpeed,
+		},
+	},
+	jet = {
+		number("Thrust", "Thrust", 0, 40000, 250),
+		number("MaxSpeed", "Max speed", 50, 1000, 10, "studs/s"),
+	},
+	spoiler = {
+		number("Area", "Area", 1, 60, 1),
+		number("CL", "Downforce", 0, 3, 0.05),
+	},
+	turbo = {
+		number("Power", "Power", 0.1, 3, 0.05),
+		number("Duration", "Duration", 0.5, 20, 0.5, "s"),
+		number("Recharge", "Recharge", 0.5, 60, 0.5, "s"),
+	},
+	handbrake = { number("Grip", "Grip left", 0, 1, 0.05) },
+	spring = {
+		number("TravelBonus", "Travel", -1, 3, 0.1, "studs"),
+		number("DampingBonus", "Damping", -0.5, 1, 0.05),
+	},
+	servo = {
+		number("AngleBonus", "Angle bonus", 0, 1.5, 0.05),
+		number("ResponseBonus", "Response bonus", 0, 3, 0.1),
+	},
+	hinge = {
+		GROUP,
+		MIN_ANGLE,
+		MAX_ANGLE,
+		number("Speed", "Speed", 1, Config.Joints.HingeSpeed, 5, "deg/s"),
+	},
+	motor = {
+		GROUP,
+		number("Speed", "Top speed", 0, 1440, 30, "deg/s"),
+		number("Accel", "Accel", 10, 2000, 10, "deg/s^2"),
+	},
+	pivot = {
+		MIN_ANGLE,
+		MAX_ANGLE,
+		number("Friction", "Friction", 0, 50000, 250),
+	},
+	piston = {
+		GROUP,
+		MIN_TRAVEL,
+		MAX_TRAVEL,
+		number("Speed", "Speed", 0.5, Config.Joints.PistonSpeed, 0.5, "studs/s"),
+		number("SpinPerStud", "Spin per stud", 0, 720, 15, "deg"),
+	},
+	slider = {
+		MIN_TRAVEL,
+		MAX_TRAVEL,
+		number("Friction", "Friction", 0, 20000, 100),
+	},
+}
+
+-- The entries that apply to this part, in the order the panel shows them (none for blocks, the core, ...)
+function Properties.forPart(part: Instance): { Spec }
+	local kind = part:GetAttribute("Kind")
+	local specs = if typeof(kind) == "string" then BY_KIND[kind] else nil
+	local list: { Spec } = {}
+	for _, spec in specs or {} do
+		if spec.default ~= nil or part:GetAttribute(spec.name) ~= nil then
+			table.insert(list, spec)
+		end
+	end
+	return list
+end
+
+-- One entry of a part by its attribute name (nil if the part has no such setting)
+function Properties.find(part: Instance, name: string): Spec?
+	for _, spec in Properties.forPart(part) do
+		if spec.name == name then
+			return spec
+		end
+	end
+	return nil
+end
+
+-- What Reset puts back: the entry's own default, else the value in the part's Catalog entry
+function Properties.defaultOf(part: Instance, spec: Spec): any?
+	if spec.default ~= nil then
+		return spec.default
+	end
+	local def = Catalog.Items[part:GetAttribute("ItemId")]
+	return if def and def.Attributes then def.Attributes[spec.name] else nil
+end
+
+-- The value a part has for an entry right now (its default if it hasn't been written yet)
+function Properties.valueOf(part: Instance, spec: Spec): any?
+	local value = part:GetAttribute(spec.name)
+	if value == nil then
+		return Properties.defaultOf(part, spec)
+	end
+	return value
+end
+
+-- Turns whatever a client sent into a legal value for the entry, or nil if it can't be one
+-- (wrong type, NaN, infinite). Numbers are clamped into range; integers are rounded.
+function Properties.sanitize(spec: Spec, value: any): any?
+	if spec.type == "boolean" then
+		return if typeof(value) == "boolean" then value else nil
+	end
+	if typeof(value) ~= "number" or value ~= value or math.abs(value) == math.huge then
+		return nil
+	end
+	local clean = math.clamp(value, spec.min or -1e5, spec.max or 1e5)
+	if spec.type == "integer" then
+		return math.round(clean)
+	end
+	return math.round(clean * 1000) / 1000 -- no float noise like 0.30000000000000004
+end
+
+-- The value one step up (direction 1) or down (-1) from `current`, or nil if there is nothing to step
+function Properties.nudge(spec: Spec, current: any, direction: number): any?
+	if typeof(current) ~= "number" then
+		return nil
+	end
+	return Properties.sanitize(spec, current + direction * (spec.step or 1))
+end
+
+return Properties

@@ -37,6 +37,7 @@ Rojo maps `src/shared` -> `ReplicatedStorage.Vehicles`, `src/server` -> `ServerS
 | M            | **Driving:** group mode on / off. On: only the selected group moves (with R / T) |
 | [ / ]        | **Driving, group mode:** select the previous / next group |
 | 5            | **Build mode:** Groups tab. Pick a group number, then click hinges, motors and pistons to put them in it |
+| 6            | **Build mode:** Properties tab. Click a module, then view and change its settings in the panel on the right |
 | Y            | Flip the vehicle upright                                            |
 | Q / E, R / T | **Build mode:** rotate the vehicle, raise / lower it                |
 | Drag, scroll | **Build mode, Move tool:** drag the vehicle along the ground; scroll raises / lowers it while held |
@@ -99,6 +100,16 @@ All keys live in `Config.Keys`.
 - A module only counts if it is in the same physics assembly as the core.
 - **Group mode** (driving, **M**): normally groups 1 to 3 move on their own key pairs, all at once. In group mode only the selected group moves, with **R / T**, and **[** / **]** (or clicking a row in the panel on the right) pick the group. That is also the way to reach groups 4 to 8. Rows show what each group holds and which keys it uses.
 - **Joint groups**: every hinge, motor and piston belongs to one of 8 groups (`Config.Channels.Count`). Open the *Groups* tab (**5**), pick a group number and click joints to put them in it; Mirror applies to their twins. A coloured tag (G1..G8) floats over each joint while building. New joints start in group 1.
+- **Properties**: open the _Properties_ tab (**6**) and click a module (a joint's moving head counts as its base).
+  The panel on the right lists its settings: type a value, or use the **-** / **+** buttons (on / off settings are one
+  button). The server clamps every value to the range in `Properties.luau`, so the numbers can't leave sensible
+  limits. _Reset to defaults_ puts the module back to its `Catalog` numbers and hands a wheel's _Driven_ / _Steers_
+  back to the drivetrain buttons. Covered: engines, transmissions, wings, propellers and jets, spoilers, turbos,
+  handbrakes, springs, servos, wheel flags and every joint (group, limits, speeds, friction). Blocks and the seat have
+  nothing to adjust, and a wheel's `Radius` is left out because it has to match the wheel's size. Mirror applies a
+  change to the twin parts, for the items marked `Mirrorable` (wheels, wings and joints). A joint rests at 0 while you
+  build, so its limits always straddle 0 (low limit 0 or less, high limit 0 or more), and a hinge's or piston's speed
+  tops out at what its servo can follow (`Config.Joints`). Settings change only while building.
 - **Drivetrain** buttons set every wheel's `Driven` flag by axle position. Axles are measured from the
   vehicle's centre of mass and re-worked out whenever you add or remove a part. The _Toggle Driven_ and
   _Toggle Steers_ tools override single wheels (those wheels are then left alone). Wheel tags (D / S) float
@@ -147,6 +158,7 @@ src/shared    pure data + geometry, used by both sides
   Placement     "where does this go and is it legal?" (face, grid, overlap) - shared by ghost preview and server
   Mirror        twin lookup and mirrored placements for the mirror planes - shared by ghost preview and server
   VehicleScan   finds the modules that are genuinely attached
+  Properties    which settings of each module can be edited, and their ranges - shared by the panel and the server
   Drivetrain    FWD/RWD/AWD = Driven flag per wheel, axles from the centre of mass
 
 src/server    authority
@@ -155,6 +167,7 @@ src/server    authority
   BodyFactory     the empty vehicle (core, seat, FlightTorque)
   Assembly        attach (weld to every touching part) and remove (drop what comes loose)
   BlockEditor     resize / rotate / scale a block, with overlap + connectivity checks and rollback
+  PropertyEditor  validate and apply a settings change (and its mirror twins); Hinges.refresh re-applies joint limits
   ModuleSetup     per-part setup (creates the VectorForce for wheels/wings/props)
   BuildService    remote handlers: type, ownership, range and rate checks
 
@@ -162,6 +175,7 @@ src/client    feel + physics
   Main.client     entry
   BuildController / BuildUI / Ghost / Markers   build mode
   EditTool        selected block, face handles, edit requests
+  Inspector / PropertiesPanel   Properties tab: the selected module, and the panel of its settings
   DriveController -> VehicleSession   per-frame loop while seated
   Behaviors/      one module per Kind (Engine, Transmission, Wheel, Wing, Propeller)
   Flight          attitude control; PitchTrim and AeroStability are its two pitch helpers
@@ -180,6 +194,9 @@ creates the `VectorForce` instances once; the client only writes their `Force` e
    `resetModifiers` in `VehicleSession.luau`.
 4. Require it in `Behaviors/init.luau` and add its Kind to `order` (modifiers before the wheels).
 5. If it pushes the vehicle, add its Kind to `FORCE_KINDS` in `ModuleSetup.luau`.
+6. To make its numbers editable in the Properties tab, add its Kind and entries to `BY_KIND` in `Properties.luau`
+   (attribute name, label, range, step). A setting the module's behaviour reads once, when it is built, also needs
+   re-applying when it changes: see `Hinges.refresh`.
 
 ## Tuning
 

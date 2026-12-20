@@ -16,6 +16,8 @@ local NAMES = {
 	"SetDrivetrain", -- client -> server (mode)
 	"ToggleFlag", -- client -> server (wheel, "Driven" | "Steers", mirror)
 	"SetChannel", -- client -> server (joint, channel, mirror) puts a hinge / motor / piston on a group
+	"SetProperty", -- client -> server (part, name, value, mirror) changes one setting of a module (see Properties)
+	"ResetProperties", -- client -> server (part, mirror) puts every setting of a module back to its Catalog value
 	"SetBuilding", -- client -> server (bool) anchors the vehicle while building
 	"TransformVehicle", -- client -> server ("to", Vector3) | ("rotate", degrees) | ("lift", studs)
 	"EnterVehicle", -- client -> server

@@ -37,7 +37,8 @@ Config.Keys = {
         edit = Enum.KeyCode.Two,
         wheels = Enum.KeyCode.Three,
         move = Enum.KeyCode.Four,
-        groups = Enum.KeyCode.Five
+        groups = Enum.KeyCode.Five,
+        props = Enum.KeyCode.Six
     },
 
     -- driving: one pair of keys per hinge channel (swing one way / the other). A hinge's `Channel`

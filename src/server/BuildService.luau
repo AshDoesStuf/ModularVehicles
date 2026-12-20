@@ -18,6 +18,7 @@ local Remotes = require(Shared.Remotes)
 local Assembly = require(script.Parent.Assembly)
 local BlockEditor = require(script.Parent.BlockEditor)
 local Hinges = require(script.Parent.Hinges)
+local PropertyEditor = require(script.Parent.PropertyEditor)
 local VehicleService = require(script.Parent.VehicleService)
 
 local BuildService = {}
@@ -334,6 +335,55 @@ local function onSetChannel(player: Player, target: any, channel: any, mirror: a
 	end
 end
 
+-- The part a settings request is about: a placed part of the sender's own vehicle, in reach. A joint's
+-- head stands for its base, which is where the settings live.
+local function settingsTarget(player: Player, vehicle: Model, value: any): BasePart?
+	local part = ownPart(vehicle, value)
+	if part and part:GetAttribute("Kind") == "hingehead" then
+		part = Hinges.baseOf(part)
+	end
+	if not part then
+		return nil
+	end
+	if not inReach(player, part.Position) then
+		notify(player, "Too far away")
+		return nil
+	end
+	return part
+end
+
+-- Changes one setting of a module (see Properties), and of its mirror twins. `mirror` is false or a plane.
+local function onSetProperty(player: Player, target: any, name: any, value: any, mirror: any)
+	local vehicle = buildingVehicle(player)
+	if not vehicle or editThrottled(player) then
+		return
+	end
+	local part = settingsTarget(player, vehicle, target)
+	if not part then
+		return
+	end
+	local ok, reason = PropertyEditor.set(vehicle, part, name, value, Mirror.normalize(mirror))
+	if not ok then
+		notify(player, reason or "Can't change that")
+	end
+end
+
+-- Puts every setting of a module (and its mirror twins) back to what the Catalog says
+local function onResetProperties(player: Player, target: any, mirror: any)
+	local vehicle = buildingVehicle(player)
+	if not vehicle or editThrottled(player) then
+		return
+	end
+	local part = settingsTarget(player, vehicle, target)
+	if not part then
+		return
+	end
+	local ok, reason = PropertyEditor.reset(vehicle, part, Mirror.normalize(mirror))
+	if not ok then
+		notify(player, reason or "Can't reset that")
+	end
+end
+
 local function onSetBuilding(player: Player, building: any)
 	local vehicle = VehicleService.get(player)
 	if vehicle and typeof(building) == "boolean" then
@@ -373,6 +423,8 @@ function BuildService.init()
 	Remotes.SetDrivetrain.OnServerEvent:Connect(onSetDrivetrain)
 	Remotes.ToggleFlag.OnServerEvent:Connect(onToggleFlag)
 	Remotes.SetChannel.OnServerEvent:Connect(onSetChannel)
+	Remotes.SetProperty.OnServerEvent:Connect(onSetProperty)
+	Remotes.ResetProperties.OnServerEvent:Connect(onResetProperties)
 	Remotes.SetBuilding.OnServerEvent:Connect(onSetBuilding)
 	Remotes.TransformVehicle.OnServerEvent:Connect(onTransform)
 	Remotes.EnterVehicle.OnServerEvent:Connect(onEnter)

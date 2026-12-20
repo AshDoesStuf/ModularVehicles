@@ -71,6 +71,27 @@ function Hinges.baseOf(head: BasePart): BasePart?
 	return nil
 end
 
+-- Limits come from the base's MinAngle / MaxAngle attributes (degrees). They always straddle 0 (see
+-- Properties), so setting the lower one and then the upper one can never put them the wrong way round.
+local function applyAngleLimits(constraint: HingeConstraint, base: BasePart)
+	local min, max = base:GetAttribute("MinAngle"), base:GetAttribute("MaxAngle")
+	if min and max then
+		constraint.LimitsEnabled = true
+		constraint.LowerAngle = min
+		constraint.UpperAngle = max
+	end
+end
+
+-- Same for the sliding joints: MinTravel / MaxTravel, in studs
+local function applyTravelLimits(constraint: PrismaticConstraint | CylindricalConstraint, base: BasePart)
+	local min, max = base:GetAttribute("MinTravel"), base:GetAttribute("MaxTravel")
+	if min and max then
+		constraint.LimitsEnabled = true
+		constraint.LowerLimit = min
+		constraint.UpperLimit = max
+	end
+end
+
 -- Sets up a HingeConstraint the way its Actuator says
 local function configureHinge(constraint: HingeConstraint, joint, base: BasePart)
 	local tuning = Config.Joints
@@ -86,12 +107,7 @@ local function configureHinge(constraint: HingeConstraint, joint, base: BasePart
 		constraint.MotorMaxAcceleration = tuning.MotorAccel
 		constraint.AngularVelocity = 0
 	end
-	local min, max = base:GetAttribute("MinAngle"), base:GetAttribute("MaxAngle")
-	if min and max then
-		constraint.LimitsEnabled = true
-		constraint.LowerAngle = min
-		constraint.UpperAngle = max
-	end
+	applyAngleLimits(constraint, base)
 end
 
 -- Sets up a PrismaticConstraint the way its Actuator says
@@ -108,12 +124,7 @@ local function configurePrismatic(constraint: PrismaticConstraint, joint, base: 
 		constraint.MotorMaxAcceleration = tuning.MotorAccel
 		constraint.Velocity = 0
 	end
-	local min, max = base:GetAttribute("MinTravel"), base:GetAttribute("MaxTravel")
-	if min and max then
-		constraint.LimitsEnabled = true
-		constraint.LowerLimit = min
-		constraint.UpperLimit = max
-	end
+	applyTravelLimits(constraint, base)
 end
 
 -- Sets up a CylindricalConstraint: it slides like a Prismatic one (a servo, so it holds its length) and
@@ -129,12 +140,7 @@ local function configureCylindrical(constraint: CylindricalConstraint, joint, ba
 	constraint.MotorMaxTorque = tuning.PistonSpinTorque
 	constraint.MotorMaxAngularAcceleration = tuning.PistonSpinAccel
 	constraint.AngularVelocity = 0
-	local min, max = base:GetAttribute("MinTravel"), base:GetAttribute("MaxTravel")
-	if min and max then
-		constraint.LimitsEnabled = true
-		constraint.LowerLimit = min
-		constraint.UpperLimit = max
-	end
+	applyTravelLimits(constraint, base)
 end
 
 -- Creates the head for a freshly placed base and joins them. `uid` is the head's vehicle Uid.
@@ -204,6 +210,30 @@ function Hinges.create(vehicle: Model, base: BasePart, uid: number): BasePart
 	head.Parent = vehicle
 	CollectionService:AddTag(head, Config.Tags.Module)
 	return head
+end
+
+-- Re-reads the numbers on a joint's base that its constraint was built from (limits, and the friction of a
+-- free joint), so a change made after it was placed takes effect. Nothing else about the joint is touched.
+function Hinges.refresh(base: BasePart)
+	local def = Catalog.Items[base:GetAttribute("ItemId")]
+	local constraint = base:FindFirstChild("Joint")
+	if not def or not def.Joint or not constraint then
+		return
+	end
+	local brake = def.Joint.Actuator == "Brake"
+	if constraint:IsA("HingeConstraint") then
+		if brake then
+			constraint.MotorMaxTorque = base:GetAttribute("Friction") or 4000
+		end
+		applyAngleLimits(constraint, base)
+	elseif constraint:IsA("PrismaticConstraint") then
+		if brake then
+			constraint.MotorMaxForce = base:GetAttribute("Friction") or 800
+		end
+		applyTravelLimits(constraint, base)
+	elseif constraint:IsA("CylindricalConstraint") then
+		applyTravelLimits(constraint, base)
+	end
 end
 
 -- Every head of the vehicle, parents before the heads built on them

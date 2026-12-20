@@ -34,6 +34,7 @@ local STATES = {
 	{ id = "wheels", label = "3  Wheels" },
 	{ id = "move", label = "4  Move vehicle" },
 	{ id = "groups", label = "5  Groups" },
+	{ id = "props", label = "6  Properties" },
 }
 local HINT = Color3.fromRGB(140, 148, 165)
 
@@ -201,6 +202,16 @@ function BuildUI.new(handlers)
 	self:_button(move, "Rotate R  [E]", NORMAL, function()
 		handlers.onTransform("rotate", -1)
 	end)
+
+	-- 6: PROPERTIES (the settings themselves are in PropertiesPanel, on the right)
+	self:_begin("props")
+	self:_header("PROPERTIES")
+	self:_label(
+		"Click a module to select it, then change its settings in the panel on the right: engine power, joint limits, speeds, wing area and more.",
+		HINT
+	)
+	local propertyOptions = self:_grid(2)
+	mirrorButtons(propertyOptions)
 
 	-- always visible
 	self:_begin(nil)
