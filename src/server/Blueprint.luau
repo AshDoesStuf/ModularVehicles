@@ -35,7 +35,7 @@ local Hinges = require(script.Parent.Hinges)
 local Blueprint = {}
 
 local VERSION = 1
-local NOT_SAVED = { Uid = true, Group = true, Kind = true, ItemId = true }
+local NOT_SAVED = { Uid = true, Group = true, Kind = true, ItemId = true, Health = true, MaxHealth = true }
 
 local function isFinite(value: any): boolean
 	return typeof(value) == "number" and value == value and math.abs(value) < 1e6

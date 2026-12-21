@@ -153,6 +153,18 @@ local modules = {
 		-- more thrust than a propeller and it keeps pushing at far higher speeds
 		Attributes = { Thrust = 6500, MaxSpeed = 420 },
 	},
+	thruster = {
+		Module = "thruster",
+		Name = "Thruster",
+		Mirrorable = true,
+		Shape = Enum.PartType.Cylinder,
+		Size = Vector3.new(1.4, 1, 1),
+		Axis = "X", -- local +X is the nozzle: it pushes the vehicle toward -X, into the face it is mounted on
+		Color = Color3.fromRGB(80, 86, 100),
+		Material = Enum.Material.Metal,
+		-- fires while its key is held (Control = a slot in Config.Thruster.Keys; thrusters on the same slot fire together)
+		Attributes = { Thrust = 3000, Control = 1 },
+	},
 	spoiler = {
 		Module = "spoiler",
 		Name = "Spoiler",
@@ -367,7 +379,7 @@ local modules = {
 local blockOrder = { "block", "slab", "panel", "beam", "long_beam" }
 local moduleOrder = {
 	"wheel", "engine", "transmission",
-	"wing", "propeller", "jet",
+	"wing", "propeller", "jet", "thruster",
 	"spoiler", "turbo", "handbrake",
 	"spring_soft", "spring_sport", "servo", "stabilizer",
 	"hinge", "motor", "pivot", "piston", "screw_piston", "slider",

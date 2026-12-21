@@ -16,8 +16,7 @@ local Drivetrain = require(Shared.Drivetrain)
 
 local ModuleSetup = {}
 
-local FORCE_KINDS = { wheel = true, wing = true, propeller = true, jet = true, spoiler = true }
-
+local FORCE_KINDS = { wheel = true, wing = true, propeller = true, jet = true, thruster = true, spoiler = true }
 local function addForce(part: BasePart)
 	local attachment = Instance.new("Attachment")
 	attachment.Name = "ForceAttachment"

@@ -134,7 +134,7 @@ local function groupRoot(vehicle: Model, group: number): BasePart?
 end
 
 -- Attributes that belong to the vehicle rather than to the saved part (see restore)
-local NOT_RESTORED = { Uid = true, Group = true, Kind = true, ItemId = true }
+local NOT_RESTORED = { Uid = true, Group = true, Kind = true, ItemId = true, Health = true, MaxHealth = true }
 
 local function restoreAttributes(part: BasePart, attributes: { [string]: any }, only: { string }?)
 	for name, value in attributes do
@@ -291,6 +291,21 @@ function Assembly.heldBy(vehicle: Model, part: BasePart): { BasePart }
 		end
 	end
 	return held
+end
+
+-- Snaps every weld a part has, without destroying anything. Returns the parts that are no longer
+-- attached to the core: the part itself, plus whatever was only attached through it. (Damage turns
+-- them into debris.)
+function Assembly.snap(vehicle: Model, part: BasePart): { BasePart }
+	Assembly.cutWelds(vehicle, part)
+	local reached = connectedToCore(vehicle)
+	local loose = {}
+	for _, child in vehicle:GetChildren() do
+		if child:IsA("BasePart") and child:GetAttribute("Uid") ~= nil and not reached[child] then
+			table.insert(loose, child)
+		end
+	end
+	return loose
 end
 
 -- Removes a part. Anything that was only attached through it comes loose and is removed too.

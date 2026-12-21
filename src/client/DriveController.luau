@@ -29,6 +29,7 @@ local Hints = require(script.Parent.Hints)
 local RemoteControl = require(script.Parent.RemoteControl)
 local VehicleSession = require(script.Parent.VehicleSession)
 local ThrottleLock = require(script.Parent.ThrottleLock)
+local Thruster = require(script.Parent.Behaviors.Thruster)
 
 local DriveController = {}
 
@@ -88,6 +89,15 @@ local function hingeInput()
 	return list
 end
 
+-- Which thruster keys are held, by slot (see Config.Thruster)
+local function thrusterInput()
+	local list = {}
+	for slot, key in Config.Thruster.Keys do
+		list[slot] = held(key)
+	end
+	return list
+end
+
 -- The groups in use: an ascending list of numbers, and for each one how many of each joint kind it holds
 local function usedGroups(ctx): ({ number }, { [number]: { [string]: number } })
 	local used = {}
@@ -142,6 +152,23 @@ local function driveHints(ctx, groups: { number }, used: { [number]: { [string]:
 	if #modules.handbrake > 0 then
 		add(keys.Handbrake, "Handbrake")
 	end
+
+	if #modules.thruster > 0 then
+		local bySlot = {}
+		for _, thruster in modules.thruster do
+			local slot = thruster:GetAttribute("Control") or 1
+			bySlot[slot] = bySlot[slot] or {}
+			table.insert(bySlot[slot], thruster)
+		end
+		for slot, key in Config.Thruster.Keys do
+			local parts = bySlot[slot]
+			if parts then
+				local direction = Thruster.describe(ctx.cf, parts)
+				add(key, if direction then `Thrust {direction}` else `Thrusters {slot}`)
+			end
+		end
+	end
+
 	if #modules.hitch > 0 then
 		local coupled = false
 		for _, hitch in modules.hitch do
@@ -297,6 +324,7 @@ local function onStep(dt: number)
 		boost = held(keys.Boost),
 		handbrake = held(keys.Handbrake),
 		hinge = Groups.apply(hingeInput()),
+		thrusters = thrusterInput(),
 	})
 
 	local groups, used = usedGroups(ctx)

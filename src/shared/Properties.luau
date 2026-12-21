@@ -42,6 +42,7 @@ export type Spec = {
 	default: any?,
 	flag: boolean?,
 	channel: boolean?,
+	names: { string }?,
 }
 
 local function number(name: string, label: string, min: number, max: number, step: number, unit: string?): Spec
@@ -65,6 +66,17 @@ local GROUP = {
 	max = Config.Channels.Count,
 	step = 1,
 	channel = true,
+}
+
+local CONTROL = {
+	name = "Control",
+	label = "Key",
+	type = "integer",
+	min = 1,
+	max = math.min(#Config.Thruster.Keys, Config.Channels.Count),
+	step = 1,
+	channel = true,
+	names = Config.Thruster.KeyNames,
 }
 
 -- A joint rests at 0 while you build, so its limits always straddle it: the low one is 0 or less and
@@ -102,6 +114,10 @@ local BY_KIND: { [string]: { Spec } } = {
 	jet = {
 		number("Thrust", "Thrust", 0, 40000, 250),
 		number("MaxSpeed", "Max speed", 50, 1000, 10, "studs/s"),
+	},
+	thruster = {
+		CONTROL,
+		number("Thrust", "Thrust", 0, 20000, 100),
 	},
 	spoiler = {
 		number("Area", "Area", 1, 60, 1),

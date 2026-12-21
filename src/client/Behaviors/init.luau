@@ -13,11 +13,13 @@
 
 local Propeller = require(script.Propeller)
 local Stabilizer = require(script.Stabilizer)
+	local Thruster = require(script.Thruster)
+
 
 local Behaviors = {
 	order = {
 		"engine", "transmission", "spring", "servo", "handbrake", "turbo",
-		"wheel", "stabilizer", "wing", "propeller", "jet", "spoiler", "hinge", "motor", "piston",
+		"wheel", "stabilizer", "wing", "propeller", "jet","thruster", "spoiler", "hinge", "motor", "piston",
 	},
 
 	engine = require(script.Engine),
@@ -31,6 +33,7 @@ local Behaviors = {
 	wing = require(script.Wing),
 	propeller = Propeller,
 	jet = Propeller, -- a jet is a propeller with more thrust and a much higher MaxSpeed
+	thruster = Thruster,
 	spoiler = require(script.Spoiler),
 	hinge = require(script.Hinge),
 	motor = require(script.Motor),

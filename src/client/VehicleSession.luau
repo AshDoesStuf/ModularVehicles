@@ -147,6 +147,7 @@ function VehicleSession:step(dt: number, input)
 	ctx.boostInput = input.boost
 	ctx.handbrakeInput = input.handbrake
 	ctx.hingeInput = input.hinge or {}
+	ctx.thrusterInput = input.thrusters or {}
 
 	resetModifiers(ctx)
 

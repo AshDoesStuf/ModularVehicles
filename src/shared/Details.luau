@@ -213,4 +213,10 @@ Items.passenger_seat = join({
 	box(V3(0.2, 0.35, 1.2), V3(-0.9, 0.675, 0)),
 })
 
+Items.thruster = {
+	xcyl(0.5, 1.15, V3(-0.45, 0, 0), STEEL, METAL),
+	xcyl(0.35, 1.3, V3(0.5, 0, 0), DARK, METAL),
+	xcyl(0.06, 0.8, V3(0.69, 0, 0), BLACK),
+}
+
 return { Items = Items, HideBox = HideBox }

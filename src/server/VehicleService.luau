@@ -27,6 +27,7 @@ local Blueprint = require(script.Parent.Blueprint)
 local BodyFactory = require(script.Parent.BodyFactory)
 local Hinges = require(script.Parent.Hinges)
 local RemoteLink = require(Shared.RemoteLink)
+local Damage = require(script.Parent.Damage)
 
 local VehicleService = {}
 
@@ -437,6 +438,7 @@ function VehicleService.reset(player: Player)
 	vehicle:PivotTo(CFrame.lookAt(position, position + forward))
 	body.AssemblyLinearVelocity = Vector3.zero
 	body.AssemblyAngularVelocity = Vector3.zero
+	Damage.mute(vehicle, 1)
 end
 
 -- Moves the anchored vehicle around while building.

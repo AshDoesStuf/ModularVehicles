@@ -130,7 +130,9 @@ local function format(spec: Properties.Spec, value: any): string
 		return "?"
 	end
 	if spec.type == "integer" then
-		return tostring(math.round(value))
+		local whole = math.round(value)
+		local name = if spec.names then spec.names[whole] else nil
+		return if name then `{whole}: {name}` else tostring(whole)
 	end
 	return tostring(math.round(value * 1000) / 1000)
 end

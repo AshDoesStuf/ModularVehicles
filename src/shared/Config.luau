@@ -192,9 +192,37 @@ Config.Joints = {
 -- can fold through its own body), but still hit the world.
 Config.Collision = {
     Body = "VehicleBody",
-    Arm = "VehicleArm"
+    Arm = "VehicleArm",
+    Debris = "VehicleDebris" -- parts that broke off a vehicle (see server/Damage): they never collide with each other
 }
 
+-- Crash damage and snapping welds (see server/Damage). Every number here is a starting point: set Debug
+-- to true, crash, and the Output window shows how big the impact was and how many parts took it.
+Config.Damage = {
+    Enabled = true,
+    Debug = false,
+    SampleInterval = 0.05, -- seconds between speed checks (a client's physics reaches the server about 20 times a second)
+    Trigger = 30, -- studs/s: a speed change this big in one check starts an impact. Hard braking and sliding stay below it
+    Noise = 10, -- studs/s: while an impact is going on, checks above this keep adding to it
+    MaxEventTime = 0.4, -- seconds: one impact is never counted for longer than this
+    StartGrace = 1, -- seconds after leaving build mode (or a reset) in which nothing counts
+    ContactLead = 0.3, -- seconds: a part counts as hit if it touched something this long before the impact began
+    AlignMin = 0.3, -- 0..1: how squarely the thing it touched must be on the side the push came from
+    Scale = 1, -- damage = (all speed changes added up - Trigger) * Scale, shared out between the parts hit
+    HealthPerVolume = 40, -- a part's health is its volume in studs^3 times this, clamped to Min / MaxHealth
+    MinHealth = 30,
+    MaxHealth = 400,
+    WeldStrength = 35, -- a hit bigger than this snaps the welds of the part that took it
+    Toughness = { -- multiplies both health and weld strength; kinds not listed here count as 1
+        wheel = 2,
+        wing = 0.6,
+        propeller = 0.4,
+        spoiler = 0.5,
+        jet = 1.2,
+        engine = 1.2
+    },
+    DebrisLimit = 200 -- parts of broken-off debris in the world; past this the oldest are removed
+}
 -- Wings and propellers
 Config.Air = {
     Density = 0.15,
@@ -260,6 +288,21 @@ Config.Hitch = {
     Friction = 0, -- (bar only) joint friction torque: raise it to damp trailer sway (0 = swings freely)
     BarThickness = 0.35, -- studs: (bar only) how thick the drawbar looks
     Cooldown = 0.5 -- seconds between couple / release presses
+}
+
+Config.Thruster = {
+    Keys = {
+        Enum.KeyCode.KeypadEight,
+        Enum.KeyCode.KeypadTwo,
+        Enum.KeyCode.KeypadFour,
+        Enum.KeyCode.KeypadSix,
+        Enum.KeyCode.KeypadSeven,
+        Enum.KeyCode.KeypadNine,
+        Enum.KeyCode.KeypadOne,
+        Enum.KeyCode.KeypadThree
+    },
+    KeyNames = {"Num 8", "Num 2", "Num 4", "Num 6", "Num 7", "Num 9", "Num 1", "Num 3"}, -- what the properties panel shows (same order; at most Config.Channels.Count keys, they borrow its colours)
+    Response = 10 -- how fast a thruster reaches full thrust or lets go, in fractions of full per second (10 = a tenth of a second)
 }
 
 return Config

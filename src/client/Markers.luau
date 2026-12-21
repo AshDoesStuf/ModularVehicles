@@ -12,6 +12,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("Vehicles").Config)
 local Propeller = require(script.Parent.Behaviors.Propeller)
+local Thruster = require(script.Parent.Behaviors.Thruster)
 
 local Markers = {}
 
@@ -146,6 +147,16 @@ function Markers.sync(vehicle: Model?, show: boolean)
 			local label = active[child].label
 			label.Text = `G{channel}`
 			label.TextColor3 = Config.Channels.Colors[channel] or IDLE_COLOR
+		elseif kind == "thruster" and child:IsA("BasePart") then
+			-- its key slot in that slot's colour ("T2"), and an arrow for the way it pushes
+			if not active[child] then
+				create(child, 2)
+			end
+			local control = child:GetAttribute("Control") or 1
+			local label = active[child].label
+			label.Text = `T{control}`
+			label.TextColor3 = Config.Channels.Colors[control] or IDLE_COLOR
+			updateArrow(child, Thruster.direction(child))
 		elseif THRUST_KINDS[kind] and body and child:IsA("BasePart") then
 			-- the core's -Z is the nose, the same direction the drive code treats as forward
 			local cframe = body.CFrame
