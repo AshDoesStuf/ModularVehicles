@@ -33,6 +33,10 @@ function Util.release(part: BasePart)
 	if force and force:IsA("VectorForce") then
 		force.Force = Vector3.zero
 	end
+	local torque = part:FindFirstChild("TrackTorque")
+	if torque and torque:IsA("Torque") then
+		torque.Torque = Vector3.zero
+	end
 	local joint = part:FindFirstChild("Joint")
 	if joint and joint:IsA("HingeConstraint") then
 		if joint.ActuatorType == Enum.ActuatorType.Motor then

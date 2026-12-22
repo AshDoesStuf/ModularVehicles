@@ -15,7 +15,7 @@ local VehicleScan = {}
 
 VehicleScan.KINDS = {
 	"engine", "transmission", "spring", "servo", "handbrake", "turbo",
-	"wheel", "stabilizer", "wing", "propeller", "jet", "thruster", "spoiler", "hinge", "motor", "piston",
+	"wheel", "track", "stabilizer", "wing", "propeller", "jet", "thruster", "spoiler", "hinge", "motor", "piston",
 	"rc", "camera", "hitch", "passenger", -- no physics behaviour: DriveController / RemoteControl / CameraView / CrewLink read these
 }
 

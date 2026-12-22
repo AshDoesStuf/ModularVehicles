@@ -189,7 +189,8 @@ function Wheel.prepare(ctx, wheels)
 		local strut = state.strut
 		-- a strut wheel rests on the ground, so its ray only has to find the ground just under the tyre
 		state.length = radius + (if strut then Config.Strut.GroundReach else ctx.springTravel)
-		local hit = workspace:Raycast(wheel.Position, -ctx.up * state.length, ctx.rayParams)
+		local lift = ctx.up * radius -- start higher so the sphere doesn't begin inside the ground
+		local hit = workspace:Spherecast(wheel.Position + lift, radius, -ctx.up * state.length, ctx.rayParams)
 		if hit and hit.Normal:Dot(ctx.up) < 0.2 then
 			hit = nil -- a wall or very steep face is not ground
 		end
@@ -378,7 +379,7 @@ function Wheel.step(ctx, wheel: BasePart, dt: number)
 
 	-- grip available: friction coefficient falls a little as the wheel gets heavier
 	local loadRatio = math.clamp((state.restLoad / math.max(load, 1)) ^ tyre.LoadSensitivity, 0.7, 1.4)
-	local limit = drive.Friction * loadRatio * load * gripScale
+	local limit = drive.Friction * (wheel:GetAttribute("Grip") or 1) * loadRatio * load * gripScale
 	if limit < 1e-3 then
 		force.Force = support
 		return
@@ -387,7 +388,7 @@ function Wheel.step(ctx, wheel: BasePart, dt: number)
 	-- sideways force from the slip angle. The cap stops it ever cancelling more than a fraction
 	-- of the sideways speed in one physics step, which keeps the stiff curve numerically stable.
 	local slip = math.atan2(sliding, math.abs(rolling) + tyre.SlipSoftening)
-	local curve = -limit * math.sin(tyre.ShapeC * math.atan(tyre.StiffnessB * slip))
+	local curve = -limit * (wheel:GetAttribute("SideGrip") or 1) * math.sin(tyre.ShapeC * math.atan(tyre.StiffnessB * slip))
 	local cap = sprungMass * math.abs(sliding) * math.min(tyre.MaxLateralRate, 0.5 / math.max(dt, 1 / 240))
 	local lateral = math.clamp(curve, -cap, cap)
 

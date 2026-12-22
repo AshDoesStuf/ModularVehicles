@@ -293,6 +293,46 @@ local modules = {
 		Color = Color3.fromRGB(35, 35, 40),
 		Attributes = { Radius = 1.6, Driven = false, Steers = false },
 	},
+	small_wheel = {
+		Module = "wheel",
+		Name = "Small Wheel",
+		Mirrorable = true,
+		Shape = Enum.PartType.Cylinder,
+		Size = Vector3.new(0.8, 2.2, 2.2),
+		Axis = "X",
+		Color = Color3.fromRGB(35, 35, 40),
+		Attributes = { Radius = 1.1, Driven = false, Steers = false },
+	},
+	offroad_wheel = {
+		Module = "wheel",
+		Name = "Off-road Wheel",
+		Mirrorable = true,
+		Shape = Enum.PartType.Cylinder,
+		Size = Vector3.new(2, 4.8, 4.8),
+		Axis = "X",
+		Color = Color3.fromRGB(55, 45, 35),
+		Attributes = { Radius = 2.4, Driven = false, Steers = false, Grip = 1.15 },
+	},
+	slick_wheel = {
+		Module = "wheel",
+		Name = "Slick Wheel",
+		Mirrorable = true,
+		Shape = Enum.PartType.Cylinder,
+		Size = Vector3.new(2, 3.2, 3.2),
+		Axis = "X",
+		Color = Color3.fromRGB(20, 20, 24),
+		Attributes = { Radius = 1.6, Driven = false, Steers = false, Grip = 1.4 },
+	},
+	drift_wheel = {
+		Module = "wheel",
+		Name = "Drift Wheel",
+		Mirrorable = true,
+		Shape = Enum.PartType.Cylinder,
+		Size = Vector3.new(1.2, 3.2, 3.2),
+		Axis = "X",
+		Color = Color3.fromRGB(120, 40, 40),
+		Attributes = { Radius = 1.6, Driven = false, Steers = false, SideGrip = 0.55 },
+	},
 	engine = {
 		Module = "engine",
 		Name = "Engine",
@@ -315,6 +355,16 @@ local modules = {
 		-- Low ratio = more pull, lower top speed; high ratio = the opposite. Without one the
 		-- engine drives the wheels directly at reduced force and top speed (Config.Drive.DirectDrive).
 		Attributes = { Gears = 4, LowRatio = 1.6, HighRatio = 0.85 },
+	},
+	track = {
+		Module = "track",
+		Name = "Track",
+		Mirrorable = true,
+		KeepUp = true,
+		Size = Vector3.new(1.6, 2.4, 10),
+		Axis = "X",
+		Color = Color3.fromRGB(45, 45, 48),
+		Material = Enum.Material.DiamondPlate,
 	},
 	wing = {
 		Module = "wing",
@@ -594,12 +644,12 @@ local blockOrder = {
 	"wedge_beam", "long_wedge_beam", "quarter_round", "half_round",
 }
 local moduleOrder = {
-	"wheel", "engine", "transmission",
+	"wheel", "small_wheel", "offroad_wheel", "slick_wheel", "drift_wheel", "engine", "transmission",
 	"wing", "propeller", "jet", "thruster",
 	"spoiler", "turbo", "handbrake",
 	"spring_soft", "spring_sport", "strut", "servo", "stabilizer",
 	"hinge", "motor", "pivot", "piston", "screw_piston", "slider",
-	"passenger_seat", "rc_receiver", "camera", "hitch",
+	"passenger_seat", "rc_receiver", "camera", "hitch", "track",
 }
 
 Catalog.Items = {}
