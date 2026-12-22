@@ -186,6 +186,11 @@ Items.stabilizer = {
 	ball(0.2, V3(0.5, 0.15, -0.71), RGB(120, 230, 160), Enum.Material.Neon),
 }
 
+-- Cannon: the barrel points out of its front (-Z)
+Items.cannon = {
+	{ Shape = Enum.PartType.Cylinder, Size = Vector3.new(2, 0.6, 0.6), Offset = Vector3.new(0, 0.1, -2.4), Rotation = Vector3.new(0, 90, 0), Color = Color3.fromRGB(40, 42, 50) },
+}
+
 -- Tow hitch (1.2 cube): a neck and a ball on the +Y face. The ball's centre (y = 1.05) is where the drawbar
 -- plugs in, so it matches Config.Hitch.TipOffset
 Items.hitch = {

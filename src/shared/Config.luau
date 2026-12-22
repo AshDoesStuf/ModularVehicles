@@ -25,9 +25,11 @@ Config.Keys = {
     Remote = Enum.KeyCode.P, -- start / stop driving the active vehicle by remote control (it needs an RC Receiver module)
     GridSize = Enum.KeyCode.H, -- build mode: next grid size (hold Shift to switch where the grid is anchored: core / part)
     FreePlace = Enum.KeyCode.LeftAlt, -- build mode: hold to place and move with no grid at all
-    Camera = Enum.KeyCode.O, -- driving: cycle through the vehicle's Camera modules and the normal view
+    Camera = Enum.KeyCode.Home, -- driving: cycle through the vehicle's Camera modules and the normal view
     Boost = Enum.KeyCode.LeftShift, -- needs a Turbo module
     Handbrake = Enum.KeyCode.LeftControl, -- needs a Handbrake module
+    Fire = { Enum.KeyCode.One, Enum.KeyCode.Two, Enum.KeyCode.Three }, -- driving or gunning: hold to fire Cannons
+    Release = { Enum.KeyCode.J, Enum.KeyCode.L, Enum.KeyCode.Quote }, -- driving: fire Release Bolts (each bolt picks one in Properties)
     Hitch = Enum.KeyCode.K, -- driving: couple to / release a trailer (needs a Tow Hitch module; K also nudges parts in build mode, which can't clash)
     KeepRunning = Enum.KeyCode.Semicolon, -- driving: keep the vehicle running (thrust, stabilizer, locked throttle) after you leave it, on / off
     ThrottleLock = Enum.KeyCode.C, -- driving: keep the current throttle without holding W (S or this key again releases it)
@@ -309,6 +311,27 @@ Config.Hitch = {
     Friction = 0, -- (bar only) joint friction torque: raise it to damp trailer sway (0 = swings freely)
     BarThickness = 0.35, -- studs: (bar only) how thick the drawbar looks
     Cooldown = 0.5 -- seconds between couple / release presses
+}
+
+-- Release Bolt, Booster, Warhead and Respawner (see server/Weapons)
+Config.Weapons = {
+    KeyNames = { "J", "L", "'" }, -- what the properties panel shows, in the order of Config.Keys.Release
+    Cooldown = 0.2, -- seconds between release presses
+    EjectSpeed = 15, -- studs/s the released chunk is pushed out of the bolt at
+    BoostAccel = 250, -- studs/s^2 one Booster gives the released chunk (several add up)
+    BoostTime = 1.5, -- seconds a Booster burns
+    ArmDelay = 0.25, -- seconds after release before a Warhead can go off
+    BlastRadius = 8, -- studs
+    BlastDamage = 80, -- at the centre; half of it at the edge
+    FiredLifetime = 15, -- seconds before a released chunk is removed (crash wreckage stays, see Damage.DebrisLimit)
+    FireKeyNames = { "1", "2", "3" }, -- same order as Config.Keys.Fire
+    Reload = 1.2, -- seconds between shots, per cannon
+    ShellSpeed = 250, -- studs/s, on top of the vehicle's own speed
+    ShellGravity = 0.25, -- share of normal gravity: how much shells arc
+    ShellLifetime = 6, -- seconds before a shell that hits nothing is removed
+    ShellRadius = 5, -- studs: blast of a shell
+    ShellDamage = 45, -- at the centre; half of it at the edge
+    RespawnDelay = 8 -- seconds after something on a Respawner is lost
 }
 
 Config.Thruster = {

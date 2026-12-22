@@ -18,6 +18,8 @@ local VehicleSettings = require(script.Parent.VehicleSettings)
 local RiderMass = require(script.Parent.RiderMass)
 local Damage = require(script.Parent.Damage)
 local PvP = require(script.Parent.PvP)
+local Weapons = require(script.Parent.Weapons)
+local Respawn = require(script.Parent.Respawn)
 
 -- parts on a swinging arm pass through the rest of the vehicle (and other arms) but hit the world
 local collision = Config.Collision
@@ -44,3 +46,5 @@ CrewRelay.init()
 RiderMass.init()
 Damage.init()
 PvP.init()
+Weapons.init()
+Respawn.init()

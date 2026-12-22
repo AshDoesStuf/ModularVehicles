@@ -481,6 +481,29 @@ local modules = {
 		Head = ROUND_HEAD,
 		Joint = { Type = "Hinge", Actuator = "Servo", Axis = "X" },
 	},
+	-- a hinge with its axis turned upright: swings left / right and holds where you leave it
+	turntable = {
+		Module = "hinge",
+		Name = "Turntable",
+		Mirrorable = true,
+		Size = Vector3.new(2, 1, 2),
+		Axis = "Y",
+		Color = Color3.fromRGB(100, 110, 150),
+		Material = Enum.Material.Metal,
+		Attributes = { Channel = 1, MinAngle = -180, MaxAngle = 180, Speed = 60 },
+		Head = DISC_HEAD,
+		Joint = { Type = "Hinge", Actuator = "Servo", Axis = "Y" },
+	},
+	cannon = {
+		Module = "cannon",
+		Name = "Cannon",
+		Mirrorable = true,
+		Size = Vector3.new(1.4, 1.4, 3),
+		Axis = "Y",
+		Color = Color3.fromRGB(80, 86, 98),
+		Material = Enum.Material.Metal,
+		Attributes = { FireKey = 1 },
+	},
 	motor = {
 		Module = "motor",
 		Name = "Motor",
@@ -608,6 +631,43 @@ local modules = {
 		-- normal view. Works from a driver seat and by remote control.
 		Attributes = { FieldOfView = 70, Weightless = true },
 	},
+	bolt = {
+		Module = "bolt",
+		Name = "Release Bolt",
+		Mirrorable = true,
+		Size = Vector3.new(2, 1, 2),
+		Axis = "Y",
+		Color = Color3.fromRGB(230, 190, 60),
+		Material = Enum.Material.Metal,
+		Attributes = { Control = 1 },
+	},
+	booster = {
+		Module = "booster",
+		Name = "Booster",
+		Mirrorable = true,
+		Size = Vector3.new(1.4, 1.4, 1.4),
+		Axis = "Y",
+		Color = Color3.fromRGB(235, 120, 60),
+		Material = Enum.Material.Metal,
+	},
+	warhead = {
+		Module = "warhead",
+		Name = "Warhead",
+		Mirrorable = true,
+		Size = Vector3.new(1.6, 1.6, 1.6),
+		Axis = "Y",
+		Color = Color3.fromRGB(200, 60, 60),
+		Material = Enum.Material.Metal,
+	},
+	respawner = {
+		Module = "respawner",
+		Name = "Respawner",
+		Mirrorable = true,
+		Size = Vector3.new(2, 1, 2),
+		Axis = "Y",
+		Color = Color3.fromRGB(80, 200, 190),
+		Material = Enum.Material.Metal,
+	},
 	hitch = {
 		Module = "hitch",
 		Name = "Tow Hitch",
@@ -661,6 +721,7 @@ local moduleOrder = {
 	"spring_soft", "spring_sport", "strut", "servo", "stabilizer",
 	"hinge", "motor", "pivot", "piston", "screw_piston", "slider",
 	"passenger_seat", "rc_receiver", "camera", "hitch", "track", "hoverpad",
+	"bolt", "booster", "warhead", "respawner", "turntable", "cannon",
 }
 
 Catalog.Items = {}

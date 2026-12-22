@@ -16,7 +16,7 @@ local VehicleScan = {}
 VehicleScan.KINDS = {
 	"engine", "transmission", "spring", "servo", "handbrake", "turbo",
 	"wheel", "track", "hoverpad", "stabilizer", "wing", "propeller", "jet", "thruster", "spoiler", "hinge", "motor", "piston",
-	"rc", "camera", "hitch", "passenger", -- no physics behaviour: DriveController / RemoteControl / CameraView / CrewLink read these
+	"rc", "camera", "hitch", "passenger", "bolt", "cannon", -- no physics behaviour: DriveController / RemoteControl / CameraView / CrewLink read these
 }
 
 export type Scan = {

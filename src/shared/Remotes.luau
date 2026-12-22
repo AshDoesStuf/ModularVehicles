@@ -22,6 +22,8 @@ local NAMES = {
 	"TransformVehicle", -- client -> server ("to", Vector3) | ("rotate", degrees) | ("lift", studs)
 	"EnterVehicle", -- client -> server
 	"ResetVehicle", -- client -> server
+	"Release", -- client -> server (vehicle, slot) fires the Release Bolts set to that key (see server/Weapons)
+	"Fire", -- client -> server (vehicle, key) fires the Cannons set to that key (see server/Weapons)
 	"ToggleHitch", -- client -> server (vehicle) couples the vehicle you are driving to a Tow Hitch of yours in range, or lets go if it is coupled
 	"SetKeepRunning", -- client -> server (vehicle, bool) keep the vehicle running after you leave its seat (see server/KeepRunning)
 	"SetVehicleSetting", -- client -> server (vehicle, key, bool) flips one of the vehicle's Settings.Vehicle switches (see server/VehicleSettings)

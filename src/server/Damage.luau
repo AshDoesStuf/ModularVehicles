@@ -202,6 +202,11 @@ function Damage.breakOff(vehicle: Model, part: BasePart): number
 	return #loose
 end
 
+-- Throws these parts off the vehicle as debris. The caller has already cut the welds holding them on.
+function Damage.detach(vehicle: Model, parts: { BasePart })
+	release(vehicle, parts)
+end
+
 -- Puts every damaged part of the vehicle back to full health and returns how many were repaired. Parts that
 -- were destroyed or came off are not brought back.
 function Damage.repair(vehicle: Model): number
@@ -324,6 +329,27 @@ local function onTouched(vehicle: Model, state: State, part: BasePart, other: Ba
 		return
 	end
 	state.contacts[part] = { dir = outward(part, other), time = now }
+end
+
+-- Direct damage (a Warhead). Ignored for a vehicle that isn't being watched (build mode).
+function Damage.hit(vehicle: Model, part: BasePart, amount: number)
+	if states[vehicle] then
+		hurt(vehicle, part, amount)
+	end
+end
+
+-- A part that was added while the vehicle is out (a Respawner put it back)
+function Damage.watchPart(vehicle: Model, part: BasePart)
+	local state = states[vehicle]
+	if not state then
+		return
+	end
+	if part:GetAttribute("Kind") ~= "hingehead" then
+		prepare(part)
+	end
+	table.insert(state.connections, part.Touched:Connect(function(other)
+		onTouched(vehicle, state, part, other)
+	end))
 end
 
 local function startWatching(vehicle: Model)

@@ -79,7 +79,8 @@ end
 local function applyAngleLimits(constraint: HingeConstraint, base: BasePart)
 	local min, max = base:GetAttribute("MinAngle"), base:GetAttribute("MaxAngle")
 	if min and max then
-		constraint.LimitsEnabled = true
+		-- a full circle has no end stops: the servo then takes the short way across +-180
+		constraint.LimitsEnabled = max - min < 360
 		constraint.LowerAngle = min
 		constraint.UpperAngle = max
 	end

@@ -39,7 +39,11 @@ function Hinge.step(ctx, part: BasePart, dt: number)
 	local max = part:GetAttribute("MaxAngle") or 90
 	local speed = part:GetAttribute("Speed") or 60
 
-	state.angle = math.clamp(state.angle + input * speed * dt, min, max)
+	if max - min >= 360 then
+		state.angle = (state.angle + input * speed * dt + 180) % 360 - 180 -- goes round and round
+	else
+		state.angle = math.clamp(state.angle + input * speed * dt, min, max)
+	end
 	constraint.TargetAngle = state.angle
 end
 

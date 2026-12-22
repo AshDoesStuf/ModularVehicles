@@ -138,6 +138,7 @@ local BY_KIND: { [string]: { Spec } } = {
 		{ name = Crew.ATTRIBUTES.thrusters, label = "Run thrusters", type = "boolean", default = false },
 		{ name = Crew.ATTRIBUTES.joints, label = "Move joints", type = "boolean", default = false },
 		{ name = Crew.ATTRIBUTES.hitch, label = "Use hitch", type = "boolean", default = false },
+		{ name = "ControlsWeapons", label = "Fire weapons", type = "boolean", default = false },
 	},
 	rc = { number("Range", "Range (0 = no limit)", 0, 5000, 50, "studs") },
 	camera = { number("FieldOfView", "Field of view", 30, 110, 5, "deg") },
@@ -148,6 +149,12 @@ local BY_KIND: { [string]: { Spec } } = {
 	stabilizer = {
 		number("Strength", "Strength", 0, Config.Stabilizer.MaxStrength, 0.5, "rad/s^2"),
 		number("Damping", "Damping", 0, Config.Stabilizer.MaxDamping, 0.5, "1/s"),
+	},
+	cannon = {
+		{ name = "FireKey", label = "Fire key", type = "integer", min = 1, max = #Config.Keys.Fire, step = 1, channel = true, names = Config.Weapons.FireKeyNames },
+	},
+	bolt = {
+		{ name = "Control", label = "Key", type = "integer", min = 1, max = #Config.Keys.Release, step = 1, channel = true, names = Config.Weapons.KeyNames },
 	},
 	hitch = {
 		flag("Rope", "Rope (off = rigid bar)"),

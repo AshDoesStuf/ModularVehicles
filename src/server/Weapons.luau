@@ -1,0 +1,260 @@
+--[[
+	Weapons
+	Release Bolt: everything that is only held on through the bolt flies off when its key is pressed.
+	Boosters and Warheads in that chunk then come alive. The bolt itself stays on the vehicle.
+]]
+
+local CollectionService = game:GetService("CollectionService")
+local Debris = game:GetService("Debris")
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Vehicles")
+local Config = require(Shared.Config)
+local Drivetrain = require(Shared.Drivetrain)
+local Remotes = require(Shared.Remotes)
+
+local Assembly = require(script.Parent.Assembly)
+local Damage = require(script.Parent.Damage)
+local PvP = require(script.Parent.PvP)
+local VehicleService = require(script.Parent.VehicleService)
+
+local Weapons = {}
+
+local cfg = Config.Weapons
+local lastPress: { [Player]: number } = {}
+
+-- `source` says whose blast it is (PvP), and is removed
+local function detonate(source: BasePart, radius: number?, damage: number?)
+	local position = source.Position
+	local blastRadius = radius or cfg.BlastRadius
+	local blastDamage = damage or cfg.BlastDamage
+
+	-- looks only: no pressure and no broken joints, damage goes through Damage below
+	local explosion = Instance.new("Explosion")
+	explosion.Position = position
+	explosion.BlastRadius = blastRadius
+	explosion.BlastPressure = 0
+	explosion.DestroyJointRadiusPercent = 0
+	explosion.ExplosionType = Enum.ExplosionType.NoCraters
+	explosion.Parent = workspace
+
+	local hits = {}
+	for _, part in workspace:GetPartBoundsInRadius(position, blastRadius) do
+		local vehicle = part.Parent
+		if vehicle and CollectionService:HasTag(vehicle, Config.Tags.Vehicle) and PvP.allows(vehicle, part, source) then
+			table.insert(hits, { vehicle = vehicle, part = part })
+		end
+	end
+	for _, hit in hits do
+		local falloff = math.clamp((hit.part.Position - position).Magnitude / blastRadius, 0, 1)
+		Damage.hit(hit.vehicle, hit.part, blastDamage * (1 - falloff / 2))
+	end
+	source:Destroy()
+end
+
+local function arm(warhead: BasePart, chunk: { BasePart }, launcher: Model)
+	local done = false
+	task.delay(cfg.ArmDelay, function()
+		for _, part in chunk do
+			if part.Parent then
+				part.Touched:Connect(function(other)
+					if done or not warhead.Parent or not other.CanCollide then
+						return
+					end
+					if table.find(chunk, other) or other:IsDescendantOf(launcher) then
+						return
+					end
+					done = true
+					detonate(warhead)
+				end)
+			end
+		end
+	end)
+end
+
+local function boost(booster: BasePart)
+	local root = booster.AssemblyRootPart
+	if not root then
+		return
+	end
+	local attachment = Instance.new("Attachment")
+	attachment.Parent = booster
+	local force = Instance.new("VectorForce")
+	force.Attachment0 = attachment
+	force.RelativeTo = Enum.ActuatorRelativeTo.World
+	force.ApplyAtCenterOfMass = true -- flies straight wherever the booster sits
+	-- pushes toward the face it is mounted on, so put it on the back of the projectile
+	force.Force = -booster.CFrame.UpVector * root.AssemblyMass * cfg.BoostAccel
+		+ Vector3.new(0, root.AssemblyMass * workspace.Gravity, 0) / 2
+	force.Parent = booster
+	Debris:AddItem(force, cfg.BoostTime)
+	Debris:AddItem(attachment, cfg.BoostTime)
+end
+
+local function fire(vehicle: Model, bolt: BasePart)
+	local chunk = Assembly.heldBy(vehicle, bolt)
+	if #chunk == 0 then
+		return
+	end
+	local inChunk = {}
+	for _, part in chunk do
+		inChunk[part] = true
+	end
+	-- cut only between the chunk and the rest, so the chunk stays in one piece
+	for _, weld in vehicle:GetDescendants() do
+		if weld:IsA("WeldConstraint") and (inChunk[weld.Part0] or false) ~= (inChunk[weld.Part1] or false) then
+			weld:Destroy()
+		end
+	end
+
+	local direction = bolt.CFrame.UpVector
+	Damage.mute(vehicle, 0.3)
+	Damage.detach(vehicle, chunk)
+	for _, part in chunk do
+		Debris:AddItem(part, cfg.FiredLifetime)
+	end
+
+	local boosted = {}
+	for _, part in chunk do
+		if part.Parent then
+			local root = part.AssemblyRootPart
+			if root and not boosted[root] then
+				boosted[root] = true
+				pcall(root.SetNetworkOwner, root, nil)
+				root.AssemblyLinearVelocity += direction * cfg.EjectSpeed
+			end
+		end
+	end
+	for _, part in chunk do
+		if part.Parent and part:GetAttribute("Kind") == "booster" then
+			boost(part)
+		elseif part.Parent and part:GetAttribute("Kind") == "warhead" then
+			arm(part, chunk, vehicle)
+		end
+	end
+end
+
+type Shell = { part: BasePart, velocity: Vector3, expires: number, params: RaycastParams }
+local shells: { Shell } = {}
+local readyAt = setmetatable({}, { __mode = "k" }) -- per cannon
+
+local function shoot(vehicle: Model, cannon: BasePart)
+	if os.clock() < (readyAt[cannon] or 0) then
+		return
+	end
+	readyAt[cannon] = os.clock() + cfg.Reload
+	local forward = cannon.CFrame.LookVector
+
+	local shell = Instance.new("Part")
+	shell.Shape = Enum.PartType.Ball
+	shell.Size = Vector3.new(0.7, 0.7, 0.7)
+	shell.Color = Color3.fromRGB(255, 190, 80)
+	shell.Material = Enum.Material.Neon
+	shell.Anchored = true -- moved by hand in stepShells, so it can't pass through things
+	shell.CanCollide = false
+	shell.CanTouch = false
+	shell.CanQuery = false
+	shell.Position = cannon.Position + forward * 3.5
+	shell:SetAttribute("OwnerId", vehicle:GetAttribute("OwnerId"))
+	shell.Parent = workspace
+
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { vehicle }
+	params.RespectCanCollide = true
+	table.insert(shells, {
+		part = shell,
+		velocity = forward * cfg.ShellSpeed + cannon.AssemblyLinearVelocity,
+		expires = os.clock() + cfg.ShellLifetime,
+		params = params,
+	})
+end
+
+local function stepShells(dt: number)
+	for index = #shells, 1, -1 do
+		local shell = shells[index]
+		local part = shell.part
+		if not part.Parent or os.clock() > shell.expires then
+			part:Destroy()
+			table.remove(shells, index)
+			continue
+		end
+		shell.velocity += Vector3.new(0, -workspace.Gravity * cfg.ShellGravity * dt, 0)
+		local move = shell.velocity * dt
+		local result = workspace:Raycast(part.Position, move, shell.params)
+		if result then
+			part.Position = result.Position
+			part.AssemblyLinearVelocity = shell.velocity -- PvP reads it
+			table.remove(shells, index)
+			detonate(part, cfg.ShellRadius, cfg.ShellDamage)
+		else
+			part.Position += move
+		end
+	end
+end
+
+-- The owner fires from the driver's seat or by remote, unless somebody sits in a gunner seat
+local function mayFire(player: Player, vehicle: Model): boolean
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not humanoid or humanoid.Health <= 0 then
+		return false
+	end
+	local gunner = false
+	for _, child in vehicle:GetChildren() do
+		if child:IsA("Seat") and child:GetAttribute("ControlsWeapons") and child.Occupant then
+			if child.Occupant == humanoid then
+				return true
+			end
+			gunner = true
+		end
+	end
+	if gunner or vehicle:GetAttribute("OwnerId") ~= player.UserId then
+		return false
+	end
+	local seat = humanoid.SeatPart
+	return vehicle:GetAttribute("RemoteBy") == player.UserId or (seat ~= nil and seat.Name == "DriverSeat" and seat.Parent == vehicle)
+end
+
+local function onFire(player: Player, vehicle: any, key: any)
+	if typeof(vehicle) ~= "Instance" or not CollectionService:HasTag(vehicle, Config.Tags.Vehicle) then
+		return
+	end
+	if vehicle:GetAttribute("Building") or not mayFire(player, vehicle) then
+		return
+	end
+	for _, cannon in vehicle:GetChildren() do
+		if cannon:GetAttribute("Kind") == "cannon" and (cannon:GetAttribute("FireKey") or 1) == key then
+			shoot(vehicle, cannon)
+		end
+	end
+end
+
+local function onRelease(player: Player, vehicle: any, slot: any)
+	if typeof(vehicle) ~= "Instance" or not table.find(VehicleService.list(player), vehicle) then
+		return
+	end
+	if vehicle:GetAttribute("Building") or os.clock() - (lastPress[player] or 0) < cfg.Cooldown then
+		return
+	end
+	lastPress[player] = os.clock()
+	for _, bolt in vehicle:GetChildren() do
+		if bolt:GetAttribute("Kind") == "bolt" and (bolt:GetAttribute("Control") or 1) == slot then
+			fire(vehicle, bolt)
+		end
+	end
+	Drivetrain.refresh(vehicle)
+end
+
+function Weapons.init()
+	Remotes.Release.OnServerEvent:Connect(onRelease)
+	Remotes.Fire.OnServerEvent:Connect(onFire)
+	RunService.Heartbeat:Connect(stepShells)
+	Players.PlayerRemoving:Connect(function(player)
+		lastPress[player] = nil
+	end)
+end
+
+return Weapons

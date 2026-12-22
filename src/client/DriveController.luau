@@ -175,6 +175,24 @@ local function driveHints(ctx, groups: { number }, used: { [number]: { [string]:
 		end
 	end
 
+	local bolts = {}
+	for _, bolt in modules.bolt do
+		bolts[bolt:GetAttribute("Control") or 1] = true
+	end
+	for slot, key in keys.Release do
+		if bolts[slot] then
+			add(key, `Release {slot}`)
+		end
+	end
+	local cannons = {}
+	for _, cannon in modules.cannon do
+		cannons[cannon:GetAttribute("FireKey") or 1] = true
+	end
+	for slot, key in keys.Fire do
+		if cannons[slot] then
+			add(key, `Fire {slot}`)
+		end
+	end
 	if #modules.hitch > 0 and not crew.hitch then
 		local coupled = false
 		for _, hitch in modules.hitch do
@@ -393,6 +411,8 @@ function DriveController.init()
 			CameraView.cycle()
 		elseif input.KeyCode == keys.Hitch and session.scan and #session.scan.modules.hitch > 0 and not CrewLink.delegated(session.scan).hitch then
 			Remotes.ToggleHitch:FireServer(session.vehicle) -- the server couples or releases (see server/Hitches)
+		elseif table.find(keys.Release, input.KeyCode) then
+			Remotes.Release:FireServer(session.vehicle, table.find(keys.Release, input.KeyCode))
 		elseif input.KeyCode == keys.GroupMode then
 			Groups.toggle()
 		elseif input.KeyCode == keys.GroupPrev then
