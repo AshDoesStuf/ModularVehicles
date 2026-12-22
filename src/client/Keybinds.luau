@@ -1,6 +1,8 @@
 --[[
 	Keybinds
-	The player's own thruster keys. They start as the numpad keys in Config.Thruster.Keys and can be
+	The player's own keys: thruster slots, and every driving and build action.
+
+	Thruster keys They start as the numpad keys in Config.Thruster.Keys and can be
 	changed in the Settings menu (see KeybindsSection). The server keeps them between sessions (see
 	server/KeybindStore).
 
@@ -27,7 +29,7 @@ local defaultNames = table.clone(names)
 Keybinds.Count = math.min(#keys, Config.Channels.Count)
 
 Keybinds.revision = 0 -- goes up on every change, so a menu knows when to redraw
-Keybinds.capturing = nil :: number? -- the slot waiting for a key press, if any
+Keybinds.capturing = nil :: any -- the thruster slot or action id waiting for a key press, if any
 
 -- Keys that can't be bound: the seat uses them to drive and to get out
 local RESERVED = {
@@ -40,32 +42,123 @@ local RESERVED = {
 	[Enum.KeyCode.Left] = true,
 	[Enum.KeyCode.Right] = true,
 	[Enum.KeyCode.Space] = true,
+	-- Roblox's own: camera zoom, the menu and chat
+	[Enum.KeyCode.I] = true,
+	[Enum.KeyCode.O] = true,
+	[Enum.KeyCode.Escape] = true,
+	[Enum.KeyCode.Slash] = true,
 }
 
--- The other controls that are live while driving, as { Config.Keys entry, what to call it }
-local DRIVING = {
-	{ "Enter", "enter vehicle" },
-	{ "Reset", "flip upright" },
-	{ "Garage", "Garage" },
-	{ "Settings", "Settings" },
-	{ "Remote", "remote control" },
-	{ "Camera", "camera" },
-	{ "Boost", "boost" },
-	{ "Handbrake", "handbrake" },
-	{ "Hitch", "hitch" },
-	{ "KeepRunning", "keep running" },
-	{ "ThrottleLock", "throttle lock" },
-	{ "NoseUp", "pitch" },
-	{ "NoseDown", "pitch" },
-	{ "YawLeft", "yaw" },
-	{ "YawRight", "yaw" },
-	{ "GroupMode", "group mode" },
-	{ "GroupPrev", "select group" },
-	{ "GroupNext", "select group" },
-}
+-- Every rebindable action. `path` leads to the key inside Config (which each reader looks up when it
+-- needs it, so writing there is enough). `drive` / `build` say when the key is live, for clash warnings.
+local Actions = {}
+local byId = {}
+
+local function action(section: string, label: string, path: { any }, drive: boolean, build: boolean)
+	local owner: any = Config
+	for index = 1, #path - 1 do
+		owner = owner[path[index]]
+	end
+	local field = path[#path]
+	local entry = {
+		id = table.concat(path, "."),
+		section = section,
+		label = label,
+		owner = owner,
+		field = field,
+		default = owner[field],
+		drive = drive,
+		build = build,
+	}
+	table.insert(Actions, entry)
+	byId[entry.id] = entry
+end
+
+local function general(name: string, label: string)
+	action("general", label, { "Keys", name }, true, true)
+end
+local function driving(name: string, label: string)
+	action("driving", label, { "Keys", name }, true, false)
+end
+local function building(name: string, label: string)
+	action("build", label, { "Keys", name }, false, true)
+end
+
+general("Build", "Build mode")
+general("Enter", "Enter vehicle")
+general("Reset", "Flip upright")
+general("Garage", "Garage")
+general("Settings", "Settings")
+driving("Remote", "Remote control")
+driving("Camera", "Camera view")
+driving("Boost", "Boost")
+driving("Handbrake", "Handbrake")
+driving("Hitch", "Tow hitch")
+driving("KeepRunning", "Keep running")
+driving("ThrottleLock", "Throttle lock")
+driving("NoseUp", "Nose up")
+driving("NoseDown", "Nose down")
+driving("YawLeft", "Yaw left")
+driving("YawRight", "Yaw right")
+driving("GroupMode", "Group mode")
+driving("GroupPrev", "Previous group")
+driving("GroupNext", "Next group")
+for group = 1, #Config.Keys.Hinge do
+	action("driving", `Joint group {group} +`, { "Keys", "Hinge", group, 1 }, true, false)
+	action("driving", `Joint group {group} -`, { "Keys", "Hinge", group, 2 }, true, false)
+end
+for slot = 1, #Config.Keys.Fire do
+	action("driving", `Cannon key {slot}`, { "Keys", "Fire", slot }, true, false)
+end
+for slot = 1, #Config.Keys.Release do
+	action("driving", `Release bolt {slot}`, { "Keys", "Release", slot }, true, false)
+end
+action("general", "Sprint (on foot)", { "Sprint", "Key" }, false, false)
+
+building("GridSize", "Grid size")
+building("FreePlace", "Free place (hold)")
+building("TurnPart", "Turn part")
+building("Mirror", "Mirror")
+building("EditMode", "Resize / rotate")
+building("RotateLeft", "Rotate left")
+building("RotateRight", "Rotate right")
+building("Raise", "Raise")
+building("Lower", "Lower")
+building("ScaleUp", "Scale up")
+building("ScaleDown", "Scale down")
+building("NudgeLeft", "Nudge left")
+building("NudgeRight", "Nudge right")
+building("NudgeAway", "Nudge away")
+building("NudgeToward", "Nudge toward")
+for _, state in { "build", "edit", "wheels", "move", "groups", "props" } do
+	action("build", `{state:gsub("^%l", string.upper)} tab`, { "Keys", "States", state }, false, true)
+end
+
+Keybinds.Actions = Actions
+
+local listeners: { () -> () } = {}
+-- Runs `callback` now and after every change (for text that is only written once)
+function Keybinds.onChanged(callback: () -> ())
+	table.insert(listeners, callback)
+	callback()
+end
+
+local function nameList()
+	-- the Properties panel names Cannon and Release Bolt keys from these lists
+	for _, pair in { { Config.Keys.Fire, Config.Weapons.FireKeyNames }, { Config.Keys.Release, Config.Weapons.KeyNames } } do
+		for slot, key in pair[1] do
+			local text = UserInputService:GetStringForKeyCode(key)
+			pair[2][slot] = if text:match("%S") then text:upper() else key.Name
+		end
+	end
+end
 
 local function changed()
 	Keybinds.revision += 1
+	nameList()
+	for _, callback in listeners do
+		callback()
+	end
 end
 
 local touched = false -- the player changed a key this session, so a late answer must not undo it
@@ -76,7 +169,15 @@ local function save()
 	for slot, key in keys do
 		list[slot] = key.Name
 	end
-	Remotes.SaveKeybinds:FireServer(list)
+	-- only what differs from the default, so a later change of a default still reaches the player
+	local custom = {}
+	for _, entry in Actions do
+		local key = entry.owner[entry.field]
+		if key ~= entry.default then
+			custom[entry.id] = key.Name
+		end
+	end
+	Remotes.SaveKeybinds:FireServer(list, custom)
 end
 
 local function nameOf(key: Enum.KeyCode): string
@@ -93,17 +194,18 @@ function Keybinds.name(slot: number): string
 	return names[slot]
 end
 
+local function addUnique(list: { string }, text: string)
+	if not table.find(list, text) then
+		table.insert(list, text)
+	end
+end
+
 -- What else this key does while driving, or nil
 function Keybinds.conflict(key: Enum.KeyCode): string?
 	local found = {}
-	for _, entry in DRIVING do
-		if Config.Keys[entry[1]] == key and not table.find(found, entry[2]) then
-			table.insert(found, entry[2])
-		end
-	end
-	for group, pair in Config.Keys.Hinge do
-		if table.find(pair, key) then
-			table.insert(found, `joint group {group}`)
+	for _, entry in Actions do
+		if entry.drive and entry.owner[entry.field] == key then
+			addUnique(found, entry.label)
 		end
 	end
 	return if #found > 0 then table.concat(found, ", ") else nil
@@ -111,6 +213,46 @@ end
 
 function Keybinds.conflictOf(slot: number): string?
 	return Keybinds.conflict(keys[slot])
+end
+
+function Keybinds.actionName(id: string): string
+	local entry = byId[id]
+	return nameOf(entry.owner[entry.field])
+end
+
+-- Other actions (and thruster slots) on the same key that are live at the same time
+function Keybinds.actionConflict(id: string): string?
+	local mine = byId[id]
+	local key = mine.owner[mine.field]
+	local found = {}
+	for _, entry in Actions do
+		if entry ~= mine and entry.owner[entry.field] == key and ((entry.drive and mine.drive) or (entry.build and mine.build)) then
+			addUnique(found, entry.label)
+		end
+	end
+	if mine.drive and table.find(keys, key) then
+		addUnique(found, "a thruster")
+	end
+	return if #found > 0 then table.concat(found, ", ") else nil
+end
+
+function Keybinds.setAction(id: string, key: Enum.KeyCode): boolean
+	if key == Enum.KeyCode.Unknown or RESERVED[key] then
+		return false
+	end
+	local entry = byId[id]
+	entry.owner[entry.field] = key
+	changed()
+	save()
+	return true
+end
+
+function Keybinds.resetActions()
+	for _, entry in Actions do
+		entry.owner[entry.field] = entry.default
+	end
+	changed()
+	save()
 end
 
 -- Binds `key` to `slot`. A slot that already had that key gets this slot's old one, so two slots
@@ -139,6 +281,19 @@ end
 
 -- Puts saved keys in place. All or nothing: a list with an unknown, reserved or repeated key is
 -- ignored, so the defaults stay.
+local function applyActions(saved: { [string]: string }?)
+	for id, name in saved or {} do
+		local entry = byId[id]
+		local found, key = pcall(function()
+			return (Enum.KeyCode :: any)[name]
+		end)
+		if entry and found and key and key ~= Enum.KeyCode.Unknown and not RESERVED[key] then
+			entry.owner[entry.field] = key
+		end
+	end
+	changed()
+end
+
 local function apply(saved: { string })
 	local loaded = {}
 	for slot = 1, #keys do
@@ -159,15 +314,16 @@ end
 
 -- Asks the server for the saved keys
 function Keybinds.init()
-	Remotes.KeybindsLoaded.OnClientEvent:Connect(function(saved)
+	Remotes.KeybindsLoaded.OnClientEvent:Connect(function(saved, custom)
 		if not touched then
+			applyActions(custom)
 			apply(saved)
 		end
 	end)
 	Remotes.RequestKeybinds:FireServer()
 end
 
-function Keybinds.setCapturing(slot: number?)
+function Keybinds.setCapturing(slot: any)
 	if Keybinds.capturing ~= slot then
 		Keybinds.capturing = slot
 		changed()

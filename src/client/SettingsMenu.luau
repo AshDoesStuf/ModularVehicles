@@ -28,6 +28,7 @@ local Settings = require(Shared.Settings)
 local HUD = require(script.Parent.HUD)
 local Hints = require(script.Parent.Hints)
 local Keybinds = require(script.Parent.Keybinds)
+local Modal = require(script.Parent.Modal)
 local KeybindsSection = require(script.Parent.KeybindsSection)
 local Panels = require(script.Parent.Panels)
 local Sprint = require(script.Parent.Sprint)
@@ -244,17 +245,21 @@ function SettingsMenu.init()
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "VehicleSettings"
 	gui.ResetOnSpawn = false
+	gui.DisplayOrder = 11 -- the button stays above the menus (see Modal)
 	gui.Parent = player:WaitForChild("PlayerGui")
 
 	-- right under the Garage button (110 x 28, 12 from the top and right edges)
-	makeButton(
+	local openButton = makeButton(
 		gui,
-		`Settings [{UserInputService:GetStringForKeyCode(Config.Keys.Settings)}]`,
+		"Settings",
 		PANEL,
 		SettingsMenu.toggle,
 		UDim2.new(0, 110, 0, 28)
-	).Position =
-		UDim2.new(1, -122, 0, 46)
+	)
+	openButton.Position = UDim2.new(1, -122, 0, 46)
+	Keybinds.onChanged(function()
+		openButton.Text = `Settings [{UserInputService:GetStringForKeyCode(Config.Keys.Settings)}]`
+	end)
 
 	-- same place and size as the Garage panel (Panels keeps the two from being open at once)
 	panel = Instance.new("ScrollingFrame")
@@ -282,6 +287,12 @@ function SettingsMenu.init()
 	content.BackgroundTransparency = 1
 	listLayout(content)
 	content.Parent = panel
+
+	local body = Modal.wrap(panel, "Settings", function()
+		setOpen(false)
+	end)
+
+	content.Parent = body
 
 	Panels.register("settings", function()
 		setOpen(false)

@@ -15,6 +15,7 @@ local KeybindsSection = {}
 local ACTION_NAME = "VehicleRebindKey"
 
 local NORMAL = Color3.fromRGB(48, 52, 64)
+local SECTION = Color3.fromRGB(92, 74, 140) -- fold-out headers, so they stand apart from the keys under them
 local WAITING = Color3.fromRGB(70, 130, 220)
 local HEADER = Color3.fromRGB(200, 205, 215)
 local HINT = Color3.fromRGB(140, 148, 165)
@@ -60,7 +61,8 @@ local function onKey(_, state: Enum.UserInputState, input: InputObject)
 	local slot = Keybinds.capturing
 	if slot and state == Enum.UserInputState.Begin then
 		-- a reserved key is ignored: keep waiting for another
-		if input.KeyCode == Enum.KeyCode.Backspace or Keybinds.set(slot, input.KeyCode) then
+		local set = if type(slot) == "string" then Keybinds.setAction else Keybinds.set
+		if input.KeyCode == Enum.KeyCode.Backspace or set(slot, input.KeyCode) then
 			Keybinds.setCapturing(nil)
 			-- unbind after this press has been dealt with, so nothing else reacts to it
 			task.defer(function()
@@ -73,7 +75,7 @@ local function onKey(_, state: Enum.UserInputState, input: InputObject)
 	return Enum.ContextActionResult.Sink
 end
 
-local function capture(slot: number)
+local function capture(slot: any)
 	Keybinds.setCapturing(slot)
 	ContextActionService:BindActionAtPriority(
 		ACTION_NAME,
@@ -84,13 +86,61 @@ local function capture(slot: number)
 	)
 end
 
+local SECTIONS = { { "general", "GENERAL KEYS" }, { "driving", "DRIVING KEYS" }, { "build", "BUILD MODE KEYS" } }
+local open: { [string]: boolean } = {}
+
+local function renderActions(parent: Instance, order: number)
+	for _, section in SECTIONS do
+		local id, title = section[1], section[2]
+		button(parent, order, `{title} {if open[id] then "-" else "+"}`, SECTION, function()
+			open[id] = not open[id]
+			KeybindsSection.cancel()
+			Keybinds.revision += 1
+		end)
+		order += 1
+		if not open[id] then
+			continue
+		end
+		for _, entry in Keybinds.Actions do
+			if entry.section ~= id then
+				continue
+			end
+			local waiting = Keybinds.capturing == entry.id
+			local item = button(
+				parent,
+				order,
+				`{entry.label}: {if waiting then "press a key..." else Keybinds.actionName(entry.id)}`,
+				if waiting then WAITING else NORMAL,
+				function()
+					if Keybinds.capturing == entry.id then
+						KeybindsSection.cancel()
+					else
+						capture(entry.id)
+					end
+				end
+			)
+			item.Size = UDim2.new(0.92, 0, 0, 26) -- narrower than the header: reads as belonging to it
+			order += 1
+			local conflict = Keybinds.actionConflict(entry.id)
+			if conflict then
+				label(parent, order, `Same key as: {conflict}`, WARNING)
+				order += 1
+			end
+		end
+	end
+	button(parent, order, "Reset these to defaults", NORMAL, function()
+		KeybindsSection.cancel()
+		Keybinds.resetActions()
+	end)
+end
+
 -- Adds the section to the menu, using layout orders from `order` upwards
 function KeybindsSection.render(parent: Instance, order: number)
 	label(parent, order, "THRUSTER KEYS", HEADER, Enum.Font.GothamBold)
 	label(
 		parent,
 		order + 1,
-		"Click a slot, then press a key (Backspace cancels). WASD, arrows and Space are taken by the seat. A key another slot has is swapped over. Saved for next time.",
+		"Click a slot, then press a key (Backspace cancels). WASD, arrows, Space, I, O, / and Esc are taken. A key another slot has is swapped over. Saved for next time.",
 		HINT
 	)
 
@@ -124,6 +174,7 @@ function KeybindsSection.render(parent: Instance, order: number)
 		KeybindsSection.cancel()
 		Keybinds.reset()
 	end)
+	renderActions(parent, nextOrder + 1)
 end
 
 return KeybindsSection

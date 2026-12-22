@@ -17,6 +17,8 @@ local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Vehicles")
 local Catalog = require(Shared.Catalog)
 local Config = require(Shared.Config)
+local Keybinds = require(script.Parent.Keybinds)
+local Modal = require(script.Parent.Modal)
 local Remotes = require(Shared.Remotes)
 
 local Panels = require(script.Parent.Panels)
@@ -239,10 +241,14 @@ function Garage.init()
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "VehicleGarage"
 	gui.ResetOnSpawn = false
+	gui.DisplayOrder = 11 -- the button stays above the menus (see Modal)
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 
-	makeButton(gui, `Garage [{UserInputService:GetStringForKeyCode(Config.Keys.Garage)}]`, PANEL, Garage.toggle, UDim2.new(0, 110, 0, 28)).Position =
-		UDim2.new(1, -122, 0, 12)
+	local openButton = makeButton(gui, "Garage", PANEL, Garage.toggle, UDim2.new(0, 110, 0, 28))
+	openButton.Position = UDim2.new(1, -122, 0, 12)
+	Keybinds.onChanged(function()
+		openButton.Text = `Garage [{UserInputService:GetStringForKeyCode(Config.Keys.Garage)}]`
+	end)
 
 	panel = Instance.new("ScrollingFrame")
 	panel.Name = "Panel"
@@ -262,34 +268,38 @@ function Garage.init()
 	padding.PaddingTop, padding.PaddingBottom = UDim.new(0, 8), UDim.new(0, 8)
 	padding.PaddingLeft, padding.PaddingRight = UDim.new(0, 8), UDim.new(0, 8)
 	padding.Parent = panel
-	listLayout(panel)
+	local body = Modal.wrap(panel, "Garage", function()
+		setOpen(false)
+	end)
 	Panels.register("garage", function()
 		panel.Visible = false
 	end)
 
+	listLayout(body)
+
 	-- your vehicles
-	vehicleHeader = makeHeader(panel, "YOUR VEHICLES", 1)
+	vehicleHeader = makeHeader(body, "YOUR VEHICLES", 1)
 	vehicleList = Instance.new("Frame")
 	vehicleList.Size = UDim2.new(1, 0, 0, 0)
 	vehicleList.AutomaticSize = Enum.AutomaticSize.Y
 	vehicleList.BackgroundTransparency = 1
 	vehicleList.LayoutOrder = 2
 	listLayout(vehicleList)
-	vehicleList.Parent = panel
+	vehicleList.Parent = body
 	makeLabel(
-		panel,
+		body,
 		`Click one to work on it. RC (vehicles with an RC Receiver module) drives it by remote control [{UserInputService:GetStringForKeyCode(Config.Keys.Remote)}], x deletes it.`,
 		3
 	)
 
 	-- a new vehicle
-	makeHeader(panel, "NEW VEHICLE", 4)
+	makeHeader(body, "NEW VEHICLE", 4)
 	local bodies = Instance.new("Frame")
 	bodies.Size = UDim2.new(1, 0, 0, 28)
 	bodies.BackgroundTransparency = 1
 	bodies.LayoutOrder = 5
 	listLayout(bodies, true)
-	bodies.Parent = panel
+	bodies.Parent = body
 	local ids = table.clone(BODY_ORDER)
 	local known = {}
 	for _, id in ids do
@@ -312,20 +322,20 @@ function Garage.init()
 			end, UDim2.new(width, -4, 1, 0))
 		end
 	end
-	seatButton = makeButton(panel, "", NORMAL, function()
+	seatButton = makeButton(body, "", NORMAL, function()
 		wantSeat = not wantSeat
 		renderSelectors()
 	end)
 	seatButton.LayoutOrder = 6
-	spawnButton = makeButton(panel, "Spawn vehicle", ACTION, function()
+	spawnButton = makeButton(body, "Spawn vehicle", ACTION, function()
 		-- replace = false: this adds a vehicle instead of swapping the active one for it
 		Remotes.SpawnBody:FireServer(selectedBody, wantSeat, false)
 	end)
 	spawnButton.LayoutOrder = 7
 
 	-- blueprints
-	blueprintHeader = makeHeader(panel, "BLUEPRINTS", 8)
-	makeLabel(panel, "Build mode [B] only. Saves the active vehicle; click a blueprint to spawn it.", 9)
+	blueprintHeader = makeHeader(body, "BLUEPRINTS", 8)
+	makeLabel(body, "Build mode [B] only. Saves the active vehicle; click a blueprint to spawn it.", 9)
 	nameBox = Instance.new("TextBox")
 	nameBox.Size = UDim2.new(1, 0, 0, 28)
 	nameBox.BackgroundColor3 = NORMAL
@@ -339,8 +349,8 @@ function Garage.init()
 	nameBox.ClearTextOnFocus = false
 	nameBox.LayoutOrder = 10
 	round(nameBox, 6)
-	nameBox.Parent = panel
-	local saveButton = makeButton(panel, "Save active vehicle", ACTION, function()
+	nameBox.Parent = body
+	local saveButton = makeButton(body, "Save active vehicle", ACTION, function()
 		Remotes.SaveBlueprint:FireServer(nameBox.Text)
 	end)
 	saveButton.LayoutOrder = 11
@@ -350,8 +360,8 @@ function Garage.init()
 	blueprintList.BackgroundTransparency = 1
 	blueprintList.LayoutOrder = 12
 	listLayout(blueprintList)
-	blueprintList.Parent = panel
-	notice = makeLabel(panel, "", 13, Color3.fromRGB(230, 170, 90))
+	blueprintList.Parent = body
+	notice = makeLabel(body, "", 13, Color3.fromRGB(230, 170, 90))
 
 	renderSelectors()
 	render()

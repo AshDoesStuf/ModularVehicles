@@ -13,6 +13,7 @@ local Shared = ReplicatedStorage:WaitForChild("Vehicles")
 local Config = require(Shared.Config)
 local Remotes = require(Shared.Remotes)
 
+local Keybinds = require(script.Parent.Keybinds)
 local RemoteControl = require(script.Parent.RemoteControl)
 
 local Gunner = {}
@@ -32,7 +33,7 @@ function Gunner.init()
 		while true do
 			task.wait(0.15)
 			local target = vehicle()
-			if not target or UserInputService:GetFocusedTextBox() then
+			if not target or Keybinds.capturing or UserInputService:GetFocusedTextBox() then
 				continue
 			end
 			for slot, key in Config.Keys.Fire do

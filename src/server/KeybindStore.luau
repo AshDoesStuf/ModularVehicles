@@ -27,6 +27,7 @@ local MAX_NAME = 40 -- characters: longer than any KeyCode name
 
 type Entry = {
 	keys: { string }?, -- nil: nothing saved
+	actions: { [string]: string }?, -- action id -> key name
 	loading: boolean,
 	saving: boolean,
 	dirty: boolean,
@@ -64,10 +65,27 @@ local function sanitize(list: any): { string }?
 	return copy
 end
 
+local function sanitizeActions(map: any): { [string]: string }
+	local copy, count = {}, 0
+	if type(map) ~= "table" then
+		return copy
+	end
+	for id, name in map do
+		if count >= 100 then
+			break
+		end
+		if type(id) == "string" and #id <= MAX_NAME and type(name) == "string" and #name <= MAX_NAME then
+			copy[id] = name
+			count += 1
+		end
+	end
+	return copy
+end
+
 local function entryOf(player: Player): Entry
 	local entry = entries[player]
 	if not entry then
-		entry = { keys = nil, loading = false, saving = false, dirty = false }
+		entry = { keys = nil, actions = nil, loading = false, saving = false, dirty = false }
 		entries[player] = entry
 	end
 	return entry
@@ -89,10 +107,11 @@ local function onRequest(player: Player)
 		elseif not entry.keys and type(result) == "table" then
 			-- (keys set while we were reading are newer than what was read)
 			entry.keys = sanitize(result.keys)
+			entry.actions = sanitizeActions(result.actions)
 		end
 	end
 	if entry.keys and player.Parent then
-		Remotes.KeybindsLoaded:FireClient(player, entry.keys)
+		Remotes.KeybindsLoaded:FireClient(player, entry.keys, entry.actions)
 	end
 end
 
@@ -111,7 +130,7 @@ local function flush(player: Player, entry: Entry)
 		repeat
 			entry.dirty = false
 			local success, err = pcall(function()
-				(store :: DataStore):SetAsync(keyOf(player), { v = 1, keys = entry.keys })
+				(store :: DataStore):SetAsync(keyOf(player), { v = 1, keys = entry.keys, actions = entry.actions })
 			end)
 			if not success then
 				warn(`[ModularVehicles] could not save {player.Name}'s key bindings: {err}`)
@@ -125,13 +144,14 @@ local function flush(player: Player, entry: Entry)
 	end)
 end
 
-local function onSave(player: Player, list: any)
+local function onSave(player: Player, list: any, actions: any)
 	local keys = sanitize(list)
 	if not keys then
 		return
 	end
 	local entry = entryOf(player)
 	entry.keys = keys
+	entry.actions = sanitizeActions(actions)
 	flush(player, entry)
 end
 
