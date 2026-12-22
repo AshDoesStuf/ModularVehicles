@@ -7,6 +7,8 @@
 	points away from the surface; its X and Z axes lie flat on it.
 ]]
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
 local Config = require(script.Parent.Config)
 local Catalog = require(script.Parent.Catalog)
 local Models = require(script.Parent.Models)
@@ -90,16 +92,24 @@ end
 
 function ModuleFactory.create(itemId: string, asGhost: boolean): BasePart
 	local def = Catalog.Items[itemId]
-	-- `Class` lets an item be a different kind of part (a Seat); ghosts are always plain Parts
-	local part = Instance.new(if def.Class and not asGhost then def.Class else "Part") :: Part
+	-- `Class` lets an item be a different kind of part (a Seat, a wedge); a seat's ghost is a plain Part.
+	-- A `Union` item is cloned from the solid the server made (see ShapeTemplates).
+	local folder = def.Union and ReplicatedStorage:FindFirstChild("VehicleShapes")
+	local template = folder and folder:FindFirstChild(itemId)
+	local className = if def.Class and not (asGhost and def.Class == "Seat") then def.Class else "Part"
+	local part = (if template then template:Clone() else Instance.new(className)) :: Part
 	part.Name = (def.Name:gsub(" ", ""))
-	part.TopSurface = Enum.SurfaceType.Smooth
-	part.BottomSurface = Enum.SurfaceType.Smooth
+	if not template then
+		part.TopSurface = Enum.SurfaceType.Smooth
+		part.BottomSurface = Enum.SurfaceType.Smooth
+	end
 
 	if def.Shape then
 		part.Shape = def.Shape
 	end
-	part.Size = def.Size
+	if not template then
+		part.Size = def.Size
+	end
 	part.Color = def.Color
 	part.Material = def.Material or Enum.Material.SmoothPlastic
 

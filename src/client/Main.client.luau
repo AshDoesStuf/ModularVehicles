@@ -3,6 +3,7 @@
 ]]
 
 local BuildController = require(script.Parent.BuildController)
+local CrewOperator = require(script.Parent.CrewOperator)
 local DriveController = require(script.Parent.DriveController)
 local Sprint = require(script.Parent.Sprint)
 local StandingLoad = require(script.Parent.StandingLoad)
@@ -12,6 +13,7 @@ local DamageVisuals = require(script.Parent.DamageVisuals)
 
 BuildController.init()
 DriveController.init()
+CrewOperator.init()
 Sprint.init()
 StandingLoad.init()
 WheelVisuals.init()

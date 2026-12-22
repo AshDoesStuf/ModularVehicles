@@ -12,6 +12,7 @@
 local Players = game:GetService("Players")
 
 local Propeller = require(script.Parent.Behaviors.Propeller)
+local Hints = require(script.Parent.Hints)
 
 local HUD = {}
 
@@ -108,6 +109,8 @@ function HUD.update(ctx)
 	if not gui then
 		build()
 	end
+	-- stay above the hint bar, which gets taller when it wraps (16 margin + the bar + 8 gap)
+	frame.Position = UDim2.new(0.5, 0, 1, -(16 + math.max(Hints.middleHeight(), 40) + 8))
 	gui.Enabled = not hidden
 	speedLabel.Text = `{math.floor(ctx.speed + 0.5)} studs/s`
 

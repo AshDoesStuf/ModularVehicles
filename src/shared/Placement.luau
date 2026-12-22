@@ -20,6 +20,7 @@ local Catalog = require(script.Parent.Catalog)
 local Config = require(script.Parent.Config)
 local Grid = require(script.Parent.Grid)
 local ModuleFactory = require(script.Parent.ModuleFactory)
+local Shapes = require(script.Parent.Shapes)
 
 local Placement = {}
 
@@ -54,7 +55,12 @@ local function blockPoses(itemId: string): { CFrame }
 	if cached then
 		return cached
 	end
-	local size = Catalog.Items[itemId].Size
+	local def = Catalog.Items[itemId]
+	if def.Module == "shape" then
+		posesCache[itemId] = Shapes.poses(def)
+		return posesCache[itemId]
+	end
+	local size = def.Size
 	local list, seen = {}, {}
 	for _, pose in POSES do
 		local turned = turnedSize(pose, size)
@@ -71,7 +77,7 @@ end
 -- How many different ways round the item can be put down (what the turn key cycles through)
 function Placement.turnCount(itemId: string): number
 	local def = Catalog.Items[itemId]
-	if def and def.Module == "block" then
+	if def and (def.Module == "block" or def.Module == "shape") then
 		return #blockPoses(itemId)
 	end
 	return 4 -- modules only spin on the face: their behaviours rely on their own axes
@@ -137,6 +143,14 @@ function Placement.resolve(
 		return invalid("Can't attach to a round part")
 	end
 
+	-- a slope has no grid face to sit on
+	if hitKind == "shape" then
+		local direction = body.CFrame:VectorToObjectSpace(hitNormal)
+		if math.max(math.abs(direction.X), math.abs(direction.Y), math.abs(direction.Z)) < 0.99 then
+			return invalid("Can't attach to a slope")
+		end
+	end
+
 	-- everything below happens in the core's own space, where the grid axes are X / Y / Z
 	local core = body.CFrame
 	local normalAxis, normal = Grid.dominant(core:VectorToObjectSpace(hitNormal))
@@ -157,7 +171,7 @@ function Placement.resolve(
 		forward = Vector3.yAxis - normal * Vector3.yAxis:Dot(normal)
 	end
 	forward = forward.Unit
-	local isBlock = def.Module == "block"
+	local isBlock = def.Module == "block" or def.Module == "shape"
 	local turn = math.floor(turns or 0)
 	local pose = CFrame.new() -- how a block sits on the face (blocks only)
 	local spin = 0

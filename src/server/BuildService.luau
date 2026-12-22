@@ -161,7 +161,7 @@ local function onPlace(
 	end
 
 	for _, copy in copies do
-		local copyOk, copyReason = Assembly.place(vehicle, itemId, copy.host, copy.position, copy.normal, turns, snap)
+		local copyOk, copyReason = Assembly.place(vehicle, itemId, copy.host, copy.position, copy.normal, copy.turns, snap)
 		if not copyOk then
 			notify(player, "Mirror: " .. (copyReason or "can't place"))
 		end

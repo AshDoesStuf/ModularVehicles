@@ -28,6 +28,7 @@
 
 local Catalog = require(script.Parent.Catalog)
 local Config = require(script.Parent.Config)
+local Crew = require(script.Parent.Crew)
 
 local Properties = {}
 
@@ -132,6 +133,11 @@ local BY_KIND: { [string]: { Spec } } = {
 	spring = {
 		number("TravelBonus", "Travel", -1, 3, 0.1, "studs"),
 		number("DampingBonus", "Damping", -0.5, 1, 0.05),
+	},
+	passenger = { -- co-op seat: what its sitter controls instead of the driver (see Crew)
+		{ name = Crew.ATTRIBUTES.thrusters, label = "Run thrusters", type = "boolean", default = false },
+		{ name = Crew.ATTRIBUTES.joints, label = "Move joints", type = "boolean", default = false },
+		{ name = Crew.ATTRIBUTES.hitch, label = "Use hitch", type = "boolean", default = false },
 	},
 	rc = { number("Range", "Range (0 = no limit)", 0, 5000, 50, "studs") },
 	camera = { number("FieldOfView", "Field of view", 30, 110, 5, "deg") },

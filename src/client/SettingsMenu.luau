@@ -27,6 +27,8 @@ local Settings = require(Shared.Settings)
 
 local HUD = require(script.Parent.HUD)
 local Hints = require(script.Parent.Hints)
+local Keybinds = require(script.Parent.Keybinds)
+local KeybindsSection = require(script.Parent.KeybindsSection)
 local Panels = require(script.Parent.Panels)
 local Sprint = require(script.Parent.Sprint)
 local VehicleEffects = require(script.Parent.VehicleEffects)
@@ -163,6 +165,7 @@ local function snapshot(vehicle: Model?): string
 	for _, setting in Settings.Client do
 		table.insert(parts, tostring(clientValues[setting.key]))
 	end
+	table.insert(parts, tostring(Keybinds.revision))
 	return table.concat(parts, "|")
 end
 
@@ -217,6 +220,8 @@ local function render()
 		end)
 	end
 	makeLabel(content, "Your own switches last until you leave the game.", base + #Settings.Client + 1)
+
+	KeybindsSection.render(content, base + #Settings.Client + 2)
 end
 
 local function setOpen(open: boolean)
@@ -224,6 +229,8 @@ local function setOpen(open: boolean)
 	if open then
 		Panels.opened("settings")
 		render()
+	else
+		KeybindsSection.cancel()
 	end
 end
 
@@ -232,12 +239,14 @@ function SettingsMenu.toggle()
 end
 
 function SettingsMenu.init()
+	Keybinds.init()
+
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "VehicleSettings"
 	gui.ResetOnSpawn = false
 	gui.Parent = player:WaitForChild("PlayerGui")
 
-	-- right next to the Garage button (110 wide, 12 from the edge): 12 to its left
+	-- right under the Garage button (110 x 28, 12 from the top and right edges)
 	makeButton(
 		gui,
 		`Settings [{UserInputService:GetStringForKeyCode(Config.Keys.Settings)}]`,
@@ -245,13 +254,13 @@ function SettingsMenu.init()
 		SettingsMenu.toggle,
 		UDim2.new(0, 110, 0, 28)
 	).Position =
-		UDim2.new(1, -244, 0, 12)
+		UDim2.new(1, -122, 0, 46)
 
 	-- same place and size as the Garage panel (Panels keeps the two from being open at once)
 	panel = Instance.new("ScrollingFrame")
 	panel.Name = "Panel"
 	panel.AnchorPoint = Vector2.new(1, 0)
-	panel.Position = UDim2.new(1, -12, 0, 48)
+	panel.Position = UDim2.new(1, -12, 0, 82) -- below the Garage and Settings buttons
 	panel.Size = UDim2.new(0, 300, 0.7, 0)
 	panel.BackgroundColor3 = PANEL
 	panel.BackgroundTransparency = 0.1
@@ -275,7 +284,7 @@ function SettingsMenu.init()
 	content.Parent = panel
 
 	Panels.register("settings", function()
-		panel.Visible = false
+		setOpen(false)
 	end)
 
 	-- put every personal switch at its starting value

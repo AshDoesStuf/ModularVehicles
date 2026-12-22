@@ -67,6 +67,61 @@ local blocks = {
 		Size = Vector3.new(1, 1, 8),
 		Color = Color3.fromRGB(100, 135, 175),
 	},
+	-- sloped pieces (see Shapes). They come in fixed sizes: G turns them, the Edit tool only moves them
+	wedge = {
+		Module = "shape",
+		Name = "Wedge",
+		Mirrorable = true,
+		Class = "WedgePart",
+		Size = Vector3.new(2, 2, 2),
+		Slopes = { Vector3.new(0, 1, -1) },
+		Color = Color3.fromRGB(150, 156, 168),
+	},
+	long_wedge = {
+		Module = "shape",
+		Name = "Long Wedge",
+		Mirrorable = true,
+		Class = "WedgePart",
+		Size = Vector3.new(2, 2, 4),
+		Slopes = { Vector3.new(0, 2, -1) },
+		Color = Color3.fromRGB(150, 156, 168),
+	},
+	low_wedge = {
+		Module = "shape",
+		Name = "Low Wedge",
+		Mirrorable = true,
+		Class = "WedgePart",
+		Size = Vector3.new(2, 1, 4),
+		Slopes = { Vector3.new(0, 4, -1) },
+		Color = Color3.fromRGB(150, 156, 168),
+	},
+	corner_wedge = {
+		Module = "shape",
+		Name = "Corner Wedge",
+		Mirrorable = true,
+		Class = "CornerWedgePart",
+		Size = Vector3.new(2, 2, 2),
+		Slopes = { Vector3.new(-1, 1, 0), Vector3.new(0, 1, 1) },
+		Color = Color3.fromRGB(150, 156, 168),
+	},
+	wedge_beam = {
+		Module = "shape",
+		Name = "Wedge Beam",
+		Mirrorable = true,
+		Union = true,
+		Size = Vector3.new(1, 1, 4),
+		Slopes = { Vector3.new(0, 1, -1), Vector3.new(0, 1, 1) },
+		Color = Color3.fromRGB(150, 156, 168),
+	},
+	long_wedge_beam = {
+		Module = "shape",
+		Name = "Long Wedge Beam",
+		Mirrorable = true,
+		Union = true,
+		Size = Vector3.new(1, 1, 8),
+		Slopes = { Vector3.new(0, 1, -1), Vector3.new(0, 1, 1) },
+		Color = Color3.fromRGB(150, 156, 168),
+	},
 }
 
 -- The moving half of a joint (see server/Hinges). `Offset` is where the head sits relative to its
@@ -393,7 +448,10 @@ local modules = {
 }
 
 -- Order shown in the build palette
-local blockOrder = { "block", "slab", "panel", "beam", "long_beam" }
+local blockOrder = {
+	"block", "slab", "panel", "beam", "long_beam",
+	"wedge", "long_wedge", "low_wedge", "corner_wedge", "wedge_beam", "long_wedge_beam",
+}
 local moduleOrder = {
 	"wheel", "engine", "transmission",
 	"wing", "propeller", "jet", "thruster",

@@ -32,13 +32,17 @@ local SHORT = {
 	Space = "Space",
 }
 
-local PRIORITY = { "drive", "build" } -- first one with a list wins
+local PRIORITY = { "drive", "crew", "build" } -- first one with a list wins
 
 -- how far from the left edge of the screen the left column starts, per owner. Build mode has its
 -- palette panel down the left side (240 wide at 12), so the column sits to the right of it.
 local LEFT_X = { build = 264 }
 local DEFAULT_LEFT_X = 12
 local RIGHT_MARGIN = 12 -- how far the right column sits from the right edge (the driving group panel is up the right side, centred)
+local GAP = 12 -- the least space between the middle bar and whatever is beside it
+local MIDDLE_SPACING = 14 -- between hints in the middle bar, and between its lines when it wraps
+local MIDDLE_PADDING = 14 -- inside the middle bar, left and right
+local MIN_MIDDLE = 260 -- the middle bar never gets narrower than this, however small the screen
 
 type Hint = { key: any, text: string, side: string? }
 
@@ -50,6 +54,8 @@ local signature = ""
 local order = 0
 local lists: { [string]: { Hint } } = {}
 local hidden = false -- switched off in the Settings menu
+local middleWidth = 0 -- how wide the middle bar would be on one line
+local shownOwner = "" -- whose list is on screen
 
 local function keyName(key: any): string
 	if typeof(key) == "EnumItem" then
@@ -84,6 +90,12 @@ local function keysWidth(hint: Hint): number
 	return width
 end
 
+-- How wide a whole hint comes out: keycaps, 4 between, then the label with 4 before it
+local function hintWidth(hint: Hint): number
+	local size = TextService:GetTextSize(hint.text, 14, Enum.Font.GothamMedium, Vector2.new(1000, 24))
+	return keysWidth(hint) + 4 + 4 + math.ceil(size.X)
+end
+
 local function makeCap(parent: Instance, text: string)
 	local cap = Instance.new("TextLabel")
 	cap.LayoutOrder = nextOrder()
@@ -103,8 +115,9 @@ local function makeCap(parent: Instance, text: string)
 	padding.PaddingLeft, padding.PaddingRight = UDim.new(0, 7), UDim.new(0, 7)
 end
 
--- `keyWidth` (side columns) gives every row's keycaps the same width, so the labels line up too
-local function makeHint(hint: Hint, parent: Frame, keyWidth: number?)
+-- `keyWidth` (side columns) gives every row's keycaps the same width, so the labels line up too.
+-- Returns the keycaps' frame and its layout, for matchKeyWidths.
+local function makeHint(hint: Hint, parent: Frame, keyWidth: number?): (Frame, UIListLayout)
 	local holder = Instance.new("Frame")
 	holder.LayoutOrder = nextOrder()
 	holder.AutomaticSize = Enum.AutomaticSize.XY
@@ -151,6 +164,29 @@ local function makeHint(hint: Hint, parent: Frame, keyWidth: number?)
 	label.Parent = holder
 	local padding = Instance.new("UIPadding", label)
 	padding.PaddingLeft = UDim.new(0, 4)
+	return keyHolder, keyLayout
+end
+
+-- keysWidth only estimates, and keycaps can be drawn wider than that (larger text settings, for one),
+-- which put the label on top of them. So a column goes by what is really on screen: every row's keycap
+-- frame is as wide as the widest row's keycaps.
+local function matchKeyWidths(rows: { { holder: Frame, layout: UIListLayout } }, estimate: number)
+	local function fit()
+		local width = 0
+		for _, row in rows do
+			width = math.max(width, row.layout.AbsoluteContentSize.X)
+		end
+		if width <= 0 then
+			width = estimate -- nothing has been laid out yet
+		end
+		for _, row in rows do
+			row.holder.Size = UDim2.fromOffset(math.ceil(width), 24)
+		end
+	end
+	for _, row in rows do
+		row.layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(fit)
+	end
+	fit()
 end
 
 -- A dark rounded panel that lays its hints out in a row (the middle bar) or a column (the side ones)
@@ -177,10 +213,40 @@ local function makeBar(vertical: boolean): Frame
 		layout.Padding = UDim.new(0, 8)
 	else
 		layout.FillDirection = Enum.FillDirection.Horizontal
+		layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 		layout.VerticalAlignment = Enum.VerticalAlignment.Center
-		layout.Padding = UDim.new(0, 20)
+		layout.Padding = UDim.new(0, MIDDLE_SPACING)
+		layout.Wraps = true
+		-- relayout sets the width; only the height follows the content
+		frame.AutomaticSize = Enum.AutomaticSize.Y
 	end
 	return frame
+end
+
+-- Fits the middle bar between what is on its left (the build palette or the left column) and the right
+-- column, wrapping onto more lines when there isn't room for one. It stays centred on the screen for
+-- as long as it fits there.
+local function relayout()
+	local screen = gui.AbsoluteSize.X
+	if screen <= 0 then
+		return
+	end
+	local left = GAP
+	if LEFT_X[shownOwner] then
+		left = LEFT_X[shownOwner]
+	end
+	if leftBar.Visible then
+		left += leftBar.AbsoluteSize.X + GAP
+	end
+	local right = GAP
+	if rightBar.Visible then
+		right = RIGHT_MARGIN + rightBar.AbsoluteSize.X + GAP
+	end
+	local room = screen - left - right
+	local width = math.min(middleWidth, math.max(room, MIN_MIDDLE))
+	local centre = math.max(left + width / 2, math.min(screen / 2, screen - right - width / 2))
+	bar.Size = UDim2.fromOffset(width, 0)
+	bar.Position = UDim2.new(0, centre, 1, -16)
 end
 
 function Hints.init()
@@ -201,6 +267,11 @@ function Hints.init()
 	rightBar = makeBar(true)
 	rightBar.AnchorPoint = Vector2.new(1, 1)
 	rightBar.Position = UDim2.new(1, -RIGHT_MARGIN, 1, -16)
+
+	-- the side columns only know their size a moment after they are filled, and the window can change
+	for _, object in { gui, leftBar, rightBar } :: { GuiBase2d } do
+		object:GetPropertyChangedSignal("AbsoluteSize"):Connect(relayout)
+	end
 end
 
 local function render(list: { Hint }, owner: string)
@@ -236,23 +307,31 @@ local function render(list: { Hint }, owner: string)
 		end
 	end
 	order = 0
-	for _, hint in middle do
+	middleWidth = MIDDLE_PADDING * 2
+	for index, hint in middle do
 		makeHint(hint, bar)
+		middleWidth += hintWidth(hint) + (if index > 1 then MIDDLE_SPACING else 0)
 	end
+	middleWidth += 2 -- rounding must not push the last hint onto a second line
+	shownOwner = owner
 	for _, column in { { left, leftBar }, { right, rightBar } } do
 		local hints, frame = column[1], column[2]
 		local keyWidth = 0
 		for _, hint in hints do
 			keyWidth = math.max(keyWidth, keysWidth(hint))
 		end
+		local rows = {}
 		for _, hint in hints do
-			makeHint(hint, frame, keyWidth)
+			local holder, layout = makeHint(hint, frame, keyWidth)
+			table.insert(rows, { holder = holder, layout = layout })
 		end
+		matchKeyWidths(rows, keyWidth)
 	end
 	bar.Visible = #middle > 0
 	leftBar.Visible = #left > 0
 	rightBar.Visible = #right > 0
 	leftBar.Position = UDim2.new(0, LEFT_X[owner] or DEFAULT_LEFT_X, 1, -16)
+	relayout()
 end
 
 local function refresh()
@@ -281,6 +360,11 @@ function Hints.setVisible(visible: boolean)
 	if gui then
 		refresh()
 	end
+end
+
+-- How tall the middle bar is right now (0 when it isn't shown), for things that sit above it
+function Hints.middleHeight(): number
+	return if gui and gui.Enabled and bar.Visible then bar.AbsoluteSize.Y else 0
 end
 
 function Hints.clear(owner: string)

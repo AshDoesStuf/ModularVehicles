@@ -22,11 +22,12 @@ local Catalog = require(script.Parent.Catalog)
 local Config = require(script.Parent.Config)
 local Grid = require(script.Parent.Grid)
 local Placement = require(script.Parent.Placement)
+local Shapes = require(script.Parent.Shapes)
 
 local Mirror = {}
 
 export type Axes = { [string]: boolean } -- the core axes a copy is reflected across, e.g. { X = true }
-export type Target = { host: BasePart, position: Vector3, normal: Vector3, result: any }
+export type Target = { host: BasePart, position: Vector3, normal: Vector3, turns: number?, result: any }
 export type Twin = { part: BasePart, axes: Axes }
 
 -- The planes, in the order the plane key steps through them
@@ -75,7 +76,13 @@ function Mirror.twinOf(vehicle: Model, part: BasePart, axes: Axes): (BasePart?, 
 	local kind = part:GetAttribute("Kind")
 	local tolerance = Config.Mirror.MatchTolerance
 	for _, other in vehicle:GetChildren() do
-		if other ~= part and other:IsA("BasePart") and other:GetAttribute("Kind") == kind then
+		if
+			other ~= part
+			and other:IsA("BasePart")
+			and other:GetAttribute("Kind") == kind
+			-- a wedge and a corner wedge can fill the same box, but aren't each other's twin
+			and (kind ~= "shape" or other:GetAttribute("ItemId") == part:GetAttribute("ItemId"))
+		then
 			local otherCentre, otherSize = Grid.measure(core, other)
 			if (otherCentre - wanted).Magnitude < tolerance and (otherSize - size).Magnitude < tolerance then
 				return other, false
@@ -155,6 +162,19 @@ function Mirror.targets(
 		local position = core:PointToWorldSpace(reflect(core:PointToObjectSpace(hitPos), axes))
 		local normal = core:VectorToWorldSpace(reflect(core:VectorToObjectSpace(hitNormal), axes))
 		local result = Placement.resolve(vehicle, itemId, host, position, normal, turns, snap)
+		local copyTurns = turns
+		if def.Module == "shape" and original.cframe then
+			-- the same turn count doesn't give a mirror image of a slope: find the way round that does
+			local wanted = Shapes.signature(core:ToObjectSpace(original.cframe), def, axes)
+			for turn = 0, Placement.turnCount(itemId) - 1 do
+				local candidate = Placement.resolve(vehicle, itemId, host, position, normal, turn, snap)
+				if candidate.cframe and Shapes.signature(core:ToObjectSpace(candidate.cframe), def) == wanted then
+					result = candidate
+					copyTurns = turn
+					break
+				end
+			end
+		end
 
 		local spot = if result.cframe then result.cframe.Position else position
 		local duplicate = false
@@ -166,7 +186,7 @@ function Mirror.targets(
 		end
 		if not duplicate then
 			table.insert(taken, spot)
-			table.insert(list, { host = host, position = position, normal = normal, result = result })
+			table.insert(list, { host = host, position = position, normal = normal, turns = copyTurns, result = result })
 		end
 	end
 	return list, missing

@@ -21,6 +21,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Vehicles")
 local Config = require(Shared.Config)
+local Crew = require(Shared.Crew)
 local Catalog = require(Shared.Catalog)
 
 local Blueprint = require(script.Parent.Blueprint)
@@ -193,12 +194,17 @@ local function setPassengerSeats(vehicle: Model, building: boolean)
 end
 
 -- The owner's client simulates the vehicle (see client/VehicleSession). A passenger sitting down or
--- getting up must not change that, so while the owner is in the driver's seat, hand the physics back.
+-- getting up must not change that, so while the owner is in the driver's seat (or in one of the
+-- vehicle's co-op seats), hand the physics back.
 local function claimPhysics(vehicle: Model, owner: Player)
 	local body = vehicle.PrimaryPart
 	local seat = vehicle:FindFirstChild("DriverSeat") :: VehicleSeat?
 	local occupant = seat and seat.Occupant
-	if not body or body.Anchored or not occupant or occupant.Parent ~= owner.Character then
+	local driving = occupant ~= nil and occupant.Parent == owner.Character
+	local humanoid = owner.Character and owner.Character:FindFirstChildOfClass("Humanoid")
+	local sitting = humanoid and humanoid.SeatPart
+	local crewing = sitting ~= nil and sitting.Parent == vehicle and Crew.any(Crew.systemsOf(sitting))
+	if not body or body.Anchored or not (driving or crewing) then
 		return
 	end
 	pcall(function()

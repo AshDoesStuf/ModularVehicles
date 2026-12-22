@@ -71,6 +71,10 @@ Press **U** (or the Garage button, top right) to open the Garage.
   camera follows the vehicle. P again, B (build mode) or F (get in) ends it; so does going further than
   `Config.Remote.MaxDistance` or dying.
 
+## Sloped blocks
+
+*Wedge*, *Long Wedge*, *Low Wedge*, *Corner Wedge*, *Wedge Beam* and *Long Wedge Beam* (beams whose ends slope) are in the Blocks list. **G** turns them every way round, and mirroring gives a true mirror image. They come in fixed sizes: the Edit tool can move them, but not resize, rotate or scale them. Nothing can be attached to a sloped face. The wedge beams are unions made when the server starts (`server/ShapeTemplates`).
+
 ## Modules
 
 | Module                  | What it does                                                                                                                                                                                     |
@@ -81,7 +85,7 @@ Press **U** (or the Garage button, top right) to open the Garage.
 | Wing                    | Lift and drag from airspeed and angle of attack; stalls past ~16 degrees.                                                                                                                        |
 | Propeller               | Thrust along its axle (front or back mounted), fades with speed.                                                                                                                                 |
 | Jet Engine              | Much more thrust than a propeller and keeps pushing at high speed.                                                                                                                               |
-| Thruster                | A small rocket that pushes the vehicle toward the face it is mounted on (its +X face is the nozzle) while its key is held. `Control` picks one of eight numpad keys (Num 8, 2, 4, 6, 7, 9, 1, 3; `Config.Thruster`) and thrusters on the same key fire together; `Thrust` is the force. |
+| Thruster                | A small rocket that pushes the vehicle toward the face it is mounted on (its +X face is the nozzle) while its key is held. `Control` picks one of eight key slots (by default Num 8, 2, 4, 6, 7, 9, 1, 3, set in `Config.Thruster`; each player can rebind them in the Settings menu) and thrusters on the same key fire together; `Thrust` is the force. |
 | Spoiler                 | Downforce that grows with speed squared: more grip at speed, a bit more drag.                                                                                                                    |
 | Turbo                   | Hold Shift for +60% thrust; drains a tank and recharges. Stacks.                                                                                                                                 |
 | Handbrake               | Hold Ctrl: non-steering wheels lock and lose grip, so the rear slides.                                                                                                                           |
@@ -93,7 +97,7 @@ Press **U** (or the Garage button, top right) to open the Garage.
 | Screw Piston            | A piston whose head also turns about its own axis while it extends / retracts (`SpinPerStud` degrees per stud in `Catalog`; 0 = plain piston). Augers, drills, screw jacks.|
 | Slider                  | A free slide: its head runs along the base's X axis between `MinTravel` and `MaxTravel`, wherever gravity and pushes send it. |
 | Strut                   | A sprung slide: its head is pushed out by a spring and compresses up to `Stroke` studs. Build a wheel (or anything) on the head and it rides on the spring instead of the wheel's own raycast spring. Properties: *Travel*, *Ride sag* (how far the weight it carries squeezes it, as a fraction of travel: lower = stiffer and higher) and *Damping*. See "Struts" below. |
-| Passenger Seat          | A seat any player can sit on while you drive. Faces the way the part does (turn it with G when placing). It is switched off while you are building. |
+| Passenger Seat          | A seat any player can sit on while you drive. Faces the way the part does (turn it with G when placing). It is switched off while you are building. It can be a co-op seat: see *Co-op seats*. |
 | RC Receiver | Lets you drive the vehicle without sitting in it (`P`, or the Garage's RC button). Remote control is a module: no receiver, no remote. It works with or without a driver seat, so a vehicle can have both. `Range` (studs, 0 = no limit) is how far away you can stand; several receivers use the longest. |
 | Camera | Looks out of the face it is mounted on (front face = forward view, back face = rear view). `O` while driving cycles through your cameras and the normal view, from the seat or by remote control. `FieldOfView` is editable. |
 | Steering Servo          | Wider steering angle (even at speed) and faster response. Stacks.                                                                                                                                |
@@ -156,12 +160,17 @@ Press **U** (or the Garage button, top right) to open the Garage.
   _Toggle Steers_ tools override single wheels (those wheels are then left alone). Wheel tags (D / S) float
   over each wheel in build mode.
 
+## Co-op seats
+
+In build mode, open the Properties tab, click a Passenger Seat and turn on what its sitter controls: *Run thrusters*, *Move joints* (hinges, motors, pistons) and / or *Use hitch*. While somebody sits there, those are theirs and not the driver's; with the seat empty the driver has them as usual. The sitter uses their own thruster bindings, the joint keys and group mode. Somebody else's inputs only do something while the owner drives (or the vehicle is set to *Keep running when out*), because the owner's client simulates it. Sitting in a co-op seat of your own vehicle runs it too, so you can try a seat alone. Anyone can sit in a Passenger Seat, so anyone who does gets its controls.
+
 ## Settings menu
 
 The **Settings** button sits next to **Garage** (key `,`, `Config.Keys.Settings`); only one of the two panels is open at a time. Every switch is one entry in `shared/Settings.luau`.
 
 - **Vehicle switches** act on the vehicle you are sitting in, else your active one, and are remembered per vehicle: *Keep running when out*, *Stabilizer* (off = Stabilizer modules do nothing), *Hover assist* (rotor craft trim themselves into a hover), *Self-levelling* (gentle roll / rotor levelling in the air). *Players add weight* (on by default; off = players sitting in the driver's or a passenger seat add no mass to the vehicle and players standing on it don't press it down, while anyone can still stand and walk on top).
 - **Personal switches** live on your client until you leave: *Control hints*, *Driving readout*, *Sprint on foot*, *Sound & effects*.
+- **Thruster keys**: rebind any of the eight thruster slots (for keyboards without a numpad). Click a slot and press a key; Backspace cancels. These are saved between sessions (in Studio, this needs *Enable Studio Access to API Services*).
 
 To add a switch, put an entry in `Settings.Vehicle` (or `Settings.Client`), then make the code it is about obey it: `Settings.get(vehicle, "YourKey")` for a vehicle switch, or an applier for it in `APPLY` in `client/SettingsMenu.luau` for a personal one. The menu, the server check and the defaults all come from that one entry.
 

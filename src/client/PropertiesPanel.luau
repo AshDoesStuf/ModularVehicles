@@ -94,7 +94,7 @@ local function build()
 
 	frame = Instance.new("Frame")
 	frame.AnchorPoint = Vector2.new(1, 0)
-	frame.Position = UDim2.new(1, -12, 0.04, 0)
+	frame.Position = UDim2.new(1, -12, 0, 82) -- below the Garage and Settings buttons
 	frame.Size = UDim2.fromOffset(300, 0)
 	frame.AutomaticSize = Enum.AutomaticSize.Y
 	frame.BackgroundColor3 = Color3.fromRGB(24, 26, 33)

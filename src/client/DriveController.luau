@@ -22,6 +22,7 @@ local RemoteLink = require(Shared.RemoteLink)
 local Remotes = require(Shared.Remotes)
 
 local CameraView = require(script.Parent.CameraView)
+local CrewLink = require(script.Parent.CrewLink)
 local GroupPanel = require(script.Parent.GroupPanel)
 local Groups = require(script.Parent.Groups)
 local HUD = require(script.Parent.HUD)
@@ -32,6 +33,7 @@ local ThrottleLock = require(script.Parent.ThrottleLock)
 local Thruster = require(script.Parent.Behaviors.Thruster)
 local VehicleEffects = require(script.Parent.VehicleEffects)
 local DamageVisuals = require(script.Parent.DamageVisuals)
+local Keybinds = require(script.Parent.Keybinds)
 
 local DriveController = {}
 
@@ -75,7 +77,9 @@ local function keptVehicle(): Model?
 end
 
 local function held(key: Enum.KeyCode): boolean
-	return not UserInputService:GetFocusedTextBox() and UserInputService:IsKeyDown(key)
+	return not Keybinds.capturing
+		and not UserInputService:GetFocusedTextBox()
+		and UserInputService:IsKeyDown(key)
 end
 
 local function axis(positive: Enum.KeyCode, negative: Enum.KeyCode): number
@@ -131,7 +135,7 @@ local function groupLabel(counts: { [string]: number }): string
 	return table.concat(names, ", ")
 end
 
-local function driveHints(ctx, groups: { number }, used: { [number]: { [string]: number } })
+local function driveHints(ctx, groups: { number }, used: { [number]: { [string]: number } }, crew)
 	local keys = Config.Keys
 	local modules = ctx.scan.modules
 	local flies = #modules.wing + #modules.propeller + #modules.jet > 0
@@ -155,7 +159,7 @@ local function driveHints(ctx, groups: { number }, used: { [number]: { [string]:
 		add(keys.Handbrake, "Handbrake")
 	end
 
-	if #modules.thruster > 0 then
+	if #modules.thruster > 0 and not crew.thrusters then
 		local bySlot = {}
 		for _, thruster in modules.thruster do
 			local slot = thruster:GetAttribute("Control") or 1
@@ -171,7 +175,7 @@ local function driveHints(ctx, groups: { number }, used: { [number]: { [string]:
 		end
 	end
 
-	if #modules.hitch > 0 then
+	if #modules.hitch > 0 and not crew.hitch then
 		local coupled = false
 		for _, hitch in modules.hitch do
 			if hitch:GetAttribute("Coupled") then
@@ -258,7 +262,8 @@ local function onStep(dt: number)
 	local vehicle = if seat then seat.Parent else remote
 	local kept = false
 	if not vehicle then
-		vehicle = keptVehicle()
+		-- nobody driving: sitting in your own co-op seat, or a vehicle set to keep running
+		vehicle = CrewLink.ownVehicle() or keptVehicle()
 		kept = vehicle ~= nil
 	end
 	if not vehicle then
@@ -299,7 +304,7 @@ local function onStep(dt: number)
 			Hints.clear("drive")
 		end
 		session:setCharacter(player.Character)
-		local keptContext = session:step(dt, {
+		local input = {
 			throttle = ThrottleLock.apply(0),
 			rawThrottle = 0,
 			steer = 0,
@@ -308,7 +313,9 @@ local function onStep(dt: number)
 			boost = false,
 			handbrake = false,
 			hinge = {},
-		})
+		}
+		CrewLink.apply(session.scan, input) -- co-op seats still work with nobody driving
+		local keptContext = session:step(dt, input)
 		VehicleEffects.step(keptContext)
 		DamageVisuals.step(keptContext)
 		return
@@ -321,7 +328,7 @@ local function onStep(dt: number)
 	lastThrottle = rawThrottle
 
 	local keys = Config.Keys
-	local ctx = session:step(dt, {
+	local input = {
 		throttle = ThrottleLock.apply(rawThrottle),
 		rawThrottle = rawThrottle, -- what W / S are doing right now, for the propeller throttle level
 		steer = rawSteer,
@@ -331,11 +338,17 @@ local function onStep(dt: number)
 		handbrake = held(keys.Handbrake),
 		hinge = Groups.apply(hingeInput()),
 		thrusters = thrusterInput(),
-	})
+	}
+	CrewLink.apply(session.scan, input) -- co-op seats take over what they control
+	local ctx = session:step(dt, input)
 	VehicleEffects.step(ctx)
 	DamageVisuals.step(ctx)
 
 	local groups, used = usedGroups(ctx)
+	local crew = CrewLink.delegated(ctx.scan)
+	if crew.joints then
+		groups, used = {}, {} -- somebody else has the joints: no group panel or joint hints
+	end
 	lastGroups = groups
 	Groups.clamp(groups)
 	local entries = {}
@@ -351,7 +364,7 @@ local function onStep(dt: number)
 	CameraView.update(vehicle, ctx.scan.modules.camera)
 
 	HUD.update(ctx)
-	Hints.set("drive", driveHints(ctx, groups, used))
+	Hints.set("drive", driveHints(ctx, groups, used, crew))
 end
 
 function DriveController.init()
@@ -363,6 +376,7 @@ function DriveController.init()
 		end,
 	})
 	RemoteControl.init()
+	CrewLink.init()
 	RunService.Heartbeat:Connect(onStep)
 	UserInputService.InputBegan:Connect(function(input, processed)
 		if processed or not session then
@@ -377,7 +391,7 @@ function DriveController.init()
 			ThrottleLock.toggle(lastThrottle)
 		elseif input.KeyCode == keys.Camera then
 			CameraView.cycle()
-		elseif input.KeyCode == keys.Hitch and session.scan and #session.scan.modules.hitch > 0 then
+		elseif input.KeyCode == keys.Hitch and session.scan and #session.scan.modules.hitch > 0 and not CrewLink.delegated(session.scan).hitch then
 			Remotes.ToggleHitch:FireServer(session.vehicle) -- the server couples or releases (see server/Hitches)
 		elseif input.KeyCode == keys.GroupMode then
 			Groups.toggle()

@@ -32,6 +32,11 @@ local NAMES = {
 	"DeleteBlueprint", -- client -> server (name)
 	"StartRemote", -- client -> server (vehicleId?) drive a vehicle without sitting in it
 	"StopRemote", -- client -> server
+	"CrewInput", -- client -> server ({ thrusters, hinge, hitch }) what a co-op seat's sitter is pressing
+	"CrewRelay", -- server -> client (seat, input) the same, passed on to the vehicle's owner (see server/CrewRelay)
+	"RequestKeybinds", -- client -> server, once, to get the saved thruster keys (see server/KeybindStore)
+	"KeybindsLoaded", -- server -> client (names: { string }) the saved thruster keys, one KeyCode name per slot
+	"SaveKeybinds", -- client -> server (names: { string }) the thruster keys after a change
 	"RequestVehicleList", -- client -> server
 	"VehicleList", -- server -> client (state: { vehicles, blueprints, max, maxBlueprints, persistent })
 	"Notify", -- server -> client (text)
