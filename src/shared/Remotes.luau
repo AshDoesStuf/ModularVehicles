@@ -40,6 +40,7 @@ local NAMES = {
 	"RequestVehicleList", -- client -> server
 	"VehicleList", -- server -> client (state: { vehicles, blueprints, max, maxBlueprints, persistent })
 	"Notify", -- server -> client (text)
+	"SetPvP", -- client -> server (bool) opt in or out of PvP (see server/PvP)
 }
 
 local folder

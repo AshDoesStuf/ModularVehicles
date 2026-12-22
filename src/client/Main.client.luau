@@ -3,6 +3,7 @@
 ]]
 
 local BuildController = require(script.Parent.BuildController)
+local PvPToggle = require(script.Parent.PvPToggle)
 local CrewOperator = require(script.Parent.CrewOperator)
 local DriveController = require(script.Parent.DriveController)
 local Sprint = require(script.Parent.Sprint)
@@ -13,6 +14,7 @@ local DamageVisuals = require(script.Parent.DamageVisuals)
 local TrackVisuals = require(script.Parent.TrackVisuals)
 
 BuildController.init()
+PvPToggle.init()
 DriveController.init()
 CrewOperator.init()
 Sprint.init()

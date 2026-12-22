@@ -44,6 +44,7 @@ local Materials = require(Shared.Materials)
 
 local Assembly = require(script.Parent.Assembly)
 local Hinges = require(script.Parent.Hinges)
+local PvP = require(script.Parent.PvP)
 
 local Damage = {}
 
@@ -63,6 +64,7 @@ type State = {
 	contacts: { [BasePart]: Contact },
 	connections: { RBXScriptConnection },
 	quietUntil: number,
+	blockedAt: number?, -- last touched by someone who isn't allowed to hurt this vehicle
 }
 
 local states: { [Model]: State } = {}
@@ -172,6 +174,7 @@ local function release(vehicle: Model, loose: { BasePart })
 		if part:GetAttribute("Kind") == "hitch" then
 			part:Destroy()
 		else
+			part:SetAttribute("OwnerId", vehicle:GetAttribute("OwnerId"))
 			makeDebris(part)
 			table.insert(debris, part)
 		end
@@ -254,6 +257,9 @@ local function finish(vehicle: Model, state: State, event: Event)
 	if strength <= 0 or event.push.Magnitude < 1e-3 then
 		return
 	end
+	if state.blockedAt and state.blockedAt >= event.start - cfg.ContactLead then
+		return -- the knock came from someone PvP protects this vehicle from
+	end
 	local pushDirection = event.push.Unit
 
 	-- who was hit: parts that touched something shortly before, on the side the push came from
@@ -308,6 +314,10 @@ local function onTouched(vehicle: Model, state: State, part: BasePart, other: Ba
 		return -- a character (the driver's own, a passenger) is not a wall
 	end
 	local now = os.clock()
+	if not PvP.allows(vehicle, part, other) then
+		state.blockedAt = now
+		return
+	end
 	local contact = state.contacts[part]
 	if contact and now - contact.time < 0.05 then
 		contact.time = now -- the same contact, still going: no need to work the side out again
