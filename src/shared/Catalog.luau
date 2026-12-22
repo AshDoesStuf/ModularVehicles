@@ -302,6 +302,23 @@ local modules = {
 		Head = BLOCK_HEAD,
 		Joint = { Type = "Prismatic", Actuator = "Brake", Axis = "X" },
 	},
+	strut = {
+		Module = "strut",
+		Name = "Strut",
+		Mirrorable = true,
+		Size = Vector3.new(2, 1, 2),
+		Axis = "Y",
+		Color = Color3.fromRGB(70, 150, 190),
+		Material = Enum.Material.Metal,
+		-- A sprung slide: its head runs out of the face it is mounted on and is pushed back out by a spring.
+		-- Build a wheel (or anything) onto the head and it rides on the spring. Travel is how far the head can
+		-- compress; the spring is sized so the weight it carries squeezes it by Sag of that (0.5 = half way),
+		-- so a lower Sag is a stiffer, higher ride. DampingRatio: 1 = no bounce at all, 0.2 = very bouncy.
+		-- A wheel on a strut rests on the ground and is carried by the strut, not by its own raycast spring.
+		Attributes = { Stroke = 2, Sag = 0.5, DampingRatio = 0.65 },
+		Head = BLOCK_HEAD,
+		Joint = { Type = "Prismatic", Actuator = "Spring", Axis = "Y" },
+	},
 	passenger_seat = {
 		Module = "passenger",
 		Name = "Passenger Seat",
@@ -381,7 +398,7 @@ local moduleOrder = {
 	"wheel", "engine", "transmission",
 	"wing", "propeller", "jet", "thruster",
 	"spoiler", "turbo", "handbrake",
-	"spring_soft", "spring_sport", "servo", "stabilizer",
+	"spring_soft", "spring_sport", "strut", "servo", "stabilizer",
 	"hinge", "motor", "pivot", "piston", "screw_piston", "slider",
 	"passenger_seat", "rc_receiver", "camera", "hitch",
 }

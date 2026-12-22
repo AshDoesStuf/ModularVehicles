@@ -77,6 +77,12 @@ Settings.Client = {
 		info = "Hold Shift to run faster when you are outside a vehicle.",
 		default = true,
 	},
+	{
+		key = "Effects",
+		label = "Sound & effects",
+		info = "Engine and thruster sounds, exhaust flames and tyre smoke on the vehicle you drive.",
+		default = true,
+	},
 } :: { Setting }
 
 local vehicleByKey: { [string]: Setting } = {}

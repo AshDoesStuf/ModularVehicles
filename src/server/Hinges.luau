@@ -1,6 +1,6 @@
 --[[
 	Hinges
-	The server side of every joint module: hinge, motor, pivot, piston and slider.
+	The server side of every joint module: hinge, motor, pivot, piston, slider and strut.
 
 	A joint is two parts: the BASE (Kind = the module, the thing the player places) and a HEAD
 	(Kind "hingehead") that the server creates next to it, joined by a constraint named "Joint". The
@@ -14,6 +14,9 @@
 	           Actuator  "Servo"  holds a target set from the keys (hinge, piston)
 	                     "Motor"  spins at a speed set from the keys (motor)
 	                     "Brake"  nothing drives it; `Friction` on the base is how hard it resists
+	                     "Spring" nothing drives it; a SpringConstraint ("Spring" on the base) pushes the
+	                              head back out and it compresses by up to `Stroke` studs (strut). The spring
+	                              is sized for the weight it carries every time building ends (tuneStruts).
 	           Axis      "X" | "Y": which axis of the base it turns / slides along
 
 	Parts are sorted into GROUPS by the `Group` attribute: 0 is the main body, and every head starts
@@ -92,6 +95,14 @@ local function applyTravelLimits(constraint: PrismaticConstraint | CylindricalCo
 	end
 end
 
+-- A strut's head rests fully extended (0) and compresses by up to the base's Stroke studs
+local function applyStrutLimits(constraint: PrismaticConstraint, base: BasePart)
+	local stroke = base:GetAttribute("Stroke") or 2
+	constraint.LimitsEnabled = true
+	constraint.LowerLimit = -stroke
+	constraint.UpperLimit = 0
+end
+
 -- Sets up a HingeConstraint the way its Actuator says
 local function configureHinge(constraint: HingeConstraint, joint, base: BasePart)
 	local tuning = Config.Joints
@@ -113,7 +124,12 @@ end
 -- Sets up a PrismaticConstraint the way its Actuator says
 local function configurePrismatic(constraint: PrismaticConstraint, joint, base: BasePart)
 	local tuning = Config.Joints
-	if joint.Actuator == "Servo" then
+	if joint.Actuator == "Spring" then
+		-- free to slide: the spring (see addSpring) is what pushes the head back out
+		constraint.ActuatorType = Enum.ActuatorType.None
+		applyStrutLimits(constraint, base)
+		return
+	elseif joint.Actuator == "Servo" then
 		constraint.ActuatorType = Enum.ActuatorType.Servo
 		constraint.ServoMaxForce = tuning.PistonForce
 		constraint.Speed = tuning.PistonSpeed
@@ -141,6 +157,36 @@ local function configureCylindrical(constraint: CylindricalConstraint, joint, ba
 	constraint.MotorMaxAngularAcceleration = tuning.PistonSpinAccel
 	constraint.AngularVelocity = 0
 	applyTravelLimits(constraint, base)
+end
+
+-- The spring of a strut: a SpringConstraint along the sliding axis. Its base end sits `SpringLength` studs
+-- back from the head along the axis and its head end at the head's centre, so it is relaxed with the head
+-- fully extended and pushes the head out as it compresses. Both ends are on the sliding line, so it never
+-- twists anything. Its stiffness is set when building ends (tuneStruts).
+local function addSpring(base: BasePart, head: BasePart, spec, axisFrame: CFrame)
+	local length = Config.Strut.SpringLength
+	local direction = axisFrame.RightVector -- the sliding axis, in the base's space
+
+	local baseEnd = Instance.new("Attachment")
+	baseEnd.Name = "SpringBase"
+	baseEnd.CFrame = CFrame.new(spec.Offset.Position - direction * length)
+	baseEnd.Parent = base
+
+	local headEnd = Instance.new("Attachment")
+	headEnd.Name = "SpringHead"
+	headEnd.CFrame = spec.Offset:Inverse() * CFrame.new(spec.Offset.Position)
+	headEnd.Parent = head
+
+	local spring = Instance.new("SpringConstraint")
+	spring.Name = "Spring"
+	spring.Attachment0 = baseEnd
+	spring.Attachment1 = headEnd
+	spring.FreeLength = length
+	spring.Stiffness = Config.Strut.DefaultStiffness
+	spring.Damping = Config.Strut.DefaultDamping
+	spring.LimitsEnabled = false
+	spring.Visible = false
+	spring.Parent = base
 end
 
 -- Creates the head for a freshly placed base and joins them. `uid` is the head's vehicle Uid.
@@ -207,6 +253,10 @@ function Hinges.create(vehicle: Model, base: BasePart, uid: number): BasePart
 	constraint.Visible = false
 	constraint.Parent = base
 
+	if joint.Actuator == "Spring" then
+		addSpring(base, head, spec, axisFrame)
+	end
+
 	head.Parent = vehicle
 	CollectionService:AddTag(head, Config.Tags.Module)
 	return head
@@ -227,6 +277,10 @@ function Hinges.refresh(base: BasePart)
 		end
 		applyAngleLimits(constraint, base)
 	elseif constraint:IsA("PrismaticConstraint") then
+		if def.Joint.Actuator == "Spring" then
+			applyStrutLimits(constraint, base) -- the spring itself is re-sized when building ends
+			return
+		end
 		if brake then
 			constraint.MotorMaxForce = base:GetAttribute("Friction") or 800
 		end
@@ -262,8 +316,69 @@ function Hinges.freeze(vehicle: Model)
 	end
 end
 
--- Building ends: let the arms go, so the servos take over
+-- Sizes every strut's spring for the weight it carries. A strut shares the vehicle's weight with the other
+-- struts and the wheels fixed to the body by the lever rule (the one closer to the centre of mass carries
+-- more), the same rule Behaviors/Wheel uses for its raycast springs. Its spring is then made so that share
+-- squeezes it by `Sag` of its travel. Wheels on other arms are not counted, and the whole vehicle counts
+-- as sprung weight. Runs while the arms are at rest, i.e. when building ends.
+local function tuneStruts(vehicle: Model)
+	local body = vehicle.PrimaryPart
+	if not body then
+		return
+	end
+
+	local struts, supports = {}, {}
+	local total, moment = 0, Vector3.zero
+	for _, part in vehicle:GetDescendants() do
+		if part:IsA("BasePart") then
+			if not part.Massless then
+				local mass = part:GetMass()
+				total += mass
+				moment += part.Position * mass
+			end
+			local kind = part:GetAttribute("Kind")
+			if kind == "strut" then
+				local spring = part:FindFirstChild("Spring")
+				if spring and spring:IsA("SpringConstraint") then
+					table.insert(struts, { part = part, spring = spring })
+					table.insert(supports, part)
+				end
+			elseif kind == "wheel" and (part:GetAttribute("Group") or 0) == 0 then
+				table.insert(supports, part)
+			end
+		end
+	end
+	if #struts == 0 or total <= 0 then
+		return
+	end
+
+	local cf = body.CFrame
+	local centre = cf:PointToObjectSpace(moment / total)
+	local shares, shareTotal = {}, 0
+	for _, support in supports do
+		local offset = cf:PointToObjectSpace(support.Position) - centre
+		local share = 1 / math.max(math.sqrt(offset.X * offset.X + offset.Z * offset.Z), Config.Strut.MinLeverArm)
+		shares[support] = share
+		shareTotal += share
+	end
+
+	local gravity = workspace.Gravity
+	for _, entry in struts do
+		local base, spring = entry.part, entry.spring
+		local stroke = base:GetAttribute("Stroke") or 2
+		local sag = base:GetAttribute("Sag") or 0.5
+		local ratio = base:GetAttribute("DampingRatio") or Config.Drive.DampingRatio
+		local mass = total * shares[base] / shareTotal
+		local stiffness = mass * gravity / math.max(stroke * sag, 0.05)
+		spring.FreeLength = Config.Strut.SpringLength
+		spring.Stiffness = stiffness
+		spring.Damping = 2 * ratio * math.sqrt(stiffness * mass)
+	end
+end
+
+-- Building ends: size the struts, then let the arms go, so the servos take over
 function Hinges.release(vehicle: Model)
+	tuneStruts(vehicle)
 	for _, head in heads(vehicle) do
 		head.Anchored = false
 	end

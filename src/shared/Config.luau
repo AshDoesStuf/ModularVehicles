@@ -188,6 +188,16 @@ Config.Joints = {
     PistonSpinAccel = 1e4 -- screw piston: rad/s^2 its head may change speed by
 }
 
+-- Struts (see server/Hinges, Behaviors/Wheel): a sprung slide whose head carries whatever is built onto it,
+-- usually a wheel. The server sizes each strut's spring for the weight it carries when building ends.
+Config.Strut = {
+    SpringLength = 10, -- studs between the spring's two ends at full extension (more than any Travel, so it never reaches 0)
+    GroundReach = 0.3, -- studs below its tyre that a wheel on a strut looks for ground (the wheel rests on the ground itself)
+    MinLeverArm = 0.5, -- like Behaviors/Wheel: keeps a strut right under the centre of mass from taking all the weight
+    DefaultStiffness = 30000, -- the spring until the first time building ends and it is sized properly
+    DefaultDamping = 1500
+}
+
 -- Collision groups: parts on a swinging arm never collide with the rest of the vehicle (so an arm
 -- can fold through its own body), but still hit the world.
 Config.Collision = {
@@ -221,7 +231,16 @@ Config.Damage = {
         jet = 1.2,
         engine = 1.2
     },
-    DebrisLimit = 200 -- parts of broken-off debris in the world; past this the oldest are removed
+    DebrisLimit = 200, -- parts of broken-off debris in the world; past this the oldest are removed
+    RepairInBuild = true, -- going back into build mode (the workshop) restores every damaged part to full health. Parts that were destroyed or broke off are gone and have to be placed again
+    Visuals = { -- how damage looks (client/DamageVisuals)
+        Enabled = true, -- false: no tint, no smoke, no Integrity bar
+        DarkenMax = 0.7, -- how far a part's colour goes toward Char at 0 health (0 = not at all, 1 = all the way)
+        Char = Color3.fromRGB(28, 24, 22),
+        SmokeBelow = 0.35, -- a part below this share of its health smokes
+        SmokeMaxRate = 14, -- smoke particles per second at 0 health (it starts at 0 at the threshold)
+        ShowIntegrity = true -- the Integrity bar above the speed readout, shown while the vehicle is damaged
+    }
 }
 -- Wings and propellers
 Config.Air = {
@@ -303,6 +322,59 @@ Config.Thruster = {
     },
     KeyNames = {"Num 8", "Num 2", "Num 4", "Num 6", "Num 7", "Num 9", "Num 1", "Num 3"}, -- what the properties panel shows (same order; at most Config.Channels.Count keys, they borrow its colours)
     Response = 10 -- how fast a thruster reaches full thrust or lets go, in fractions of full per second (10 = a tenth of a second)
+}
+
+-- Sound and particle effects while driving (see client/VehicleEffects). They are made on the driver's
+-- client only, so other players neither see nor hear them.
+-- Sounds are Roblox asset ids, e.g. "rbxassetid://1234567". An empty string leaves that sound out; none are
+-- set by default because an id can't be checked from here. Find loops in the Creator Store (Audio) and paste
+-- the ids in. Engine, Rotor and Thruster should be seamless loops: their pitch changes with revs / throttle.
+Config.Effects = {
+    Enabled = true, -- false turns the whole system off for everyone, whatever the Settings menu switch says
+    MasterVolume = 1, -- multiplies every volume below
+    RollOffMaxDistance = 150, -- studs: how far away the sounds can be heard
+    Sounds = {
+        Engine = "", -- cars: a loop pitched by revs
+        Rotor = "", -- propellers and jets: a loop pitched by the throttle level
+        Thruster = "", -- thrusters: a loop that gets louder the harder they fire
+        Skid = "" -- tyres sliding: a loop that gets louder the more they slide
+    },
+    Engine = {
+        IdleVolume = 0.3, -- volume with no throttle
+        MaxVolume = 0.8,
+        IdlePitch = 0.7, -- PlaybackSpeed at rest, rising to MaxPitch at the top speed of the current gear
+        MaxPitch = 1.9,
+        BoostPitch = 0.15, -- added while a Turbo is boosting
+        ThrottleRev = 0.35, -- revs the engine reaches under full throttle even when standing still
+        Response = 6 -- how fast the revs follow (per second)
+    },
+    Rotor = {
+        MinVolume = 0.3,
+        MaxVolume = 0.9,
+        IdlePitch = 0.6,
+        MaxPitch = 1.5,
+        BoostPitch = 0.1,
+        Response = 4
+    },
+    Thruster = {
+        Volume = 0.7, -- at full thrust
+        Pitch = 1
+    },
+    Exhaust = { -- flames out of thrusters and jets
+        MaxRate = 60, -- particles per second at full thrust
+        Lifetime = NumberRange.new(0.15, 0.3),
+        Speed = NumberRange.new(18, 26), -- studs/s
+        Spread = 4 -- degrees
+    },
+    Skid = { -- tyre smoke and the skid sound
+        MinSpeed = 6, -- studs/s: no smoke below this (a vehicle turning on the spot doesn't smoke)
+        MaxRate = 30, -- smoke particles per second per tyre at full skid
+        Volume = 0.6,
+        Response = 8,
+        Color = Color3.fromRGB(205, 205, 210),
+        MinSideSpeed = 5, -- studs/s of sideways slide before a tyre counts as skidding at all
+        FullSideSpeed = 16 -- ... and as skidding fully (see Behaviors/Wheel)
+    }
 }
 
 return Config

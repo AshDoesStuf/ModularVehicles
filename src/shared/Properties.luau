@@ -175,6 +175,11 @@ local BY_KIND: { [string]: { Spec } } = {
 		MAX_TRAVEL,
 		number("Friction", "Friction", 0, 20000, 100),
 	},
+	strut = {
+		number("Stroke", "Travel", 0.5, 6, 0.25, "studs"),
+		number("Sag", "Ride sag", 0.1, 0.9, 0.05),
+		number("DampingRatio", "Damping", 0.1, 1.5, 0.05),
+	},
 }
 
 -- On every placed part (anything with an ItemId): it adds no mass to the vehicle

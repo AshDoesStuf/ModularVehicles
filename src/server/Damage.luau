@@ -25,6 +25,12 @@
 
 	Damage.breakOff is the same thing a crash does, so something else (a release button, a bolt module)
 	can use it to throw a part off a vehicle on purpose.
+
+	Showing it and repairing it: the client draws damage from the parts' Health / MaxHealth attributes (see
+	client/DamageVisuals). When a vehicle leaves build mode its IntegrityMax attribute is set to all the parts'
+	MaxHealth added up, which is what the driver's Integrity bar counts the surviving health against. When it
+	goes back into build mode every damaged part is restored (Damage.repair, Config.Damage.RepairInBuild); parts
+	that were destroyed or came off are gone for good and have to be placed again.
 ]]
 
 local CollectionService = game:GetService("CollectionService")
@@ -188,6 +194,25 @@ function Damage.breakOff(vehicle: Model, part: BasePart): number
 	return #loose
 end
 
+-- Puts every damaged part of the vehicle back to full health and returns how many were repaired. Parts that
+-- were destroyed or came off are not brought back.
+function Damage.repair(vehicle: Model): number
+	local repaired = 0
+	for _, child in vehicle:GetChildren() do
+		if isDamageable(child) then
+			local health, max = child:GetAttribute("Health"), child:GetAttribute("MaxHealth")
+			if typeof(health) == "number" and typeof(max) == "number" and health < max then
+				child:SetAttribute("Health", max)
+				repaired += 1
+			end
+		end
+	end
+	if repaired > 0 then
+		log(`repaired {repaired} parts`)
+	end
+	return repaired
+end
+
 -- Gives a part `amount` damage. `amount` is also how hard the part was hit, which decides whether its
 -- welds hold.
 local function hurt(vehicle: Model, part: BasePart, amount: number)
@@ -299,11 +324,13 @@ local function startWatching(vehicle: Model)
 		quietUntil = os.clock() + cfg.StartGrace,
 	}
 	states[vehicle] = state
+	local integrityMax = 0
 	for _, child in vehicle:GetChildren() do
 		if isDamageable(child) then
 			local part = child :: BasePart
 			if part:GetAttribute("Kind") ~= "hingehead" then
 				prepare(part)
+				integrityMax += part:GetAttribute("MaxHealth") or 0
 			end
 			table.insert(
 				state.connections,
@@ -313,6 +340,7 @@ local function startWatching(vehicle: Model)
 			)
 		end
 	end
+	vehicle:SetAttribute("IntegrityMax", integrityMax) -- what the driver's Integrity bar counts the surviving health against
 end
 
 local function stopWatching(vehicle: Model)
@@ -392,6 +420,9 @@ local function track(vehicle: Instance)
 	local function update()
 		if vehicle:GetAttribute("Building") ~= false then
 			stopWatching(vehicle)
+			if cfg.RepairInBuild then
+				Damage.repair(vehicle)
+			end
 		else
 			startWatching(vehicle)
 		end

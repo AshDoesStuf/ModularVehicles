@@ -30,6 +30,8 @@ local RemoteControl = require(script.Parent.RemoteControl)
 local VehicleSession = require(script.Parent.VehicleSession)
 local ThrottleLock = require(script.Parent.ThrottleLock)
 local Thruster = require(script.Parent.Behaviors.Thruster)
+local VehicleEffects = require(script.Parent.VehicleEffects)
+local DamageVisuals = require(script.Parent.DamageVisuals)
 
 local DriveController = {}
 
@@ -226,6 +228,8 @@ local function stopSession()
 	GroupPanel.hide()
 	HUD.hide()
 	Hints.clear("drive")
+	VehicleEffects.clear()
+	DamageVisuals.clear()
 end
 
 -- Remote control only goes on while the player is alive, the vehicle still carries an RC Receiver and
@@ -295,7 +299,7 @@ local function onStep(dt: number)
 			Hints.clear("drive")
 		end
 		session:setCharacter(player.Character)
-		session:step(dt, {
+		local keptContext = session:step(dt, {
 			throttle = ThrottleLock.apply(0),
 			rawThrottle = 0,
 			steer = 0,
@@ -305,6 +309,8 @@ local function onStep(dt: number)
 			handbrake = false,
 			hinge = {},
 		})
+		VehicleEffects.step(keptContext)
+		DamageVisuals.step(keptContext)
 		return
 	end
 	idle = false
@@ -326,6 +332,8 @@ local function onStep(dt: number)
 		hinge = Groups.apply(hingeInput()),
 		thrusters = thrusterInput(),
 	})
+	VehicleEffects.step(ctx)
+	DamageVisuals.step(ctx)
 
 	local groups, used = usedGroups(ctx)
 	lastGroups = groups

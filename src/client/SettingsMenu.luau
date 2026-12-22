@@ -29,6 +29,7 @@ local HUD = require(script.Parent.HUD)
 local Hints = require(script.Parent.Hints)
 local Panels = require(script.Parent.Panels)
 local Sprint = require(script.Parent.Sprint)
+local VehicleEffects = require(script.Parent.VehicleEffects)
 
 local SettingsMenu = {}
 
@@ -46,6 +47,7 @@ local APPLY: { [string]: (boolean) -> () } = {
 	Hints = Hints.setVisible,
 	HUD = HUD.setVisible,
 	Sprint = Sprint.setEnabled,
+	Effects = VehicleEffects.setEnabled,
 }
 
 -- Vehicle switches that don't use the general remote

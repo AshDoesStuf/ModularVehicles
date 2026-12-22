@@ -81,6 +81,7 @@ Press **U** (or the Garage button, top right) to open the Garage.
 | Wing                    | Lift and drag from airspeed and angle of attack; stalls past ~16 degrees.                                                                                                                        |
 | Propeller               | Thrust along its axle (front or back mounted), fades with speed.                                                                                                                                 |
 | Jet Engine              | Much more thrust than a propeller and keeps pushing at high speed.                                                                                                                               |
+| Thruster                | A small rocket that pushes the vehicle toward the face it is mounted on (its +X face is the nozzle) while its key is held. `Control` picks one of eight numpad keys (Num 8, 2, 4, 6, 7, 9, 1, 3; `Config.Thruster`) and thrusters on the same key fire together; `Thrust` is the force. |
 | Spoiler                 | Downforce that grows with speed squared: more grip at speed, a bit more drag.                                                                                                                    |
 | Turbo                   | Hold Shift for +60% thrust; drains a tank and recharges. Stacks.                                                                                                                                 |
 | Handbrake               | Hold Ctrl: non-steering wheels lock and lose grip, so the rear slides.                                                                                                                           |
@@ -91,6 +92,7 @@ Press **U** (or the Garage button, top right) to open the Garage.
 | Piston                  | Pushes its head straight out of the face it is on (up to `MaxTravel` studs). Hold its keys to extend / retract; it holds its length when you let go. |
 | Screw Piston            | A piston whose head also turns about its own axis while it extends / retracts (`SpinPerStud` degrees per stud in `Catalog`; 0 = plain piston). Augers, drills, screw jacks.|
 | Slider                  | A free slide: its head runs along the base's X axis between `MinTravel` and `MaxTravel`, wherever gravity and pushes send it. |
+| Strut                   | A sprung slide: its head is pushed out by a spring and compresses up to `Stroke` studs. Build a wheel (or anything) on the head and it rides on the spring instead of the wheel's own raycast spring. Properties: *Travel*, *Ride sag* (how far the weight it carries squeezes it, as a fraction of travel: lower = stiffer and higher) and *Damping*. See "Struts" below. |
 | Passenger Seat          | A seat any player can sit on while you drive. Faces the way the part does (turn it with G when placing). It is switched off while you are building. |
 | RC Receiver | Lets you drive the vehicle without sitting in it (`P`, or the Garage's RC button). Remote control is a module: no receiver, no remote. It works with or without a driver seat, so a vehicle can have both. `Range` (studs, 0 = no limit) is how far away you can stand; several receivers use the longest. |
 | Camera | Looks out of the face it is mounted on (front face = forward view, back face = rear view). `O` while driving cycles through your cameras and the normal view, from the seat or by remote control. `FieldOfView` is editable. |
@@ -159,9 +161,35 @@ Press **U** (or the Garage button, top right) to open the Garage.
 The **Settings** button sits next to **Garage** (key `,`, `Config.Keys.Settings`); only one of the two panels is open at a time. Every switch is one entry in `shared/Settings.luau`.
 
 - **Vehicle switches** act on the vehicle you are sitting in, else your active one, and are remembered per vehicle: *Keep running when out*, *Stabilizer* (off = Stabilizer modules do nothing), *Hover assist* (rotor craft trim themselves into a hover), *Self-levelling* (gentle roll / rotor levelling in the air). *Players add weight* (on by default; off = players sitting in the driver's or a passenger seat add no mass to the vehicle and players standing on it don't press it down, while anyone can still stand and walk on top).
-- **Personal switches** live on your client until you leave: *Control hints*, *Driving readout*, *Sprint on foot*.
+- **Personal switches** live on your client until you leave: *Control hints*, *Driving readout*, *Sprint on foot*, *Sound & effects*.
 
 To add a switch, put an entry in `Settings.Vehicle` (or `Settings.Client`), then make the code it is about obey it: `Settings.get(vehicle, "YourKey")` for a vehicle switch, or an applier for it in `APPLY` in `client/SettingsMenu.luau` for a personal one. The menu, the server check and the defaults all come from that one entry.
+
+## Sound and effects
+
+`client/VehicleEffects.luau` adds feedback to the vehicle you drive (or keep running), all from numbers the physics already works out, so it costs the server nothing:
+
+- **Exhaust flames** on every firing thruster and jet, out of the nozzle. **Tyre smoke** at the ground contact of every sliding wheel (sideways slide, locked brakes, hard launches). These need no assets.
+- **Sounds**: an engine note pitched by revs (speed against the current gear's top speed), a propeller / jet note from the throttle level, a thruster loop and a tyre skid loop. **None are set by default**: put asset ids (`rbxassetid://...`) in `Config.Effects.Sounds` (`Engine`, `Rotor`, `Thruster`, `Skid`); an empty id leaves that sound out. Engine, Rotor and Thruster should be seamless loops.
+- Everything is tuned in `Config.Effects` and can be switched off per player in the Settings menu (*Sound & effects*), or for everyone with `Config.Effects.Enabled`.
+- Effects exist on the driver's client only: other players don't see or hear them.
+
+## Struts
+
+A **Strut** is a joint like the Slider, but with a spring in it. Mount it on a face, build a wheel (or a hinge with a wheel on it, for steering) onto its head, and that wheel is suspended by the strut instead of by the wheel's own raycast spring:
+
+- The wheel rests on the ground itself; the strut's spring carries it. The wheel's script only adds the drive, brake and sideways force, and grips with the load the strut is pushing with.
+- Each time building ends, the server sizes every strut's spring (`Hinges.tuneStruts`) so the weight it carries squeezes it by *Ride sag* of its *Travel*. It shares the vehicle's weight with the other struts and the wheels fixed to the body by the same lever rule the wheels use (a support nearer the centre of mass carries more).
+- Because rest is fully extended, a strut vehicle rides lower than it was built by `Travel x Sag` studs.
+- Anti-roll bars only act on ordinary wheels. Off-road / Sport Springs only change ordinary wheels' travel; a strut's own *Damping* is set on the strut.
+- Tuning knobs for all struts are in `Config.Strut`.
+
+## Crash damage and repair
+
+Out of build mode, a vehicle takes damage in crashes (`server/Damage.luau`, tuned in `Config.Damage`). The server watches the driver's speed; a sudden push from something solid (a wall, a landing, another vehicle) hurts the parts that touched it on the side the push came from. A part's health is its volume times `HealthPerVolume`, scaled by its kind (wheels are tougher, wings and propellers weaker). At 0 health a part is destroyed, and a hit harder than a part's weld strength snaps it off along with whatever hung only from it. The core and the driver's seat never take damage.
+
+- **You can see it.** Parts darken as their health falls and smoke once it is low (`Config.Damage.Visuals`). This is drawn on every client from the parts' `Health` attribute, so everyone sees every vehicle's damage. While you drive a damaged vehicle an **Integrity** bar above the speed readout shows how much of the vehicle's total health is left; parts that came off count as lost.
+- **You can repair it.** Going back into build mode (the workshop) restores every damaged part to full health (`Config.Damage.RepairInBuild`). Parts that were destroyed or broke off are gone: place them again while building. `Damage.repair(vehicle)` is the same thing, for a future repair tool.
 
 ## Handling model
 
@@ -240,6 +268,8 @@ src/client    feel + physics
   Flight          attitude control; PitchTrim and AeroStability are its two pitch helpers
   RemoteControl / CameraView   remote driving (RC Receiver) and looking through Camera modules
   StandingLoad    the standing half of the "players add weight" switch (cancels the push of your weight on a vehicle)
+  VehicleEffects  engine / thruster sounds, exhaust flames and tyre smoke for the vehicle you drive (Config.Effects)
+  DamageVisuals   darkened, smoking damaged parts on every vehicle, and the Integrity bar while you drive one
   HUD
 ```
 
@@ -278,7 +308,7 @@ creates the `VectorForce` instances once; the client only writes their `Force` e
   Other players' steering is estimated from the vehicle's yaw rate.
 - Joints (hinge, motor, pivot, piston, slider): Servos and motors go back to rest when you leave the seat (the server's copy is never told the angle), while free joints (pivot, slider) stay wherever they end up. Parts on an arm never collide with the rest of the vehicle, only with the world. Only groups 1 to 3 have their own keys (`Config.Keys.Hinge`).
 - Only box-shaped blocks for now (no wedges or curves), and parts can't be rotated except in quarter turns.
-- Welds never break: a part is either attached or removed, nothing snaps off in a crash.
+- Crash damage (see "Crash damage and repair"): repair restores the health of surviving parts only. Parts that were destroyed or snapped off in a crash are not brought back; place them again in build mode.
 - Tow Hitch: you can only couple your own vehicles to each other, one coupling per hitch ball, and the tow vehicle has to be the one you are driving. The driver's client is given the trailer's physics too (`Hitches` sets its network owner), but this is untested: if a trailer jitters, that is the first place to look. A trailer's mass isn't in the HUD, the suspension or the flight inertia of the tow vehicle: a copter towing a car feels its full weight as a pull, so it needs enough throttle and thrust for both.
 - The Stabilizer works through the same per-frame driving loop as everything else, so it only acts while someone is driving (seated or by remote control). An empty vehicle isn't held level. It levels pitch and roll only (no heading hold), and it has no on / off key yet: remove the module to fly without it.
 - `MaxPartsPerVehicle` (200) caps the part count. Very big builds will also be heavy for the physics.

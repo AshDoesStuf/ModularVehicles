@@ -24,6 +24,12 @@
 	  - the ground speed under them is the wheel's own, not the body's
 	  - the direction they roll in comes from their own axle (and the RollSign the server stored),
 	    not from the body's heading, so an arm that turns the wheel turns where it rolls
+
+	A wheel on a strut (a Strut module somewhere above it: the wheel's head, or the head of a joint
+	built on it, belongs to a strut) has no raycast spring. The wheel rests on the ground itself and the
+	strut's own spring carries it, so the ray only finds the ground under it (Config.Strut.GroundReach),
+	and the "load" the tyre grips with is the force that spring is pushing with right now. The wheel's force
+	is then only the sideways / drive / brake part. Anti-roll bars leave strut wheels alone.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -40,10 +46,43 @@ local DEFAULT_RADIUS = 1.6
 local CENTRE_BAND = 0.5 -- wheels this close to the centre line don't take part in anti-roll bars
 local MIN_LEVER_ARM = 0.5 -- keeps a wheel right under the centre of mass from taking all the weight
 local MIN_ROLL = 0.2 -- an arm wheel whose axle is this close to pointing at the ground has no rolling direction (it only carries load)
+local MAX_JOINT_DEPTH = 8 -- how many joints up from a wheel to look for a strut
 
 -- Is this wheel on an arm rather than on the main body?
 local function onArm(wheel: BasePart): boolean
 	return (wheel:GetAttribute("Group") or 0) ~= 0
+end
+
+-- The spring of the strut this wheel rides on, or nil if it rides on none. It starts at the head the wheel
+-- is built on (its Group) and goes up through the joints above it until it reaches a strut, so a wheel on a
+-- steering hinge that sits on a strut still counts. Only looked up once per wheel (the state is thrown
+-- away when the vehicle is rescanned).
+local function strutSpringOf(ctx, wheel: BasePart): SpringConstraint?
+	local vehicle = ctx.body.Parent
+	local group = wheel:GetAttribute("Group") or 0
+	for _ = 1, MAX_JOINT_DEPTH do
+		if group == 0 or not vehicle then
+			return nil
+		end
+		local head
+		for _, child in vehicle:GetChildren() do
+			if child:GetAttribute("Kind") == "hingehead" and child:GetAttribute("Uid") == group then
+				head = child
+				break
+			end
+		end
+		local link = head and head:FindFirstChild("Base")
+		local base = link and link:IsA("ObjectValue") and link.Value
+		if not base then
+			return nil
+		end
+		if base:GetAttribute("Kind") == "strut" then
+			local spring = base:FindFirstChild("Spring")
+			return if spring and spring:IsA("SpringConstraint") then spring else nil
+		end
+		group = base:GetAttribute("Group") or 0
+	end
+	return nil
 end
 
 -- front / mid / rear for a wheel that was measured this frame (the body's wheels are cached, see prepare)
@@ -96,6 +135,9 @@ function Wheel.prepare(ctx, wheels)
 		if state.arm == nil then
 			state.arm = onArm(wheel)
 		end
+		if state.strut == nil then
+			state.strut = if state.arm then strutSpringOf(ctx, wheel) or false else false
+		end
 		-- the body's wheels never move relative to it, so they are measured once; an arm's wheels move
 		if state.arm or not state.localX then
 			local localPosition = ctx.cf:PointToObjectSpace(wheel.Position)
@@ -116,7 +158,7 @@ function Wheel.prepare(ctx, wheels)
 	-- (travel - gap), which leaves the wheel just above the ground at rest.
 	local gravity = workspace.Gravity
 	local restCompression = math.max(ctx.springTravel - drive.RideGap, 0.05)
-	local stiffnessTotal = 0
+	local stiffnessTotal, springWheels = 0, 0
 	for _, wheel in wheels do
 		local state = ctx.state[wheel]
 		local sprungMass = ctx.mass * state.share / totalShare
@@ -124,9 +166,12 @@ function Wheel.prepare(ctx, wheels)
 		state.restLoad = sprungMass * gravity
 		state.stiffness = state.restLoad / restCompression
 		state.damping = 2 * ctx.dampingRatio * math.sqrt(state.stiffness * sprungMass)
-		stiffnessTotal += state.stiffness
+		if not state.strut then -- a strut wheel has its own spring (below), which the anti-roll bars don't use
+			stiffnessTotal += state.stiffness
+			springWheels += 1
+		end
 	end
-	local meanStiffness = stiffnessTotal / count
+	local meanStiffness = if springWheels > 0 then stiffnessTotal / springWheels else 0
 
 	-- pass 1: rays and spring forces
 	local steerZ, steerCount, fixedZ, fixedCount = 0, 0, 0, 0
@@ -141,7 +186,9 @@ function Wheel.prepare(ctx, wheels)
 		end
 
 		local radius = wheel:GetAttribute("Radius") or DEFAULT_RADIUS
-		state.length = radius + ctx.springTravel
+		local strut = state.strut
+		-- a strut wheel rests on the ground, so its ray only has to find the ground just under the tyre
+		state.length = radius + (if strut then Config.Strut.GroundReach else ctx.springTravel)
 		local hit = workspace:Raycast(wheel.Position, -ctx.up * state.length, ctx.rayParams)
 		if hit and hit.Normal:Dot(ctx.up) < 0.2 then
 			hit = nil -- a wall or very steep face is not ground
@@ -150,17 +197,33 @@ function Wheel.prepare(ctx, wheels)
 		state.spring = 0
 		state.driveShare = 0
 
+		local strutPush = 0
+		if strut then
+			-- how far the strut is squeezed and what its spring is pushing with (spring plus damper, like
+			-- SpringConstraint does), tracked every frame so the damper has a speed even right after a landing
+			local length = strut.CurrentLength
+			local rate = if state.strutLength then (length - state.strutLength) / math.max(ctx.dt, 1 / 240) else 0
+			state.strutLength = length
+			state.compression = strut.FreeLength - length
+			strutPush = math.max(strut.Stiffness * state.compression - strut.Damping * rate, 0)
+		end
+
 		if hit then
 			ctx.groundedWheels += 1
 			if wheel:GetAttribute("Driven") then
 				ctx.drivenGrounded += 1
 			end
-			state.compression = state.length - hit.Distance
-			state.pointVelocity = (if state.arm then wheel else ctx.body):GetVelocityAtPosition(hit.Position)
-			state.spring = math.max(
-				state.stiffness * state.compression - state.damping * state.pointVelocity:Dot(hit.Normal),
-				0
-			)
+			if strut then
+				state.pointVelocity = wheel:GetVelocityAtPosition(hit.Position)
+				state.spring = strutPush
+			else
+				state.compression = state.length - hit.Distance
+				state.pointVelocity = (if state.arm then wheel else ctx.body):GetVelocityAtPosition(hit.Position)
+				state.spring = math.max(
+					state.stiffness * state.compression - state.damping * state.pointVelocity:Dot(hit.Normal),
+					0
+				)
+			end
 		end
 	end
 
@@ -175,7 +238,7 @@ function Wheel.prepare(ctx, wheels)
 	local axles = {}
 	for _, wheel in wheels do
 		local state = ctx.state[wheel]
-		if state.hit and math.abs(state.localX - ctx.centreX) > CENTRE_BAND then
+		if state.hit and not state.strut and math.abs(state.localX - ctx.centreX) > CENTRE_BAND then
 			local axle = axles[state.axle]
 			if not axle then
 				axle = { left = {}, right = {} }
@@ -225,6 +288,7 @@ function Wheel.step(ctx, wheel: BasePart, dt: number)
 	local state = Util.state(ctx, wheel)
 	local drive = Config.Drive
 	local tyre = Config.Tyre
+	state.skid = 0 -- how hard the tyre slides, 0..1, for the smoke and skid sound (VehicleEffects)
 
 	-- steering: smoothed toward the input, then Ackermann-corrected for this wheel's position.
 	-- Kept up to date even in the air so the visuals follow it.
@@ -251,6 +315,8 @@ function Wheel.step(ctx, wheel: BasePart, dt: number)
 	local load = state.spring
 	local sprungMass = state.sprungMass
 	local pointVelocity = state.pointVelocity
+	-- the push up out of the ground: the raycast spring's, or nothing for a strut wheel (the ground itself holds it up)
+	local support = if state.strut then Vector3.zero else normal * load
 
 	-- the direction this wheel rolls in: body forward flattened onto the ground, then steered. A wheel
 	-- on an arm rolls along its own axle instead (axle x ground normal), the way round RollSign says.
@@ -258,7 +324,7 @@ function Wheel.step(ctx, wheel: BasePart, dt: number)
 	if state.arm then
 		local roll = wheel.CFrame.RightVector:Cross(normal) * (wheel:GetAttribute("RollSign") or 1)
 		if roll.Magnitude < MIN_ROLL then
-			force.Force = normal * load -- axle pointing at the ground: no rolling direction, just support
+			force.Force = support -- axle pointing at the ground: no rolling direction, just support
 			return
 		end
 		forward = roll.Unit
@@ -274,6 +340,13 @@ function Wheel.step(ctx, wheel: BasePart, dt: number)
 	local rolling = pointVelocity:Dot(forward)
 	local sliding = pointVelocity:Dot(right)
 	local throttle = ctx.throttle
+
+	local skidding = Config.Effects.Skid
+	state.skid = math.clamp(
+		(math.abs(sliding) - skidding.MinSideSpeed) / math.max(skidding.FullSideSpeed - skidding.MinSideSpeed, 0.1),
+		0,
+		1
+	)
 
 	-- engine drive, shared out by the differential
 	local longitudinal = 0
@@ -307,7 +380,7 @@ function Wheel.step(ctx, wheel: BasePart, dt: number)
 	local loadRatio = math.clamp((state.restLoad / math.max(load, 1)) ^ tyre.LoadSensitivity, 0.7, 1.4)
 	local limit = drive.Friction * loadRatio * load * gripScale
 	if limit < 1e-3 then
-		force.Force = normal * load
+		force.Force = support
 		return
 	end
 
@@ -323,10 +396,11 @@ function Wheel.step(ctx, wheel: BasePart, dt: number)
 	local demand = horizontal.Magnitude
 	if demand > limit then
 		local sliding01 = math.clamp((demand / limit - 1) / 0.35, 0, 1)
+		state.skid = math.max(state.skid, sliding01) -- locked brakes and hard launches smoke too
 		horizontal *= (limit / demand) * (1 - tyre.SlideLoss * sliding01)
 	end
 
-	force.Force = normal * load + horizontal
+	force.Force = support + horizontal
 end
 
 return Wheel
