@@ -70,6 +70,9 @@ The part is hidden and made non-solid when the game starts, so it can't double a
 below any roof. A child part or Attachment named `Spawn` sets where the owner appears. Set the server size
 to 12 in the experience's settings. With no tagged parts at all, building works everywhere.
 
+Walking out of your zone closes the build menu and its tools; walking back in brings it back as it was. **B** still
+opens it from outside. A vehicle in build mode stays in build mode while you are away.
+
 ## Garage, blueprints and remote control
 
 Press **U** (or the Garage button, top right) to open the Garage.
@@ -128,41 +131,11 @@ The **Material** button above the Blocks list picks what the next blocks and slo
 
 ## Sensors and computers
 
-Add a **Computer** and some sensors, then in build mode open the Properties tab (6), click the computer and press **Edit program**. The program runs every frame while the vehicle is driven (seat, remote control, or *Keep running when out*). What it sets replaces your own input; anything it leaves alone stays yours. **.** (`Config.Keys.Computer`) pauses it.
+Add a **Computer** and some sensors (Altimeter, Speed Sensor, Gyro Sensor, GPS, Range Finder, Radar), then write a short program that reads them and works the controls.
 
-| Module       | Gives the program |
-| ------------ | ----------------- |
-| Altimeter    | `altitude`, `vspeed`, `height` (above whatever is below) |
-| Speed Sensor | `speed`, `forward_speed`, `side_speed` |
-| Gyro Sensor  | `pitch`, `roll`, `pitch_rate`, `roll_rate`, `yaw_rate` (degrees; nose up / right are positive) |
-| GPS          | `x`, `z`, `heading` (0..360, 0 = -Z, 90 = +X) |
-| Range Finder | `range(port)`: distance straight out of the face it is mounted on |
-| Radar        | `target` (distance to the nearest other vehicle, -1 = none), `bearing`, `rise` |
+**[Computer guide](docs/COMPUTER.md)**: getting started, every reading and control, the language, and examples. The same guide is in the game beside the program editor.
 
-Always available: `time`, `dt`, `mass`, and what you are pressing (`key_throttle`, `key_steer`, `key_elevator`, `key_rudder`).
-
-Controls: `throttle`, `steer`, `elevator`, `rudder` (-1..1), `lift` (rotor throttle, 0..1), `brake`, `boost`, `group(n, -1..1)` for joint groups, `thruster(slot, on)`, `fire(key)`, `release(slot)`. `brake` needs a Handbrake module and `boost` a Turbo. Output: `show("label", value)` and `print(...)`.
-
-The language looks like a small Lua (`if`, `while`, variables that persist between frames); it is our own interpreter (`shared/Program`), so a program can't reach the game, and each frame has a step budget (`Config.Computer`). The editor lists everything.
-
-```lua
--- cruise control with automatic braking (Speed Sensor + Range Finder on the nose)
-ahead = range(1)
-if ahead < 40 then
-  throttle = 0
-  brake = ahead < 20
-elseif key_throttle == 0 then
-  throttle = clamp((60 - forward_speed) * 0.1, 0, 1)
-end
-show("ahead", ahead)
-```
-
-```lua
--- hover at 50 studs (Altimeter)
-lift = clamp(0.5 + (50 - altitude) * 0.02 - vspeed * 0.05, 0, 1)
-```
-
-The second example's numbers depend on the vehicle: if it settles below 50, raise the 0.5 towards its hover throttle (shown on the HUD).
+The programs run on the driver's client in our own small interpreter (`shared/Program`), so they can't reach the game. Limits are in `Config.Computer`.
 
 ## How building works
 

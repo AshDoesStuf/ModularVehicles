@@ -60,6 +60,8 @@ local noticeUntil = 0
 local lastItem = "item:block" -- what the Remove key goes back to
 -- the active vehicle is out of the zone and the player pressed Build: they are starting another
 local startingFresh = false
+local insideZone = true -- was the character in their own build zone on the last frame
+local menuHidden = false -- the builder was closed by walking out of the zone
 
 local function parseTool(key: string)
 	local kind, value = string.match(key, "^(%w+):?(.*)$")
@@ -398,7 +400,30 @@ local function currentHints()
 	return list
 end
 
+-- Closes the builder when the character walks out of their build zone, and brings it back when they
+-- walk in. Only crossing the edge does anything, so the build key still opens it from outside.
+local function watchZone()
+	local inside = true -- with no zone of your own (a place without any) you never leave it
+	local zone = Zones.owned(player.UserId)
+	if zone then
+		local character = player.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		if not root then
+			return -- between lives
+		end
+		-- height doesn't count, so jumping or flying over your own zone keeps the menu open
+		local offset = zone.CFrame:PointToObjectSpace(root.Position)
+		local margin = if insideZone then Config.Zones.MenuMargin else 0
+		inside = math.abs(offset.X) <= zone.Size.X / 2 + margin and math.abs(offset.Z) <= zone.Size.Z / 2 + margin
+	end
+	if inside ~= insideZone then
+		insideZone = inside
+		menuHidden = not inside
+	end
+end
+
 local function onFrame()
+	watchZone()
 	local vehicle = myVehicle()
 	local building = vehicle ~= nil and vehicle:GetAttribute("Building") == true
 
@@ -406,6 +431,10 @@ local function onFrame()
 		startingFresh = false
 	end
 	local starting = not building and freeToStart(vehicle)
+	ZoneOutline.show(building or starting) -- stays up while the menu is closed, to find your way back
+	if menuHidden then
+		building, starting = false, false -- no menu, previews or build tools
+	end
 	ui:setVisible(building or starting)
 	ui:setDrivetrain(vehicle and vehicle:GetAttribute("Drivetrain"))
 	if building or starting then
@@ -414,7 +443,6 @@ local function onFrame()
 		Hints.clear("build")
 	end
 	Markers.sync(vehicle, building)
-	ZoneOutline.show(building or starting)
 
 	if not building or tool.kind ~= "edit" then
 		EditTool.clear()
@@ -448,6 +476,9 @@ local function onFrame()
 end
 
 local function onClick()
+	if menuHidden then
+		return
+	end
 	local vehicle = myVehicle()
 	if not vehicle or vehicle:GetAttribute("Building") ~= true then
 		if freeToStart(vehicle) then
@@ -587,6 +618,16 @@ local function onKey(keyCode: Enum.KeyCode)
 	local vehicle = myVehicle()
 	local keys = Config.Keys
 	if keyCode == keys.Build then
+		if menuHidden then
+			-- open it again from outside the zone
+			menuHidden = false
+			local building = vehicle ~= nil and vehicle:GetAttribute("Building") == true
+			if building or not vehicle or not Zones.holds(vehicle) then
+				panelOpen = true
+				startingFresh = vehicle ~= nil and not building
+				return
+			end
+		end
 		if vehicle then
 			local entering = vehicle:GetAttribute("Building") ~= true
 			if entering and not Zones.holds(vehicle) then
@@ -607,6 +648,8 @@ local function onKey(keyCode: Enum.KeyCode)
 	elseif keyCode == keys.Reset and vehicle then
 		killMomentum(vehicle)
 		Remotes.ResetVehicle:FireServer()
+	elseif menuHidden then
+		return -- the other build keys do nothing while the builder is closed
 	elseif (vehicle and vehicle:GetAttribute("Building") == true) or freeToStart(vehicle) then
 		if keyCode == keys.Mirror then
 			if UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) or UserInputService:IsKeyDown(Enum.KeyCode.RightShift) then

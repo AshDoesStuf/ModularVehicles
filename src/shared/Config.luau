@@ -13,7 +13,8 @@ Config.Tags = {
 Config.Zones = {
     FloorSlack = 0.5, -- studs a part may dip below the bottom of its zone's box
     SpawnPlayers = true, -- players respawn inside their own zone
-    ShowOutline = true -- outline your own zone while you build
+    ShowOutline = true, -- outline your own zone while you build
+    MenuMargin = 2 -- studs outside your zone you can step before the build menu closes (stops flicker on the edge)
 }
 
 -- Several vehicles per player, and saved blueprints (see server/VehicleService, server/Blueprint)

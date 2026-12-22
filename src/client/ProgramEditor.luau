@@ -17,44 +17,15 @@ local Config = require(Shared.Config)
 local Program = require(Shared.Program)
 local Remotes = require(Shared.Remotes)
 
+local ComputerDocs = require(script.Parent.ComputerDocs)
+
 local ProgramEditor = {}
 
-local HELP = [[
-READINGS (need the sensor)
-Altimeter: altitude vspeed height
-Speed Sensor: speed forward_speed side_speed
-Gyro Sensor: pitch roll pitch_rate roll_rate yaw_rate
-GPS: x z heading
-Radar: target bearing rise
-Range Finder: range(port)
-Always: time dt mass
-  key_throttle key_steer key_elevator key_rudder
-
-CONTROLS (set them)
-throttle steer elevator rudder  (-1 to 1)
-lift  (0 to 1, rotor throttle)
-brake boost  (true / false)
-group(n, -1 to 1)   thruster(slot, on)
-fire(key)   release(slot)
-
-OUTPUT
-show("label", value)   print(a, b)
-
-LANGUAGE
-x = 1          -- kept between frames
-if a then ... elseif b then ... else ... end
-while a do ... end
-and or not == ~= < <= > >= .. + - * / % ^
-abs min max clamp floor ceil round sqrt sign
-lerp wrap sin cos tan asin acos atan2 (degrees)
-
-EXAMPLE: hold altitude 50
-lift = clamp(0.5 + (50 - altitude) * 0.02 - vspeed * 0.05, 0, 1)
-]]
 
 local BACK = Color3.fromRGB(24, 26, 33)
 local FIELD = Color3.fromRGB(32, 35, 44)
 local NORMAL = Color3.fromRGB(48, 52, 64)
+local CHOSEN = Color3.fromRGB(70, 130, 220)
 local GOOD = Color3.fromRGB(90, 220, 130)
 local BAD = Color3.fromRGB(255, 130, 110)
 
@@ -106,7 +77,7 @@ local function scroller(parent: Instance, position: UDim2, size: UDim2): Scrolli
 	return frame
 end
 
-local function code(item: TextLabel | TextBox)
+local function code(item: TextBox)
 	item.Size = UDim2.new(1, -12, 0, 0)
 	item.Position = UDim2.fromOffset(6, 4)
 	item.AutomaticSize = Enum.AutomaticSize.Y
@@ -117,6 +88,124 @@ local function code(item: TextLabel | TextBox)
 	item.TextWrapped = true
 	item.TextXAlignment = Enum.TextXAlignment.Left
 	item.TextYAlignment = Enum.TextYAlignment.Top
+end
+
+-- Adds an example below what is already written
+local function add(example: string)
+	box.Text = if box.Text == "" then example else `{box.Text}\n\n{example}`
+end
+
+local function escape(text: string): string
+	return (text:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"))
+end
+
+-- One block of a help page (see ComputerDocs), stacked in `parent` in order
+local function docBlock(parent: Instance, order: number, block: { any })
+	local kind = block[1]
+	local item = Instance.new("TextLabel")
+	item.LayoutOrder = order
+	item.Size = UDim2.new(1, 0, 0, 0)
+	item.AutomaticSize = Enum.AutomaticSize.Y
+	item.BackgroundTransparency = 1
+	item.BorderSizePixel = 0
+	item.Font = Enum.Font.Gotham
+	item.TextSize = 14
+	item.TextColor3 = Color3.fromRGB(215, 220, 230)
+	item.TextWrapped = true
+	item.TextXAlignment = Enum.TextXAlignment.Left
+	item.TextYAlignment = Enum.TextYAlignment.Top
+	item.Text = block[2]
+
+	if kind == "head" then
+		item.Font = Enum.Font.GothamBold
+		item.TextSize = 15
+		item.TextColor3 = Color3.fromRGB(130, 170, 240)
+	elseif kind == "term" then
+		item.RichText = true
+		item.Text = `<font face="Code" color="#8fd8ff">{escape(block[2])}</font>\n{escape(block[3])}`
+	elseif kind == "code" then
+		item.Font = Enum.Font.Code
+		item.TextSize = 13
+		item.BackgroundColor3 = BACK
+		item.BackgroundTransparency = 0
+		local padding = Instance.new("UIPadding", item)
+		padding.PaddingTop, padding.PaddingBottom = UDim.new(0, 6), UDim.new(0, 6)
+		padding.PaddingLeft, padding.PaddingRight = UDim.new(0, 8), UDim.new(0, 8)
+		corner(item)
+	end
+	item.Parent = parent
+
+	if kind == "code" and block[3] then
+		local use = Instance.new("TextButton")
+		use.LayoutOrder = order + 1
+		use.Size = UDim2.new(1, 0, 0, 26)
+		use.BackgroundColor3 = NORMAL
+		use.BorderSizePixel = 0
+		use.Font = Enum.Font.GothamMedium
+		use.TextSize = 13
+		use.TextColor3 = Color3.new(1, 1, 1)
+		use.Text = "Add to my program"
+		use.Parent = parent
+		corner(use)
+		use.Activated:Connect(function()
+			add(block[2])
+		end)
+	end
+end
+
+-- The help beside the editor: a row of tabs over one scrolling page
+local function buildHelp(parent: Frame)
+	local area = Instance.new("Frame")
+	area.Position = UDim2.new(0.6, 5, 0, 10)
+	area.Size = UDim2.new(0.4, -15, 1, -84)
+	area.BackgroundTransparency = 1
+	area.Parent = parent
+
+	local tabs = Instance.new("Frame")
+	tabs.Size = UDim2.new(1, 0, 0, 58)
+	tabs.BackgroundTransparency = 1
+	tabs.Parent = area
+	local grid = Instance.new("UIGridLayout", tabs)
+	grid.CellSize = UDim2.new(1 / 3, -4, 0, 26)
+	grid.CellPadding = UDim2.fromOffset(4, 4)
+	grid.SortOrder = Enum.SortOrder.LayoutOrder
+
+	local pages, buttons = {}, {}
+	local function show(index: number)
+		for other, page in pages do
+			page.Visible = other == index
+			buttons[other].BackgroundColor3 = if other == index then CHOSEN else NORMAL
+		end
+	end
+
+	for index, doc in ComputerDocs do
+		local tab = Instance.new("TextButton")
+		tab.LayoutOrder = index
+		tab.BorderSizePixel = 0
+		tab.Font = Enum.Font.GothamMedium
+		tab.TextSize = 13
+		tab.TextColor3 = Color3.new(1, 1, 1)
+		tab.Text = doc.title
+		tab.Parent = tabs
+		corner(tab)
+		tab.Activated:Connect(function()
+			show(index)
+		end)
+		buttons[index] = tab
+
+		local page = scroller(area, UDim2.fromOffset(0, 62), UDim2.new(1, 0, 1, -62))
+		local list = Instance.new("UIListLayout", page)
+		list.Padding = UDim.new(0, 8)
+		list.SortOrder = Enum.SortOrder.LayoutOrder
+		local padding = Instance.new("UIPadding", page)
+		padding.PaddingTop, padding.PaddingBottom = UDim.new(0, 8), UDim.new(0, 8)
+		padding.PaddingLeft, padding.PaddingRight = UDim.new(0, 8), UDim.new(0, 12)
+		for order, block in doc.blocks do
+			docBlock(page, order * 2, block) -- the gaps are for the "Add" buttons
+		end
+		pages[index] = page
+	end
+	show(1)
 end
 
 local function build()
@@ -144,7 +233,7 @@ local function build()
 	box.Size = UDim2.new(1, -12, 1, -8) -- clickable over the whole area, growing as the text does
 	box.MultiLine = true
 	box.ClearTextOnFocus = false
-	box.PlaceholderText = "-- write your program here"
+	box.PlaceholderText = "-- write your program here\n-- new to this? see the Start tab on the right"
 	box.Text = ""
 	box.Parent = editor
 	box:GetPropertyChangedSignal("Text"):Connect(function()
@@ -154,11 +243,7 @@ local function build()
 		check()
 	end)
 
-	local help = Instance.new("TextLabel")
-	code(help)
-	help.TextSize = 12
-	help.Text = HELP
-	help.Parent = scroller(frame, UDim2.new(0.6, 5, 0, 10), UDim2.new(0.4, -15, 1, -84))
+	buildHelp(frame)
 
 	status = Instance.new("TextLabel")
 	status.AnchorPoint = Vector2.new(0, 1)
