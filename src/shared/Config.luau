@@ -27,6 +27,7 @@ Config.Keys = {
     Build = Enum.KeyCode.B,
     Enter = Enum.KeyCode.F,
     Reset = Enum.KeyCode.Y, -- flip the vehicle upright where it stands
+    Computer = Enum.KeyCode.Period, -- driving: pause / resume the programs on Computer modules
     Garage = Enum.KeyCode.U, -- open / close the Garage: your vehicles, new vehicles and blueprints
     Settings = Enum.KeyCode.Comma, -- open / close the Settings menu (next to the Garage button): per-vehicle and personal switches, see Settings
     Remote = Enum.KeyCode.P, -- start / stop driving the active vehicle by remote control (it needs an RC Receiver module)
@@ -45,6 +46,8 @@ Config.Keys = {
     RotateRight = Enum.KeyCode.E,
     Raise = Enum.KeyCode.R,
     Lower = Enum.KeyCode.T,
+    Remove = Enum.KeyCode.X, -- build mode: the Remove tool; press again to go back to the part you were placing
+    Pick = Enum.KeyCode.V, -- build mode: take the part under the cursor (and its material) as the one to place
     TurnPart = Enum.KeyCode.G, -- build mode: turn the part you are about to place a quarter turn
     Mirror = Enum.KeyCode.M, -- build mode: mirror on / off (hold Shift to switch plane: left / right, front / back, up / down, 4-way)
     ScaleUp = Enum.KeyCode.RightBracket, -- build mode, Edit tool: double the selected block
@@ -100,6 +103,15 @@ Config.Channels = {
         Color3.fromRGB(180, 125, 240),
         Color3.fromRGB(240, 130, 200)
     }
+}
+
+-- Computer modules (see shared/Program and client/Computer)
+Config.Computer = {
+    MaxSource = 2000, -- characters in a program
+    Budget = 2000, -- statements and loop turns a program may run per frame
+    MaxText = 200, -- longest text a program can build or print
+    MaxHeight = 2000, -- studs: the most `height` reads when there is nothing below
+    Ports = 8 -- Range Finder ports
 }
 
 -- Sprinting on foot (see client/Sprint). Hold the key while walking around outside a vehicle.

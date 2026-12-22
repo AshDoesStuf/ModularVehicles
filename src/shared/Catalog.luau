@@ -701,6 +701,76 @@ local modules = {
 		-- more steering angle (also at speed) and quicker response
 		Attributes = { AngleBonus = 0.3, ResponseBonus = 0.8 },
 	},
+	altimeter = {
+		Module = "altimeter",
+		Name = "Altimeter",
+		Size = Vector3.new(1, 0.6, 1),
+		Axis = "Y",
+		Color = Color3.fromRGB(90, 130, 170),
+		Material = Enum.Material.Metal,
+		-- readings: altitude, vspeed, height (above whatever is below it)
+		Attributes = { Weightless = true },
+	},
+	speed_sensor = {
+		Module = "speedometer",
+		Name = "Speed Sensor",
+		Size = Vector3.new(1, 0.6, 1),
+		Axis = "Y",
+		Color = Color3.fromRGB(170, 110, 90),
+		Material = Enum.Material.Metal,
+		-- readings: speed, forward_speed, side_speed
+		Attributes = { Weightless = true },
+	},
+	gyro_sensor = {
+		Module = "gyro",
+		Name = "Gyro Sensor",
+		Size = Vector3.new(1, 0.8, 1),
+		Axis = "Y",
+		Color = Color3.fromRGB(110, 150, 110),
+		Material = Enum.Material.Metal,
+		-- readings: pitch, roll, pitch_rate, roll_rate, yaw_rate (of the vehicle, however it is mounted)
+		Attributes = { Weightless = true },
+	},
+	gps = {
+		Module = "gps",
+		Name = "GPS",
+		Size = Vector3.new(1, 0.6, 1),
+		Axis = "Y",
+		Color = Color3.fromRGB(190, 190, 200),
+		Material = Enum.Material.Metal,
+		-- readings: x, z, heading
+		Attributes = { Weightless = true },
+	},
+	range_finder = {
+		Module = "rangefinder",
+		Name = "Range Finder",
+		Size = Vector3.new(1, 0.8, 1),
+		Axis = "Y",
+		Color = Color3.fromRGB(150, 80, 80),
+		Material = Enum.Material.Metal,
+		-- range(port): distance to whatever is straight out of the face it is mounted on
+		Attributes = { Port = 1, MaxRange = 200, Weightless = true },
+	},
+	radar = {
+		Module = "radar",
+		Name = "Radar",
+		Size = Vector3.new(1.6, 0.8, 1.6),
+		Axis = "Y",
+		Color = Color3.fromRGB(120, 130, 90),
+		Material = Enum.Material.Metal,
+		-- readings: target (distance to the nearest other vehicle, -1 = none), bearing, rise
+		Attributes = { Range = 500, Weightless = true },
+	},
+	computer = {
+		Module = "computer",
+		Name = "Computer",
+		Size = Vector3.new(2, 1, 2),
+		Axis = "Y",
+		Color = Color3.fromRGB(55, 70, 85),
+		Material = Enum.Material.Metal,
+		-- runs a program (its Code attribute, written in the Properties tab) while the vehicle is driven
+		Attributes = { Enabled = true, Weightless = true },
+	},
 	stabilizer = {
 		Module = "stabilizer",
 		Name = "Stabilizer",
@@ -732,6 +802,7 @@ local moduleOrder = {
 	"hinge", "motor", "pivot", "piston", "screw_piston", "slider",
 	"driver_seat", "passenger_seat", "rc_receiver", "camera", "hitch", "track", "hoverpad",
 	"bolt", "booster", "warhead", "respawner", "turntable", "cannon",
+	"computer", "altimeter", "speed_sensor", "gyro_sensor", "gps", "range_finder", "radar",
 }
 
 Catalog.Items = {}

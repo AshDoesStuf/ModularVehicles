@@ -140,6 +140,12 @@ local BY_KIND: { [string]: { Spec } } = {
 		{ name = Crew.ATTRIBUTES.hitch, label = "Use hitch", type = "boolean", default = false },
 		{ name = "ControlsWeapons", label = "Fire weapons", type = "boolean", default = false },
 	},
+	rangefinder = {
+		integer("Port", "Port", 1, Config.Computer.Ports),
+		number("MaxRange", "Max range", 10, 2000, 10, "studs"),
+	},
+	radar = { number("Range", "Range", 50, 5000, 50, "studs") },
+	computer = { { name = "Enabled", label = "Run program", type = "boolean" } },
 	rc = { number("Range", "Range (0 = no limit)", 0, 5000, 50, "studs") },
 	camera = { number("FieldOfView", "Field of view", 30, 110, 5, "deg") },
 	servo = {

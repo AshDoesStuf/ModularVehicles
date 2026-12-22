@@ -22,6 +22,7 @@ local RemoteLink = require(Shared.RemoteLink)
 local Remotes = require(Shared.Remotes)
 
 local CameraView = require(script.Parent.CameraView)
+local ComputerPanel = require(script.Parent.ComputerPanel)
 local CrewLink = require(script.Parent.CrewLink)
 local GroupPanel = require(script.Parent.GroupPanel)
 local Groups = require(script.Parent.Groups)
@@ -158,6 +159,9 @@ local function driveHints(ctx, groups: { number }, used: { [number]: { [string]:
 	if #modules.handbrake > 0 then
 		add(keys.Handbrake, "Handbrake")
 	end
+	if #modules.computer > 0 then
+		add(keys.Computer, "Pause / resume computer", "right")
+	end
 
 	if #modules.thruster > 0 and not crew.thrusters then
 		local bySlot = {}
@@ -248,6 +252,7 @@ local function stopSession()
 	CameraView.reset()
 	ThrottleLock.reset()
 	GroupPanel.hide()
+	ComputerPanel.hide()
 	HUD.hide()
 	Hints.clear("drive")
 	VehicleEffects.clear()
@@ -318,6 +323,7 @@ local function onStep(dt: number)
 			RemoteControl.detach()
 			CameraView.reset()
 			GroupPanel.hide()
+			ComputerPanel.hide()
 			HUD.hide()
 			Hints.clear("drive")
 		end
@@ -382,6 +388,7 @@ local function onStep(dt: number)
 	CameraView.update(vehicle, ctx.scan.modules.camera)
 
 	HUD.update(ctx)
+	ComputerPanel.update(session.computer.report)
 	Hints.set("drive", driveHints(ctx, groups, used, crew))
 end
 
@@ -407,6 +414,8 @@ function DriveController.init()
 			return -- nobody is driving: nothing else on the keyboard is for this vehicle
 		elseif input.KeyCode == keys.ThrottleLock then
 			ThrottleLock.toggle(lastThrottle)
+		elseif input.KeyCode == keys.Computer then
+			session.computer:toggle()
 		elseif input.KeyCode == keys.Camera then
 			CameraView.cycle()
 		elseif input.KeyCode == keys.Hitch and session.scan and #session.scan.modules.hitch > 0 and not CrewLink.delegated(session.scan).hitch then

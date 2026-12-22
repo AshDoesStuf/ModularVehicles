@@ -218,22 +218,62 @@ local function onPlace(
 	end
 end
 
+-- Removes a set of parts and their mirror twins, then splits the build once. (One at a time, the
+-- first split could move the rest into another build before they were reached.)
+local function removeParts(player: Player, vehicle: Model, targets: { BasePart }, mirror: any)
+	-- everything to remove is worked out first, while it is all still where it was
+	local plane = Mirror.normalize(mirror)
+	local list, chosen = {}, {}
+	local function add(part: BasePart)
+		if not chosen[part] then
+			chosen[part] = true
+			table.insert(list, part)
+		end
+	end
+	for _, target in targets do
+		local part = ownPart(vehicle, target)
+		if part and part:GetAttribute("Kind") == "hingehead" then
+			-- the head can't be taken off its base: removing it removes the whole hinge
+			part = Hinges.baseOf(part)
+		end
+		if not part then
+			continue
+		end
+		local kind = part:GetAttribute("Kind")
+		if kind == nil or kind == "body" or (kind == "seat" and part:GetAttribute("Uid") == 1) then
+			continue -- the first part, and the seat that comes with a core, stay
+		end
+		add(part)
+		for _, twin in Mirror.twins(vehicle, part, plane, true) do
+			add(twin.part)
+		end
+	end
+	if #list == 0 then
+		return
+	end
+
+	for _, part in list do
+		if part:IsDescendantOf(vehicle) then
+			Assembly.remove(vehicle, part)
+		end
+	end
+	if Structure.isVirtual(vehicle) and Assembly.countParts(vehicle) == 0 then
+		VehicleService.destroy(player, vehicle:GetAttribute("VehicleId"))
+	else
+		Builds.split(vehicle)
+	end
+end
+
 local function onRemove(player: Player, target: any, mirror: any)
 	local vehicle = buildingVehicle(player)
 	if not vehicle then
 		return
 	end
 	local part = ownPart(vehicle, target)
-	local kind = part and part:GetAttribute("Kind")
-	if part and kind == "hingehead" then
-		-- the head can't be taken off its base: clicking it removes the whole hinge
-		part = Hinges.baseOf(part)
-		kind = part and part:GetAttribute("Kind")
-	end
-	if not part or kind == nil then
+	if not part then
 		return
 	end
-	if kind == "body" then
+	if part:GetAttribute("Kind") == "body" then
 		-- the first part holds everything else: it can only go once it is alone
 		if Assembly.countParts(vehicle) == 0 and not vehicle:FindFirstChild("DriverSeat") then
 			VehicleService.destroy(player, vehicle:GetAttribute("VehicleId"))
@@ -242,23 +282,23 @@ local function onRemove(player: Player, target: any, mirror: any)
 		end
 		return
 	end
-	if kind == "seat" and part:GetAttribute("Uid") == 1 then
-		return -- the seat that comes with a core
-	end
+	removeParts(player, vehicle, { part }, mirror)
+end
 
-	-- the twins are worked out first, while everything is still where it was
-	local twins = Mirror.twins(vehicle, part, Mirror.normalize(mirror), true)
-	Assembly.remove(vehicle, part)
-	for _, twin in twins do
-		if twin.part:IsDescendantOf(vehicle) then
-			Assembly.remove(vehicle, twin.part)
+local function onRemoveMany(player: Player, targets: any, mirror: any)
+	local vehicle = buildingVehicle(player)
+	if not vehicle or typeof(targets) ~= "table" or throttled(player) then
+		return
+	end
+	-- no vehicle has more parts than this, so anything past it isn't a real selection
+	local list = {}
+	for index = 1, Config.Build.MaxPartsPerVehicle + 1 do
+		if targets[index] == nil then
+			break
 		end
+		table.insert(list, targets[index])
 	end
-	if Structure.isVirtual(vehicle) and Assembly.countParts(vehicle) == 0 then
-		VehicleService.destroy(player, vehicle:GetAttribute("VehicleId"))
-	else
-		Builds.split(vehicle)
-	end
+	removeParts(player, vehicle, list, mirror)
 end
 
 -- Resize / rotate / scale a block, or move any placed part. `mirror` is false or a plane (see Mirror):
@@ -466,6 +506,24 @@ local function onResetProperties(player: Player, target: any, mirror: any)
 	end
 end
 
+-- Stores a Computer module's program. The server never runs it: the driver's client does (client/Computer).
+local function onSetProgram(player: Player, target: any, source: any)
+	local vehicle = buildingVehicle(player)
+	if not vehicle or typeof(source) ~= "string" or #source > Config.Computer.MaxSource or not utf8.len(source) then
+		return
+	end
+	if editThrottled(player) then
+		notify(player, "Not saved, try again")
+		return
+	end
+	local part = settingsTarget(player, vehicle, target)
+	if not part or part:GetAttribute("Kind") ~= "computer" then
+		return
+	end
+	part:SetAttribute("Code", source)
+	notify(player, "Program saved")
+end
+
 local function onSetBuilding(player: Player, building: any)
 	local vehicle = VehicleService.get(player)
 	if vehicle and typeof(building) == "boolean" then
@@ -509,12 +567,14 @@ function BuildService.init()
 	Remotes.Place.OnServerEvent:Connect(onPlace)
 	Remotes.StartBuild.OnServerEvent:Connect(onStartBuild)
 	Remotes.Remove.OnServerEvent:Connect(onRemove)
+	Remotes.RemoveMany.OnServerEvent:Connect(onRemoveMany)
 	Remotes.EditBlock.OnServerEvent:Connect(onEditBlock)
 	Remotes.SetDrivetrain.OnServerEvent:Connect(onSetDrivetrain)
 	Remotes.ToggleFlag.OnServerEvent:Connect(onToggleFlag)
 	Remotes.SetChannel.OnServerEvent:Connect(onSetChannel)
 	Remotes.SetProperty.OnServerEvent:Connect(onSetProperty)
 	Remotes.ResetProperties.OnServerEvent:Connect(onResetProperties)
+	Remotes.SetProgram.OnServerEvent:Connect(onSetProgram)
 	Remotes.SetBuilding.OnServerEvent:Connect(onSetBuilding)
 	Remotes.TransformVehicle.OnServerEvent:Connect(onTransform)
 	Remotes.EnterVehicle.OnServerEvent:Connect(onEnter)

@@ -22,6 +22,9 @@ Rojo maps `src/shared` -> `ReplicatedStorage.Vehicles`, `src/server` -> `ServerS
 | B            | Toggle build mode (the vehicle is anchored while you build)         |
 | Click        | Place the selected item / remove / toggle a wheel flag              |
 | G            | **Build mode:** cycle the part you are about to place through every way round (blocks can stand on end) |
+| X            | **Build mode:** Remove tool; X again goes back to the part you were placing |
+| Drag         | **Build mode, Remove tool:** draw a box; everything inside is removed when you let go (right-click cancels) |
+| V            | **Build mode:** pick the part under the cursor (and its material) to place more of it |
 | M            | **Build mode:** mirror on / off. Placing, removing, editing and the wheel flags all follow it |
 | Shift + M    | **Build mode:** switch the mirror plane: left / right, front / back, up / down, 4-way |
 | Mouse        | **Edit tool:** drag a part to move it, a cube to resize, a ring to rotate |
@@ -123,6 +126,44 @@ The **Material** button above the Blocks list picks what the next blocks and slo
 | Tow Hitch               | A towing ball on a neck, pointing out of the face it is mounted on (back of a car, front of a trailer). Press **K** while driving: the nearest free hitch of your *other* vehicles is coupled to yours, and K again lets go. By default (the hitch's **Rope** property) it ties a slack rope: it reaches `Config.Hitch.RopeRange` (30 studs), needs no lining up, only pulls when tight (the **Slack** property adds length) and adds no stiffness, so a copter can hover with a car hanging from it. Untick Rope for a rigid drawbar and ball joint within `Config.Hitch.Range` (8 studs, balls must line up); the trailer then swings up to `SwingAngle` (80 degrees) and rolls up to `TwistLimit`, but the bar is stiff and acts as a lever on the tow vehicle. A trailer still in build mode is let go of its anchor when coupled. Entering build mode, flipping upright (Y) or removing a hitch releases it. A hitch can be fitted at both ends of a trailer to tow a chain. |
 | Stabilizer              | A weightless gyro for any vehicle: pulls it level (toward the horizon in the air, toward the ground under the wheels when driving, so it doesn't fight slopes) and damps its spin. Keys you hold take their axis back: Z / X for pitch, A / D for roll in the air, Q / E or steering for yaw. Eases off to half strength with every wheel down. `Strength` and `Damping` are editable in the Properties tab. Several add up, up to `Config.Stabilizer`. |
 
+## Sensors and computers
+
+Add a **Computer** and some sensors, then in build mode open the Properties tab (6), click the computer and press **Edit program**. The program runs every frame while the vehicle is driven (seat, remote control, or *Keep running when out*). What it sets replaces your own input; anything it leaves alone stays yours. **.** (`Config.Keys.Computer`) pauses it.
+
+| Module       | Gives the program |
+| ------------ | ----------------- |
+| Altimeter    | `altitude`, `vspeed`, `height` (above whatever is below) |
+| Speed Sensor | `speed`, `forward_speed`, `side_speed` |
+| Gyro Sensor  | `pitch`, `roll`, `pitch_rate`, `roll_rate`, `yaw_rate` (degrees; nose up / right are positive) |
+| GPS          | `x`, `z`, `heading` (0..360, 0 = -Z, 90 = +X) |
+| Range Finder | `range(port)`: distance straight out of the face it is mounted on |
+| Radar        | `target` (distance to the nearest other vehicle, -1 = none), `bearing`, `rise` |
+
+Always available: `time`, `dt`, `mass`, and what you are pressing (`key_throttle`, `key_steer`, `key_elevator`, `key_rudder`).
+
+Controls: `throttle`, `steer`, `elevator`, `rudder` (-1..1), `lift` (rotor throttle, 0..1), `brake`, `boost`, `group(n, -1..1)` for joint groups, `thruster(slot, on)`, `fire(key)`, `release(slot)`. `brake` needs a Handbrake module and `boost` a Turbo. Output: `show("label", value)` and `print(...)`.
+
+The language looks like a small Lua (`if`, `while`, variables that persist between frames); it is our own interpreter (`shared/Program`), so a program can't reach the game, and each frame has a step budget (`Config.Computer`). The editor lists everything.
+
+```lua
+-- cruise control with automatic braking (Speed Sensor + Range Finder on the nose)
+ahead = range(1)
+if ahead < 40 then
+  throttle = 0
+  brake = ahead < 20
+elseif key_throttle == 0 then
+  throttle = clamp((60 - forward_speed) * 0.1, 0, 1)
+end
+show("ahead", ahead)
+```
+
+```lua
+-- hover at 50 studs (Altimeter)
+lift = clamp(0.5 + (50 - altitude) * 0.02 - vspeed * 0.05, 0, 1)
+```
+
+The second example's numbers depend on the vehicle: if it settles below 50, raise the 0.5 towards its hover throttle (shown on the HUD).
+
 ## How building works
 
 - **Free building**: pick any part and click the floor of your zone. Parts that touch join into one build;
@@ -164,7 +205,7 @@ The **Material** button above the Blocks list picks what the next blocks and slo
 - **Weightless**: in the Properties tab (6) every block and module has a Weightless switch. A weightless part adds no mass, so it doesn't change the vehicle's weight, centre of mass or handling, but it still collides and stays welded. Good for cameras, antennas, trim and decoration. It has no effect on the head of a joint (hinge, motor, ...), only on its base.
 - **Moving the vehicle**: it is anchored in build mode, so use the _Move tool_ (**4**). Point at the vehicle and it is
   outlined; hold the left button on it and drag it across the ground, and use the scroll wheel to raise / lower it
-  while you hold it. Clicking the ground (not on the vehicle) still drops it there. Q / E rotate it, R / T raise / lower
+  while you hold it. Q / E rotate it, R / T raise / lower
   it in steps. The server does the moving (`TransformVehicle`), so it stays anchored.
 - A module only counts if it is in the same physics assembly as the core.
 - **Group mode** (driving, **M**): normally groups 1 to 3 move on their own key pairs, all at once. In group mode only the selected group moves, with **R / T**, and **[** / **]** (or clicking a row in the panel on the right) pick the group. That is also the way to reach groups 4 to 8. Rows show what each group holds and which keys it uses.

@@ -16,6 +16,7 @@ local VehicleScan = require(Shared.VehicleScan)
 
 local Behaviors = require(script.Parent.Behaviors)
 local Util = require(script.Parent.Behaviors.Util)
+local Computer = require(script.Parent.Computer)
 local Flight = require(script.Parent.Flight)
 
 local VehicleSession = {}
@@ -29,6 +30,7 @@ function VehicleSession.new(vehicle: Model, seat: VehicleSeat?, character: Model
 	self.scan = nil
 	self.dirty = true
 	self.character = character
+	self.computer = Computer.new()
 
 	self.rayParams = RaycastParams.new()
 	self.rayParams.FilterType = Enum.RaycastFilterType.Exclude
@@ -116,18 +118,23 @@ function VehicleSession:step(dt: number, input)
 	ctx.velocity = velocity
 	ctx.speed = velocity.Magnitude
 	ctx.forwardSpeed = velocity:Dot(ctx.forward)
+	-- Computer modules go first: what their programs set replaces the player's input below
+	local lift = self.computer:step(ctx, input, dt)
 	ctx.throttle = input.throttle
 	-- propellers and jets have a persistent throttle level: W raises it, S lowers it, and it stays
 	-- where you leave it (so a rotor can hold a hover). It lives in ctx, so it starts at 0 each time
 	-- you get in.
 	ctx.thrustLevel = math.clamp((ctx.thrustLevel or 0) + (input.rawThrottle or 0) * Config.Air.ThrustRate * dt, 0, 1)
+	if lift then
+		ctx.thrustLevel = lift -- a program is setting the level itself
+	end
 
 	-- Hover trim: with no W / S held, a wing-less rotor craft nudges its throttle level until it
 	-- stops climbing or sinking, so it settles into a hover by itself. A fixed throttle level can't
 	-- do this (W / S change it in steps too coarse to hit the exact hover value, and the value moves
 	-- whenever parts are added or removed). Hold W / S to climb or descend as usual.
 	local trim = if Settings.get(self.vehicle, "HoverAssist") then Config.Flight.HoverTrim else 0
-	if trim > 0 and (input.rawThrottle or 0) == 0 and ctx.thrustLevel > 0.05 and #self.scan.modules.wing == 0 then
+	if not lift and trim > 0 and (input.rawThrottle or 0) == 0 and ctx.thrustLevel > 0.05 and #self.scan.modules.wing == 0 then
 		local lifting = false
 		for _, kind in { "propeller", "jet" } do
 			for _, part in self.scan.modules[kind] do

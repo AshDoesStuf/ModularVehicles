@@ -124,11 +124,11 @@ function BuildUI.new(handlers)
 	end
 	self:_header("TOOLS")
 	local tools = self:_grid(2)
-	self:_toolButton(tools, "remove", "Remove", handlers.onTool)
+	self:_toolButton(tools, "remove", "Remove  [X]", handlers.onTool)
 	mirrorButtons(tools)
 	gridButtons(tools)
 	self:_button(tools, "Turn part  [G]", NORMAL, handlers.onTurn)
-	self:_label("Click any face of any part to attach to it. Parts can overlap. Remove a part and anything only held by it falls off.", HINT)
+	self:_label("Click any face of any part to attach to it. Parts can overlap. Remove [X]: click a part, or drag a box over several. [V] picks the part you point at.", HINT)
 	self:_label(
 		"Grid [H] sets the snap size, [Shift+H] switches between snapping to the part you aim at and to the core. Hold Alt to place with no grid.",
 		HINT
@@ -199,7 +199,7 @@ function BuildUI.new(handlers)
 	self:_begin("move")
 	self:_header("MOVE VEHICLE")
 	self:_label(
-		"Hold the left button on the vehicle and drag it across the ground; the scroll wheel raises / lowers it while you hold it. Or click the ground to drop it there.",
+		"Hold the left button on the vehicle and drag it across the ground; the scroll wheel raises / lowers it while you hold it.",
 		HINT
 	)
 	local move = self:_grid(2)

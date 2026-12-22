@@ -218,6 +218,37 @@ Items.passenger_seat = join({
 	box(V3(0.2, 0.35, 1.2), V3(-0.9, 0.675, 0)),
 })
 
+-- Sensors and the computer
+Items.altimeter = {
+	ycyl(0.1, 0.8, V3(0, 0.35, 0), STEEL, METAL),
+	box(V3(0.08, 0.04, 0.55), V3(0, 0.42, 0), BLACK),
+}
+Items.speed_sensor = {
+	xcyl(0.9, 0.3, V3(0, 0.4, 0), STEEL, METAL),
+	xcyl(0.1, 0.4, V3(0.45, 0.4, 0), BLACK),
+}
+Items.gyro_sensor = {
+	ycyl(0.1, 0.9, V3(0, 0.45, 0), DARK, METAL),
+	{ Size = V3(0.6, 0.6, 0.6), Offset = V3(0, 0.6, 0), Color = STEEL, Material = METAL, Shape = Enum.PartType.Ball },
+}
+Items.gps = {
+	ycyl(0.15, 0.9, V3(0, 0.375, 0), RGB(235, 235, 240)),
+	ycyl(0.1, 0.3, V3(0, 0.5, 0), RGB(60, 110, 190)),
+}
+Items.range_finder = {
+	ycyl(0.3, 0.7, V3(0, 0.55, 0), DARK, METAL),
+	ycyl(0.05, 0.4, V3(0, 0.72, 0), RGB(230, 60, 60), Enum.Material.Neon),
+}
+Items.radar = {
+	ycyl(0.4, 0.3, V3(0, 0.6, 0), DARK, METAL),
+	box(V3(1.5, 0.5, 0.15), V3(0, 1, 0), STEEL, METAL),
+}
+Items.computer = {
+	box(V3(1.6, 0.06, 1.2), V3(0, 0.53, -0.2), BLACK),
+	box(V3(1.3, 0.02, 0.9), V3(0, 0.57, -0.2), RGB(60, 200, 130), Enum.Material.Neon),
+	box(V3(1.4, 0.08, 0.3), V3(0, 0.54, 0.7), DARK),
+}
+
 Items.thruster = {
 	xcyl(0.5, 1.15, V3(-0.45, 0, 0), STEEL, METAL),
 	xcyl(0.35, 1.3, V3(0.5, 0, 0), DARK, METAL),

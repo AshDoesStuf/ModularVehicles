@@ -21,6 +21,8 @@ local Catalog = require(Shared.Catalog)
 local Config = require(Shared.Config)
 local Properties = require(Shared.Properties)
 
+local ProgramEditor = require(script.Parent.ProgramEditor)
+
 local PropertiesPanel = {}
 
 local NORMAL = Color3.fromRGB(48, 52, 64)
@@ -47,6 +49,7 @@ local frame: Frame
 local nameLabel: TextLabel
 local helpLabel: TextLabel
 local resetButton: TextButton
+local programButton: TextButton -- only shown for a Computer
 local rows: { Row } = {}
 local shownPart: BasePart? = nil -- whose rows are on screen
 local shownCount = -1 -- how many rows that is (-1: nothing built yet)
@@ -114,6 +117,15 @@ local function build()
 	header.Text = "PROPERTIES"
 	nameLabel = textLabel(1, 15, Enum.Font.GothamBold, Color3.new(1, 1, 1))
 	helpLabel = textLabel(2, 12, Enum.Font.Gotham, HINT)
+
+	programButton = button(frame, "Edit program")
+	programButton.LayoutOrder = 800
+	programButton.Size = UDim2.new(1, 0, 0, ROW_HEIGHT)
+	programButton.Activated:Connect(function()
+		if shownPart then
+			ProgramEditor.open(shownPart)
+		end
+	end)
 
 	resetButton = button(frame, "Reset to defaults")
 	resetButton.LayoutOrder = 900
@@ -230,6 +242,7 @@ local function rebuild(part: BasePart?, specs: { Properties.Spec })
 		end
 	end
 	resetButton.Visible = #specs > 0
+	programButton.Visible = part ~= nil and part:GetAttribute("Kind") == "computer"
 end
 
 -- Shows the part's current values (a box being typed into is left alone)
@@ -266,9 +279,11 @@ function PropertiesPanel.update(part: BasePart?)
 	if part then
 		refresh(part)
 	end
+	ProgramEditor.check()
 end
 
 function PropertiesPanel.hide()
+	ProgramEditor.hide()
 	if gui then
 		gui.Enabled = false
 	end

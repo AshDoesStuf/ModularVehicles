@@ -13,12 +13,14 @@ local NAMES = {
 	"Place", -- client -> server (itemId, hitPart, position, normal, mirror, turns)
 	"StartBuild", -- client -> server (itemId, floorPosition, turns, snap, material) free building: a new vehicle from one block
 	"Remove", -- client -> server (part, mirror)
+	"RemoveMany", -- client -> server ({ parts }, mirror) removes everything in a dragged box
 	"EditBlock", -- client -> server ("resize"|"rotate"|"scale"|"move"|"dragto", part, mirror, a, b, c)
 	"SetDrivetrain", -- client -> server (mode)
 	"ToggleFlag", -- client -> server (wheel, "Driven" | "Steers", mirror)
 	"SetChannel", -- client -> server (joint, channel, mirror) puts a hinge / motor / piston on a group
 	"SetProperty", -- client -> server (part, name, value, mirror) changes one setting of a module (see Properties)
 	"ResetProperties", -- client -> server (part, mirror) puts every setting of a module back to its Catalog value
+	"SetProgram", -- client -> server (computer, source) stores a Computer module's program (build mode only)
 	"SetBuilding", -- client -> server (bool) anchors the vehicle while building
 	"TransformVehicle", -- client -> server ("to", Vector3) | ("rotate", degrees) | ("lift", studs)
 	"EnterVehicle", -- client -> server

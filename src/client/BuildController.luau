@@ -12,7 +12,9 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Vehicles")
+local Catalog = require(Shared.Catalog)
 local Config = require(Shared.Config)
+local Materials = require(Shared.Materials)
 local Mirror = require(Shared.Mirror)
 local Placement = require(Shared.Placement)
 local Remotes = require(Shared.Remotes)
@@ -29,6 +31,7 @@ local Hints = require(script.Parent.Hints)
 local Inspector = require(script.Parent.Inspector)
 local Markers = require(script.Parent.Markers)
 local PropertiesPanel = require(script.Parent.PropertiesPanel)
+local RemoveTool = require(script.Parent.RemoveTool)
 local VehicleDrag = require(script.Parent.VehicleDrag)
 local ZoneOutline = require(script.Parent.ZoneOutline)
 
@@ -54,6 +57,7 @@ local toolKeys = { -- the tool each state remembers
 	props = "props",
 }
 local noticeUntil = 0
+local lastItem = "item:block" -- what the Remove key goes back to
 -- the active vehicle is out of the zone and the player pressed Build: they are starting another
 local startingFresh = false
 
@@ -83,6 +87,15 @@ local function setState(name: string)
 	tool = parseTool(toolKeys[name])
 	ui:setState(name)
 	ui:setSelected(toolKeys[name])
+end
+
+local function setTool(key: string)
+	tool = parseTool(key)
+	toolKeys[state] = key
+	ui:setSelected(key)
+	if tool.kind == "item" then
+		lastItem = key
+	end
 end
 
 -- What the server is told: false, or the plane to mirror across
@@ -223,7 +236,19 @@ local function updateGhosts(vehicle: Model)
 		setStatus(
 			if VehicleDrag.isDragging()
 				then "Drag to move   [scroll] raise / lower   [Q/E] rotate"
-				else "Drag the vehicle to move it, or click the ground to drop it there   [Q/E] rotate   [R/T] raise / lower"
+				else "Drag the vehicle to move it   [Q/E] rotate   [R/T] raise / lower"
+		)
+		return
+	end
+
+	if tool.kind == "remove" then
+		Ghost.hideFrom(1)
+		RemoveTool.update(vehicle, aim)
+		local count = RemoveTool.count()
+		setStatus(
+			if count
+				then `Release to remove {count} part{if count == 1 then "" else "s"}{if mirrorOn then " (and mirrored)" else ""}   [right-click] cancel`
+				else "Click a part to remove it, or drag a box over several"
 		)
 		return
 	end
@@ -327,8 +352,15 @@ local function currentHints()
 	end
 
 	if state == "build" then
-		add("LMB", if tool.kind == "remove" then "Remove" else "Place")
-		add(keys.TurnPart, "Turn part")
+		if tool.kind == "remove" then
+			add("LMB", "Remove (drag for a box)")
+			add(keys.Remove, "Back to placing")
+		else
+			add("LMB", "Place")
+			add(keys.TurnPart, "Turn part")
+			add(keys.Remove, "Remove")
+		end
+		add(keys.Pick, "Pick part")
 		addMirror()
 		addGrid()
 	elseif state == "edit" then
@@ -346,7 +378,7 @@ local function currentHints()
 		add("LMB", "Select part")
 		addMirror()
 	elseif state == "move" then
-		add("LMB", "Drag vehicle / click ground")
+		add("LMB", "Drag vehicle")
 		add("Scroll", "Raise / lower (dragging)")
 		add({ keys.RotateLeft, keys.RotateRight }, "Rotate")
 		add({ keys.Raise, keys.Lower }, "Raise / lower")
@@ -387,6 +419,9 @@ local function onFrame()
 	if not building or tool.kind ~= "edit" then
 		EditTool.clear()
 	end
+	if not building or tool.kind ~= "remove" then
+		RemoveTool.clear()
+	end
 	if not building or tool.kind ~= "move" then
 		VehicleDrag.clear()
 	end
@@ -425,8 +460,6 @@ local function onClick()
 		local ground = aimAtWorld(vehicle)
 		if ground and aim(vehicle) then
 			VehicleDrag.begin(vehicle, ground.Position) -- the cursor is on the vehicle: pick it up
-		elseif ground then
-			Remotes.TransformVehicle:FireServer("to", ground.Position)
 		end
 		return
 	end
@@ -457,9 +490,14 @@ local function onClick()
 		return
 	end
 
+	if tool.kind == "remove" then
+		RemoveTool.begin(vehicle) -- what it removes is decided when the button is let go
+		return
+	end
+
 	local hit = aim(vehicle)
 	if not hit then
-		if tool.kind == "item" or tool.kind == "remove" then
+		if tool.kind == "item" then
 			onClickOutside()
 		end
 		return
@@ -467,8 +505,6 @@ local function onClick()
 
 	if tool.kind == "item" then
 		Remotes.Place:FireServer(tool.id, hit.Instance, hit.Position, hit.Normal, mirrorArg(), turns, GridState.snap(), material)
-	elseif tool.kind == "remove" then
-		Remotes.Remove:FireServer(hit.Instance, mirrorArg())
 	elseif tool.kind == "channel" then
 		local kind = hit.Instance:GetAttribute("Kind")
 		if kind == "hinge" or kind == "motor" or kind == "piston" or kind == "hingehead" then
@@ -476,6 +512,53 @@ local function onClick()
 		end
 	elseif tool.kind == "flag" and hit.Instance:GetAttribute("Kind") == "wheel" then
 		Remotes.ToggleFlag:FireServer(hit.Instance, tool.flag, mirrorArg())
+	end
+end
+
+local function onRelease()
+	VehicleDrag.endDrag()
+	EditTool.endDrag()
+	if RemoveTool.finish() ~= "click" then
+		return
+	end
+	local vehicle = myVehicle()
+	if not vehicle or vehicle:GetAttribute("Building") ~= true then
+		return
+	end
+	local hit = aim(vehicle)
+	if hit then
+		Remotes.Remove:FireServer(hit.Instance, mirrorArg())
+	else
+		onClickOutside() -- clicked another build: switch to it
+	end
+end
+
+-- The Remove key: to the Remove tool from any tab, and back to the last part from there
+local function toggleRemove()
+	local removing = tool.kind == "remove"
+	setState("build")
+	setTool(if removing then lastItem else "remove")
+end
+
+-- Takes the part under the cursor as the one to place, material and all
+local function pickPart(vehicle: Model)
+	local hit = aim(vehicle)
+	local part = hit and hit.Instance
+	if part and part:GetAttribute("Kind") == "hingehead" then
+		local link = part:FindFirstChild("Base")
+		part = link and link:IsA("ObjectValue") and link.Value
+	end
+	local id = part and part:GetAttribute("ItemId")
+	if not part or not id or not Catalog.Items[id] then
+		return
+	end
+	setState("build")
+	setTool("item:" .. id)
+	turns = 0
+	local picked = part:GetAttribute("MaterialId")
+	if picked and Materials.Items[picked] then
+		material = picked
+		ui:setMaterial(picked)
 	end
 end
 
@@ -543,6 +626,16 @@ local function onKey(keyCode: Enum.KeyCode)
 			return
 		end
 
+		if vehicle and vehicle:GetAttribute("Building") == true then
+			if keyCode == keys.Remove then
+				toggleRemove()
+				return
+			elseif keyCode == keys.Pick then
+				pickPart(vehicle)
+				return
+			end
+		end
+
 		for name, key in keys.States do
 			if keyCode == key then
 				setState(name)
@@ -591,11 +684,7 @@ end
 function BuildController.init()
 	Hints.init()
 	ui = BuildUI.new({
-		onTool = function(key)
-			tool = parseTool(key)
-			toolKeys[state] = key
-			ui:setSelected(key)
-		end,
+		onTool = setTool,
 		onState = setState,
 		onMirror = setMirror,
 		onMirrorPlane = nextMirrorPlane,
@@ -635,6 +724,7 @@ function BuildController.init()
 	Garage.init()
 	SettingsMenu.init()
 	EditTool.init(ui.gui, mirrorArg)
+	RemoveTool.init(ui.gui, mirrorArg)
 	Inspector.init(ui.gui, mirrorArg)
 	PropertiesPanel.init({
 		onSet = Inspector.set,
@@ -661,6 +751,8 @@ function BuildController.init()
 		end
 		if input.UserInputType == Enum.UserInputType.MouseButton1 then
 			onClick()
+		elseif input.UserInputType == Enum.UserInputType.MouseButton2 then
+			RemoveTool.cancel()
 		elseif input.UserInputType == Enum.UserInputType.Keyboard then
 			onKey(input.KeyCode)
 		end
@@ -668,8 +760,7 @@ function BuildController.init()
 
 	UserInputService.InputEnded:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 then
-			VehicleDrag.endDrag()
-			EditTool.endDrag()
+			onRelease()
 		end
 	end)
 
