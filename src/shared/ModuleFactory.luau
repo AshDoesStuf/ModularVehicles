@@ -132,7 +132,7 @@ function ModuleFactory.create(itemId: string, asGhost: boolean, materialId: stri
 	part.Anchored = false
 	part.CanCollide = true
 	part.CustomPhysicalProperties = PhysicalProperties.new(Config.Build.Density, 0.3, 0.2)
-	if def.Module == "wheel" or def.Module == "track" then
+	if def.Module == "wheel" or def.Module == "track" or def.Module == "hoverpad" then
 		-- wheels really collide (kerbs, walls, bump stop) but are frictionless on purpose:
 		-- all grip comes from the tyre model in Behaviors/Wheel
 		part.CustomPhysicalProperties = PhysicalProperties.new(Config.Build.Density, 0, 0, 100, 1)

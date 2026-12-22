@@ -366,6 +366,17 @@ local modules = {
 		Color = Color3.fromRGB(45, 45, 48),
 		Material = Enum.Material.DiamondPlate,
 	},
+	hoverpad = {
+		Module = "hoverpad",
+		Name = "Hover Pad",
+		Mirrorable = true,
+		KeepUp = true,
+		Size = Vector3.new(3, 0.8, 3),
+		Axis = "X",
+		Color = Color3.fromRGB(70, 150, 190),
+		Material = Enum.Material.Metal,
+		Attributes = { HoverHeight = 5 },
+	},
 	wing = {
 		Module = "wing",
 		Name = "Wing",
@@ -649,7 +660,7 @@ local moduleOrder = {
 	"spoiler", "turbo", "handbrake",
 	"spring_soft", "spring_sport", "strut", "servo", "stabilizer",
 	"hinge", "motor", "pivot", "piston", "screw_piston", "slider",
-	"passenger_seat", "rc_receiver", "camera", "hitch", "track",
+	"passenger_seat", "rc_receiver", "camera", "hitch", "track", "hoverpad",
 }
 
 Catalog.Items = {}
