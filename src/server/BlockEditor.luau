@@ -24,7 +24,9 @@ local Shared = ReplicatedStorage:WaitForChild("Vehicles")
 local Config = require(Shared.Config)
 local Drivetrain = require(Shared.Drivetrain)
 local Grid = require(Shared.Grid)
+local Catalog = require(Shared.Catalog)
 local Placement = require(Shared.Placement)
+local Shapes = require(Shared.Shapes)
 
 local Assembly = require(script.Parent.Assembly)
 
@@ -32,7 +34,6 @@ local BlockEditor = {}
 
 local AXES = { "X", "Y", "Z" }
 local FLUSH = 0.15 -- faces closer than this count as touching
-local ACROSS = { X = { "Y", "Z" }, Y = { "X", "Z" }, Z = { "X", "Y" } } -- the two axes a turn swaps
 
 local MAX_MOVE = 32 -- studs one move can cover
 
@@ -53,15 +54,23 @@ end
 
 -- The face a block is stuck to: which axis it is on, and which way the block lies from what it is
 -- stuck to (+1 or -1 along that axis). Picks the neighbour it shares the most face area with.
-local function anchorFace(vehicle: Model, part: BasePart, centre: Vector3, size: Vector3): (string?, number?)
+local function anchorFace(
+	vehicle: Model,
+	part: BasePart,
+	centre: Vector3,
+	size: Vector3,
+	ignore: { BasePart }?,
+	reach: ((string, number) -> number)? -- how far the part really goes along an axis, if not to its box
+): (string?, number?)
 	local core = vehicle.PrimaryPart.CFrame
 	local bestAxis, bestSign, bestArea = nil, nil, 0
 	for _, other in Assembly.touching(vehicle, part) do
-		if other ~= part then
+		if other ~= part and not (ignore and table.find(ignore, other)) then
 			local otherCentre, otherSize = Grid.measure(core, other)
 			for _, axis in AXES do
 				local offset = centre[axis] - otherCentre[axis]
-				local gap = math.abs(offset) - (size[axis] + otherSize[axis]) / 2
+				local own = if reach then reach(axis, if offset >= 0 then -1 else 1) else size[axis] / 2
+				local gap = math.abs(offset) - own - otherSize[axis] / 2
 				if math.abs(gap) < FLUSH then
 					local area = 1
 					for _, across in AXES do
@@ -149,6 +158,9 @@ function BlockEditor.resize(
 	target: number,
 	snap: Grid.Snap?
 )
+	if not Grid.isAligned(vehicle.PrimaryPart.CFrame, part.CFrame) then
+		return false, "Turn it square before resizing"
+	end
 	local centre, size = Grid.measure(vehicle.PrimaryPart.CFrame, part)
 	local extent = snapExtent(target, (snap or Grid.default()).cell)
 	local change = extent - size[axis]
@@ -158,20 +170,164 @@ function BlockEditor.resize(
 	return apply(vehicle, part, Grid.with(centre, axis, centre[axis] + sign * change / 2), Grid.with(size, axis, extent))
 end
 
--- Quarter turn about one of the core's axes (X across the vehicle, Y up, Z along it)
-function BlockEditor.rotate(vehicle: Model, part: BasePart, axis: string, snap: Grid.Snap?)
-	local centre, size = Grid.measure(vehicle.PrimaryPart.CFrame, part)
-	local first, second = ACROSS[axis][1], ACROSS[axis][2]
-	local newSize = Grid.with(Grid.with(size, first, size[second]), second, size[first])
-	if newSize == size then
-		return false, "It's the same shape that way round"
+local AXIS_VECTOR = { X = Vector3.xAxis, Y = Vector3.yAxis, Z = Vector3.zAxis }
+
+local SNAP_ANGLE = 20 -- degrees: a slanted face this close to flat on a surface is pulled onto it
+local SNAP_RANGE = 3 -- studs: how far from the face that surface may be
+
+-- If turning a shape has brought a slanted face nearly flat against something, returns the CFrame with
+-- that face flush on it. Only when the turn brought it closer, so you can always turn away again.
+local function snapSlope(vehicle: Model, def: any, old: CFrame, new: CFrame, group: { BasePart }): CFrame?
+	local core = vehicle.PrimaryPart.CFrame
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	local others = {}
+	for _, child in vehicle:GetChildren() do
+		if child:IsA("BasePart") and not table.find(group, child) then
+			table.insert(others, child)
+		end
 	end
-	return reshape(vehicle, part, centre, size, newSize, snap or Grid.default())
+	params.FilterDescendantsInstances = others
+
+	local best, bestDistance = nil, math.huge
+	for _, slope in if def.NoBrace then {} else def.Slopes do
+		local normal = new:VectorToWorldSpace(slope.Unit)
+		local _, unit = Grid.dominant(core:VectorToObjectSpace(normal))
+		local target = core:VectorToWorldSpace(unit)
+		local off = math.acos(math.clamp(normal:Dot(target), -1, 1))
+		local before = math.acos(math.clamp(old:VectorToWorldSpace(slope.Unit):Dot(target), -1, 1))
+		if off > math.rad(SNAP_ANGLE) or off > before - 0.001 then
+			continue
+		end
+
+		local axis = normal:Cross(target)
+		local level = if axis.Magnitude > 1e-4 then CFrame.fromAxisAngle(axis.Unit, off) * new.Rotation else new.Rotation
+		level += new.Position
+		local _, middle = Shapes.face(def, slope)
+		local point = level:PointToWorldSpace(middle)
+		local hit = workspace:Raycast(point - target * SNAP_RANGE, target * SNAP_RANGE * 2, params)
+		if hit and hit.Normal:Dot(target) < -0.99 then
+			local move = (hit.Position - point):Dot(target)
+			if math.abs(move) < bestDistance then
+				best, bestDistance = level + target * move, math.abs(move)
+			end
+		end
+	end
+	return best
+end
+
+-- Turns any placed part by `degrees` about one of the core's axes (X across the vehicle, Y up, Z along
+-- it). The face it is stuck to stays on the same plane. Anything only held on through it (including a
+-- joint's head and arm) turns with it as one rigid piece.
+function BlockEditor.rotate(vehicle: Model, part: BasePart, axis: string, degrees: number, snap: Grid.Snap?): (boolean, string?)
+	local settings = snap or Grid.default()
+	local core = vehicle.PrimaryPart.CFrame
+	local centre, size = Grid.measure(core, part)
+
+	local group = Assembly.heldBy(vehicle, part)
+	table.insert(group, 1, part)
+	local def = if part:GetAttribute("Kind") == "shape" then Catalog.Items[part:GetAttribute("ItemId")] else nil
+	-- how far the part, turned like `rotation`, really goes from its centre along a core axis
+	local function reachOf(rotation: CFrame, along: string, sign: number): number
+		local relative = core:ToObjectSpace(rotation)
+		if def then
+			return Shapes.reach(def, relative.Rotation, AXIS_VECTOR[along] * sign)
+		end
+		return Grid.reach(relative, part.Size, along)
+	end
+	local anchorAxis, anchorSign = anchorFace(vehicle, part, centre, size, group, function(along, sign)
+		return reachOf(part.CFrame, along, sign)
+	end)
+
+	local turn = CFrame.fromAxisAngle(core:VectorToWorldSpace(AXIS_VECTOR[axis]), math.rad(degrees))
+	local turned = CFrame.new(part.Position) * turn * part.CFrame.Rotation
+
+	-- how big it is along the core's axes once turned
+	local relative = core:ToObjectSpace(turned)
+	local newSize = Vector3.new(
+		Grid.reach(relative, part.Size, "X") * 2,
+		Grid.reach(relative, part.Size, "Y") * 2,
+		Grid.reach(relative, part.Size, "Z") * 2
+	)
+
+	local newCentre = centre
+	if anchorAxis then
+		local plane = centre[anchorAxis] - anchorSign * reachOf(part.CFrame, anchorAxis, -anchorSign)
+		newCentre = Grid.with(newCentre, anchorAxis, plane + anchorSign * reachOf(turned, anchorAxis, -anchorSign))
+	end
+	local isBlock = part:GetAttribute("Kind") == "block"
+	local aligned = Grid.isAligned(core, turned)
+	if isBlock and aligned and settings.cell > 0 then
+		local origin = -vehicle.PrimaryPart.Size / 2
+		for _, other in AXES do
+			if other ~= anchorAxis then
+				local start = origin[other]
+				if settings.anchor == "part" and Grid.isWhole(size[other], settings.cell) then
+					start = centre[other] - size[other] / 2
+				end
+				newCentre = Grid.with(newCentre, other, Grid.snap(newCentre[other], newSize[other], start, settings.cell))
+			end
+		end
+	end
+
+	local target = turned.Rotation + core:PointToWorldSpace(newCentre)
+	if def then
+		target = snapSlope(vehicle, def, part.CFrame, target, group) or target
+	end
+	local delta = target * part.CFrame:Inverse()
+
+	local oldCFrames, oldSize = {}, part.Size
+	for i, member in group do
+		oldCFrames[i] = member.CFrame
+		if Placement.isBlocked(vehicle, delta * member.CFrame, member.Size, group) then
+			return false, "Something is in the way"
+		end
+	end
+
+	local function reweld(place: () -> ())
+		for _, member in group do
+			Assembly.cutWelds(vehicle, member)
+		end
+		place()
+		for _, member in group do
+			Assembly.weldToTouching(vehicle, member)
+		end
+	end
+
+	reweld(function()
+		for i, member in group do
+			member.CFrame = delta * oldCFrames[i]
+		end
+		if isBlock and aligned then
+			Grid.squareUp(core, part) -- keeps the resize handles lined up with the vehicle
+		end
+	end)
+
+	if not Assembly.isConnected(vehicle) then
+		reweld(function()
+			part.Size = oldSize
+			for i, member in group do
+				member.CFrame = oldCFrames[i]
+			end
+		end)
+		return false, "That would cut parts off"
+	end
+
+	for _, member in group do
+		if member:GetAttribute("Kind") == "wheel" then
+			Drivetrain.setupRollSign(vehicle, member)
+		end
+	end
+	Drivetrain.refresh(vehicle)
+	return true
 end
 
 -- Scales every side by `factor` (rounded to whole grid cells unless the grid is free, within Config.Build min / max)
 function BlockEditor.scale(vehicle: Model, part: BasePart, factor: number, snap: Grid.Snap?)
 	local settings = snap or Grid.default()
+	if not Grid.isAligned(vehicle.PrimaryPart.CFrame, part.CFrame) then
+		return false, "Turn it square before scaling"
+	end
 	local centre, size = Grid.measure(vehicle.PrimaryPart.CFrame, part)
 	local cell = settings.cell
 	local newSize = Vector3.new(snapExtent(size.X * factor, cell), snapExtent(size.Y * factor, cell), snapExtent(size.Z * factor, cell))

@@ -103,6 +103,8 @@ Config.Build = {
     ReachDistance = 120, -- max distance from the player's character to a placement (server-checked)
     MaxPartsPerVehicle = 200, -- blocks + modules (the core and seat don't count)
     Density = 0.7, -- every part uses this density so vehicle mass is predictable
+    AngleSteps = {5, 15, 30, 45, 90}, -- degrees the Edit tool's rotate snapping cycles through (the server only accepts multiples of the first)
+    AngleDefault = 15,
     Grid = 1, -- studs: the grid size build mode starts on (one of GridSizes). Parts snap to the grid, see Grid.origin
     GridSizes = {0.25, 0.5, 1, 2}, -- the sizes the grid key cycles through (the server only accepts these, or 0 = free)
     Anchor = "part", -- where the grid starts: "core" = the core's low corner, "part" = the low corner of the part you aim at

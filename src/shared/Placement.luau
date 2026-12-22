@@ -74,11 +74,41 @@ local function blockPoses(itemId: string): { CFrame }
 	return list
 end
 
+local braceCache: { [string]: { CFrame } } = {}
+
+-- The extra ways round a shape can be put down: tilted so that a slanted face lies flat on the
+-- surface (a wedge beam becomes a diagonal brace). Each comes with that face's middle.
+local function bracePoses(itemId: string): { { rotation: CFrame, slope: Vector3 } }
+	local cached = braceCache[itemId]
+	if cached then
+		return cached :: any
+	end
+	local def = Catalog.Items[itemId]
+	local list, seen = {}, {}
+	if def.Module == "shape" and not def.NoBrace then
+		for _, slope in def.Slopes do
+			local normal = slope.Unit
+			local axis = normal:Cross(-Vector3.yAxis).Unit
+			local flat = CFrame.fromAxisAngle(axis, math.acos(-normal.Y))
+			for spin = 0, 3 do
+				local rotation = CFrame.Angles(0, spin * HALF_TURN, 0) * flat
+				local signature = Shapes.signature(rotation, def)
+				if not seen[signature] then
+					seen[signature] = true
+					table.insert(list, { rotation = rotation, slope = slope })
+				end
+			end
+		end
+	end
+	braceCache[itemId] = list :: any
+	return list
+end
+
 -- How many different ways round the item can be put down (what the turn key cycles through)
 function Placement.turnCount(itemId: string): number
 	local def = Catalog.Items[itemId]
 	if def and (def.Module == "block" or def.Module == "shape") then
-		return #blockPoses(itemId)
+		return #blockPoses(itemId) + #bracePoses(itemId)
 	end
 	return 4 -- modules only spin on the face: their behaviours rely on their own axes
 end
@@ -143,11 +173,11 @@ function Placement.resolve(
 		return invalid("Can't attach to a round part")
 	end
 
-	-- a slope has no grid face to sit on
-	if hitKind == "shape" then
+	-- slopes and tilted parts have no grid face to sit on (round joint heads are still fine)
+	if hitKind ~= "hingehead" then
 		local direction = body.CFrame:VectorToObjectSpace(hitNormal)
 		if math.max(math.abs(direction.X), math.abs(direction.Y), math.abs(direction.Z)) < 0.99 then
-			return invalid("Can't attach to a slope")
+			return invalid("Can't attach to a slope or tilted face")
 		end
 	end
 
@@ -175,9 +205,12 @@ function Placement.resolve(
 	local turn = math.floor(turns or 0)
 	local pose = CFrame.new() -- how a block sits on the face (blocks only)
 	local spin = 0
+	local brace = nil -- set when the turn key has a slanted face lying on the surface
 	if isBlock then
-		local poses = blockPoses(itemId)
-		pose = poses[turn % #poses + 1]
+		local poses, braces = blockPoses(itemId), bracePoses(itemId)
+		local index = turn % (#poses + #braces) + 1
+		brace = braces[index - #poses]
+		pose = if brace then brace.rotation else poses[index]
 	else
 		spin = turn % 4
 	end
@@ -197,6 +230,17 @@ function Placement.resolve(
 	if isBlock then
 		footX, footZ = turned.X, turned.Z
 	end
+	local middle = Vector3.zero -- of the slanted face, once posed
+	if brace then
+		local face, centre = Shapes.face(def, brace.slope)
+		middle = pose * centre
+		footX, footZ = 0, 0
+		for _, vertex in face do
+			local offset = pose * vertex - middle
+			footX = math.max(footX, math.abs(offset.X) * 2)
+			footZ = math.max(footZ, math.abs(offset.Z) * 2)
+		end
+	end
 	local axisX = Grid.dominant(orientation.RightVector)
 	local axisZ = Grid.dominant(orientation.LookVector)
 	local origin = Grid.origin(core, body, hitPart, snapping)
@@ -207,7 +251,9 @@ function Placement.resolve(
 	position = Grid.with(position, axisZ, Grid.snap(contact[axisZ], footZ, origin[axisZ], snapping.cell))
 
 	local cframe
-	if isBlock then
+	if brace then
+		cframe = core * CFrame.new(position) * orientation * CFrame.new(-middle) * pose
+	elseif isBlock then
 		-- the block's face that touches the surface is whichever one the pose put underneath
 		cframe = core * CFrame.new(position) * orientation * CFrame.new(0, turned.Y / 2, 0) * pose
 	else

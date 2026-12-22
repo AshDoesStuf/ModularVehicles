@@ -9,13 +9,15 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local ModuleFactory = require(ReplicatedStorage:WaitForChild("Vehicles").ModuleFactory)
 
+local JointPreview = require(script.Parent.JointPreview)
+
 local Ghost = {}
 
 local VALID_COLOR = Color3.fromRGB(90, 220, 130)
 local INVALID_COLOR = Color3.fromRGB(235, 90, 90)
 
 local folder: Folder?
-local pool: { [number]: { part: BasePart, highlight: Highlight, itemId: string } } = {}
+local pool: { [number]: { part: BasePart, highlight: Highlight, itemId: string, materialId: string? } } = {}
 
 local function getFolder(): Folder
 	if not folder then
@@ -26,20 +28,21 @@ local function getFolder(): Folder
 	return folder
 end
 
-function Ghost.show(index: number, itemId: string, cframe: CFrame, valid: boolean)
+function Ghost.show(index: number, itemId: string, cframe: CFrame, valid: boolean, materialId: string?)
 	local entry = pool[index]
-	if entry and entry.itemId ~= itemId then
+	if entry and (entry.itemId ~= itemId or entry.materialId ~= materialId) then
 		entry.part:Destroy()
 		entry = nil
 	end
 	if not entry then
-		local part = ModuleFactory.create(itemId, true)
+		local part = ModuleFactory.create(itemId, true, materialId)
 		local highlight = Instance.new("Highlight")
 		highlight.FillTransparency = 0.55
 		highlight.OutlineTransparency = 0
 		highlight.Adornee = part
 		highlight.Parent = part
-		entry = { part = part, highlight = highlight, itemId = itemId }
+		JointPreview.draw(part, itemId, part, true)
+		entry = { part = part, highlight = highlight, itemId = itemId, materialId = materialId }
 		pool[index] = entry
 	end
 

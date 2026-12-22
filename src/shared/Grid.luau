@@ -98,6 +98,17 @@ function Grid.measure(core: CFrame, part: BasePart): (Vector3, Vector3)
 	return relative.Position, Vector3.new(extent("X"), extent("Y"), extent("Z"))
 end
 
+-- Is a part square to the core (turned only by quarter turns)?
+function Grid.isAligned(core: CFrame, cframe: CFrame): boolean
+	local relative = core:ToObjectSpace(cframe)
+	for _, vector in { relative.RightVector, relative.UpVector, relative.LookVector } do
+		if math.max(math.abs(vector.X), math.abs(vector.Y), math.abs(vector.Z)) < 0.999 then
+			return false
+		end
+	end
+	return true
+end
+
 -- Rewrites a block so its own axes match the core's (Size is then in core order). A plain box
 -- looks identical either way, but this makes resizing and handles line up with the vehicle.
 function Grid.squareUp(core: CFrame, part: BasePart)

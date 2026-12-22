@@ -18,6 +18,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Vehicles")
 local Catalog = require(Shared.Catalog)
 local Config = require(Shared.Config)
+local Materials = require(Shared.Materials)
 local Mirror = require(Shared.Mirror)
 
 local BuildUI = {}
@@ -116,6 +117,7 @@ function BuildUI.new(handlers)
 		end)
 	end
 	self:_header("2. BLOCKS")
+	self:_materialPicker(self:_grid(1), handlers.onMaterial)
 	local blocks = self:_grid(2)
 	for _, id in Catalog.Palette.Blocks do
 		self:_toolButton(blocks, "item:" .. id, Catalog.Items[id].Name, handlers.onTool)
@@ -141,7 +143,7 @@ function BuildUI.new(handlers)
 	self:_begin("edit")
 	self:_header("EDIT PART")
 	self:_label(
-		"Click a part, then drag it to move it (grab a side face to move it up or down). On a block, pick what the handles do:",
+		"Click a part, then drag it to move it (grab a side face to move it up or down). Pick what the handles do (resizing is for square blocks):",
 		HINT
 	)
 	local editModes = self:_grid(2)
@@ -151,6 +153,7 @@ function BuildUI.new(handlers)
 		end)
 	end
 	local edit = self:_grid(2)
+	self.angleButton = self:_button(edit, `Snap: {Config.Build.AngleDefault}°`, NORMAL, handlers.onAngleStep)
 	for _, axis in { "X", "Y", "Z" } do
 		local hint = if axis == "X" then "across" elseif axis == "Y" then "up" else "along"
 		self:_button(edit, `Rotate {axis} ({hint})`, NORMAL, function()
@@ -237,6 +240,58 @@ function BuildUI.new(handlers)
 	return self
 end
 
+function BuildUI:setAngleStep(degrees: number)
+	self.angleButton.Text = `Snap: {degrees}°`
+end
+
+-- A button in the panel that opens a window of materials. The window is a TextButton so clicks on it
+-- never fall through and place a part behind it.
+function BuildUI:_materialPicker(parent: Instance, onPick: (string) -> ())
+	local window = Instance.new("TextButton")
+	window.Text = ""
+	window.AutoButtonColor = false
+	window.AnchorPoint = Vector2.new(0.5, 0.5)
+	window.Position = UDim2.fromScale(0.5, 0.5)
+	window.Size = UDim2.fromOffset(360, 300)
+	window.BackgroundColor3 = Color3.fromRGB(24, 26, 33)
+	window.BorderSizePixel = 0
+	window.ZIndex = 10
+	window.Visible = false
+	window.Parent = self.gui
+	Instance.new("UICorner", window).CornerRadius = UDim.new(0, 10)
+	local padding = Instance.new("UIPadding", window)
+	padding.PaddingTop, padding.PaddingBottom = UDim.new(0, 10), UDim.new(0, 10)
+	padding.PaddingLeft, padding.PaddingRight = UDim.new(0, 10), UDim.new(0, 10)
+	local grid = Instance.new("UIGridLayout", window)
+	grid.CellSize = UDim2.new(0.5, -4, 0, 62)
+	grid.CellPadding = UDim2.fromOffset(8, 8)
+	grid.SortOrder = Enum.SortOrder.LayoutOrder
+	self.materialWindow = window
+
+	for order, id in Materials.Order do
+		local material = Materials.Items[id]
+		local color = material.Color or Color3.fromRGB(150, 156, 168)
+		local button = self:_button(window, "", color, function()
+			window.Visible = false
+			onPick(id)
+		end)
+		button.LayoutOrder = order
+		button.ZIndex = 11
+		button.TextWrapped = true
+		button.Text = `{material.Name}\nweight x{material.Density}  strength x{material.Toughness}\nfriction {material.Friction}`
+		local light = color.R * 0.3 + color.G * 0.6 + color.B * 0.1 > 0.6
+		button.TextColor3 = if light then Color3.new(0, 0, 0) else Color3.new(1, 1, 1)
+	end
+
+	self.materialButton = self:_button(parent, "Material: Standard", ACTION, function()
+		window.Visible = not window.Visible
+	end)
+end
+
+function BuildUI:setMaterial(id: string)
+	self.materialButton.Text = `Material: {Materials.Items[id].Name}`
+end
+
 function BuildUI:_begin(state: string?)
 	self.section = state
 end
@@ -250,6 +305,7 @@ function BuildUI:_register(object: GuiObject)
 end
 
 function BuildUI:setState(state: string)
+	self.materialWindow.Visible = false
 	for name, objects in self.sections do
 		for _, object in objects do
 			object.Visible = name == state

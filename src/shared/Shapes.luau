@@ -42,6 +42,73 @@ function Shapes.signature(rotation: CFrame, def: any, axes: { [string]: boolean 
 	return key(box) .. "|" .. table.concat(slopes, "|")
 end
 
+-- The corners of a shape's solid, in its own space (its box has corners that aren't really there)
+function Shapes.vertices(def: any): { Vector3 }
+	local h = def.Size / 2
+	local list = {}
+	if def.Union == "half" then
+		for i = 0, 12 do
+			local angle = math.pi * i / 12
+			for _, z in { -h.Z, h.Z } do
+				table.insert(list, Vector3.new(h.X * math.cos(angle), -h.Y + def.Size.Y * math.sin(angle), z))
+			end
+		end
+		return list
+	end
+	for _, x in { -h.X, h.X } do
+		for _, z in { -h.Z, h.Z } do
+			table.insert(list, Vector3.new(x, -h.Y, z))
+		end
+		if def.Class == "WedgePart" then
+			table.insert(list, Vector3.new(x, h.Y, h.Z))
+		elseif def.Union == "quarter" then
+			for i = 1, 6 do
+				local angle = math.pi / 2 * i / 6
+				table.insert(list, Vector3.new(x, -h.Y + def.Size.Y * math.sin(angle), h.Z - def.Size.Z * math.cos(angle)))
+			end
+		elseif def.Union == "beam" then -- wedge beam: the top is shorter by the beam's height at both ends
+			local top = h.Z - def.Size.Y
+			table.insert(list, Vector3.new(x, h.Y, top))
+			table.insert(list, Vector3.new(x, h.Y, -top))
+		end
+	end
+	if def.Union == "inner" then -- a box with one top corner cut away
+		table.insert(list, Vector3.new(-h.X, h.Y, h.Z))
+		table.insert(list, Vector3.new(h.X, h.Y, h.Z))
+		table.insert(list, Vector3.new(h.X, h.Y, -h.Z))
+	end
+	if def.Class == "CornerWedgePart" then
+		table.insert(list, Vector3.new(h.X, h.Y, -h.Z))
+	end
+	return list
+end
+
+-- The corners of one sloped face, and their middle
+function Shapes.face(def: any, slope: Vector3): ({ Vector3 }, Vector3)
+	local normal, vertices = slope.Unit, Shapes.vertices(def)
+	local furthest = -math.huge
+	for _, vertex in vertices do
+		furthest = math.max(furthest, vertex:Dot(normal))
+	end
+	local face, sum = {}, Vector3.zero
+	for _, vertex in vertices do
+		if vertex:Dot(normal) > furthest - 0.001 then
+			table.insert(face, vertex)
+			sum += vertex
+		end
+	end
+	return face, sum / #face
+end
+
+-- How far the solid, turned like `rotation`, reaches from its centre in a unit direction
+function Shapes.reach(def: any, rotation: CFrame, direction: Vector3): number
+	local furthest = -math.huge
+	for _, vertex in Shapes.vertices(def) do
+		furthest = math.max(furthest, rotation:VectorToWorldSpace(vertex):Dot(direction))
+	end
+	return furthest
+end
+
 -- Every different way round a shape can sit, unturned first
 function Shapes.poses(def: any): { CFrame }
 	local list, seen = {}, {}

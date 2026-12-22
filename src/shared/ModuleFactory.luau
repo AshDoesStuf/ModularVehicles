@@ -13,6 +13,7 @@ local Config = require(script.Parent.Config)
 local Catalog = require(script.Parent.Catalog)
 local Models = require(script.Parent.Models)
 local Details = require(script.Parent.Details)
+local Materials = require(script.Parent.Materials)
 
 local ModuleFactory = {}
 
@@ -90,7 +91,7 @@ local function applyDetails(part: BasePart, itemId: string)
 	end
 end
 
-function ModuleFactory.create(itemId: string, asGhost: boolean): BasePart
+function ModuleFactory.create(itemId: string, asGhost: boolean, materialId: string?): BasePart
 	local def = Catalog.Items[itemId]
 	-- `Class` lets an item be a different kind of part (a Seat, a wedge); a seat's ghost is a plain Part.
 	-- A `Union` item is cloned from the solid the server made (see ShapeTemplates).
@@ -113,7 +114,12 @@ function ModuleFactory.create(itemId: string, asGhost: boolean): BasePart
 	part.Color = def.Color
 	part.Material = def.Material or Enum.Material.SmoothPlastic
 
+	local structural = def.Module == "block" or def.Module == "shape"
+
 	if asGhost then
+		if structural then
+			Materials.apply(part, def, materialId)
+		end
 		part.Anchored = true
 		part.CanCollide = false
 		part.CanQuery = false
@@ -130,6 +136,9 @@ function ModuleFactory.create(itemId: string, asGhost: boolean): BasePart
 		-- wheels really collide (kerbs, walls, bump stop) but are frictionless on purpose:
 		-- all grip comes from the tyre model in Behaviors/Wheel
 		part.CustomPhysicalProperties = PhysicalProperties.new(Config.Build.Density, 0, 0, 100, 1)
+	end
+	if structural then
+		Materials.apply(part, def, materialId)
 	end
 	part:SetAttribute("Kind", def.Module)
 	for key, value in def.Attributes or {} do

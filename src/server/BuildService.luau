@@ -13,6 +13,7 @@ local Catalog = require(Shared.Catalog)
 local Placement = require(Shared.Placement)
 local Drivetrain = require(Shared.Drivetrain)
 local Grid = require(Shared.Grid)
+local Materials = require(Shared.Materials)
 local Mirror = require(Shared.Mirror)
 local Remotes = require(Shared.Remotes)
 
@@ -121,8 +122,10 @@ local function onPlace(
 	normal: any,
 	mirror: any,
 	turnsArg: any,
-	snapArg: any
+	snapArg: any,
+	materialArg: any
 )
+	local materialId = Materials.sanitize(materialArg)
 	if typeof(itemId) ~= "string" or not Catalog.Items[itemId] then
 		return
 	end
@@ -154,14 +157,14 @@ local function onPlace(
 	-- vehicle is still as the player saw it
 	local copies, missing = Mirror.targets(vehicle, itemId, part, position, normal, turns, Mirror.normalize(mirror), snap)
 
-	local ok, reason = Assembly.place(vehicle, itemId, part, position, normal, turns, snap)
+	local ok, reason = Assembly.place(vehicle, itemId, part, position, normal, turns, snap, materialId)
 	if not ok then
 		notify(player, reason or "Can't place that here")
 		return
 	end
 
 	for _, copy in copies do
-		local copyOk, copyReason = Assembly.place(vehicle, itemId, copy.host, copy.position, copy.normal, copy.turns, snap)
+		local copyOk, copyReason = Assembly.place(vehicle, itemId, copy.host, copy.position, copy.normal, copy.turns, snap, materialId)
 		if not copyOk then
 			notify(player, "Mirror: " .. (copyReason or "can't place"))
 		end
@@ -204,7 +207,7 @@ end
 -- Resize / rotate / scale a block, or move any placed part. `mirror` is false or a plane (see Mirror):
 -- the same edit is copied to the part's twins. Arguments after it depend on `kind`:
 --   resize: axis, sign (which face: 1 or -1), extent (the size that face is dragged to)
---   rotate: axis
+--   rotate: axis, degrees (any placed part)
 --   scale:  factor (2 or 0.5)
 --   move:   axis, sign (+1 or -1): one grid cell; the part carries whatever hangs off it
 --   dragto: axis, target (centre position along that axis, in the core's space)
@@ -248,11 +251,22 @@ local function onEditBlock(player: Player, kind: any, target: any, mirror: any, 
 			return BlockEditor.resize(vehicle, block, a, if flips and flips[a] then -b else b, c, snap)
 		end
 	elseif kind == "rotate" then
-		if not isAxis(a) then
+		local unit = Config.Build.AngleSteps[1]
+		if not isAxis(a) or not isFiniteNumber(b) or math.abs(b) > 360 or b % unit ~= 0 or b == 0 then
 			return
 		end
-		edit = function(block)
-			return BlockEditor.rotate(vehicle, block, a, snap)
+		if (part:GetAttribute("Uid") or 0) <= 1 then
+			return
+		end
+		edit = function(block, flips)
+			-- a mirror image turns the other way about every axis except the one it is reflected along
+			local degrees = b
+			for flipped in flips or {} do
+				if flipped ~= a then
+					degrees = -degrees
+				end
+			end
+			return BlockEditor.rotate(vehicle, block, a, degrees, snap)
 		end
 	elseif kind == "scale" then
 		if a ~= 2 and a ~= 0.5 then
@@ -265,8 +279,8 @@ local function onEditBlock(player: Player, kind: any, target: any, mirror: any, 
 		return
 	end
 
-	if kind ~= "move" and kind ~= "dragto" and part:GetAttribute("Kind") ~= "block" then
-		notify(player, "Only blocks can be resized, rotated or scaled")
+	if (kind == "resize" or kind == "scale") and part:GetAttribute("Kind") ~= "block" then
+		notify(player, "Only blocks can be resized or scaled")
 		return
 	end
 

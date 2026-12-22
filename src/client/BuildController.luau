@@ -39,6 +39,7 @@ local ui
 local panelOpen = true
 local mirrorOn = true
 local mirrorPlane = Config.Mirror.DefaultPlane -- one of Mirror.PLANES
+local material = "standard" -- what the next blocks and shapes are made of (see Materials)
 local turns = 0 -- how many times the turn key has been pressed for the part being placed
 local tool = { kind = "item", id = "block" }
 local state = "build"
@@ -186,7 +187,7 @@ local function updateGhosts(vehicle: Model)
 	if not result.valid then
 		if result.cframe then
 			-- legal spot, but occupied: show where it would have gone, in red
-			Ghost.show(1, tool.id, result.cframe, false)
+			Ghost.show(1, tool.id, result.cframe, false, material)
 		else
 			Ghost.hideFrom(1)
 		end
@@ -194,7 +195,7 @@ local function updateGhosts(vehicle: Model)
 		setStatus(result.reason)
 		return
 	end
-	Ghost.show(1, tool.id, result.cframe, true)
+	Ghost.show(1, tool.id, result.cframe, true, material)
 
 	-- the copies land on whichever parts mirror the one under the cursor
 	local plane = if mirrorOn then mirrorPlane else nil
@@ -203,7 +204,7 @@ local function updateGhosts(vehicle: Model)
 	for _, copy in copies do
 		if copy.result.valid then
 			shown += 1
-			Ghost.show(shown, tool.id, copy.result.cframe, true)
+			Ghost.show(shown, tool.id, copy.result.cframe, true, material)
 		end
 	end
 	Ghost.hideFrom(shown + 1)
@@ -369,7 +370,7 @@ local function onClick()
 	end
 
 	if tool.kind == "item" then
-		Remotes.Place:FireServer(tool.id, hit.Instance, hit.Position, hit.Normal, mirrorArg(), turns, GridState.snap())
+		Remotes.Place:FireServer(tool.id, hit.Instance, hit.Position, hit.Normal, mirrorArg(), turns, GridState.snap(), material)
 	elseif tool.kind == "remove" then
 		Remotes.Remove:FireServer(hit.Instance, mirrorArg())
 	elseif tool.kind == "channel" then
@@ -517,6 +518,13 @@ function BuildController.init()
 			end
 		end,
 		onEditMode = setEditMode,
+		onMaterial = function(id)
+			material = id
+			ui:setMaterial(id)
+		end,
+		onAngleStep = function()
+			ui:setAngleStep(EditTool.cycleAngleStep())
+		end,
 		onTurn = turnPart,
 		onDrive = function()
 			Remotes.EnterVehicle:FireServer()

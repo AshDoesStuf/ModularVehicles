@@ -89,8 +89,8 @@ function Assembly.weldToTouching(vehicle: Model, part: BasePart): number
 end
 
 -- Creates a part, positions it and welds it to everything it touches.
-local function attach(vehicle: Model, itemId: string, cframe: CFrame, host: BasePart): BasePart
-	local part = ModuleFactory.create(itemId, false)
+local function attach(vehicle: Model, itemId: string, cframe: CFrame, host: BasePart, materialId: string?): BasePart
+	local part = ModuleFactory.create(itemId, false, materialId)
 	part.CFrame = cframe
 	if part:GetAttribute("Kind") == "block" then
 		-- blocks always use the core's axes, so resizing and the edit handles line up with the vehicle
@@ -161,7 +161,7 @@ function Assembly.restore(
 	attributes: { [string]: any },
 	group: number
 ): (BasePart, BasePart?)
-	local part = ModuleFactory.create(itemId, false)
+	local part = ModuleFactory.create(itemId, false, attributes.MaterialId)
 	part.CFrame = cframe
 	local kind = part:GetAttribute("Kind")
 	if size and kind == "block" then
@@ -207,7 +207,8 @@ function Assembly.place(
 	position: Vector3,
 	normal: Vector3,
 	turns: number?,
-	snap: Grid.Snap?
+	snap: Grid.Snap?,
+	materialId: string?
 ): (boolean, string?)
 	local result = Placement.resolve(vehicle, itemId, hitPart, position, normal, turns, snap)
 	if not result.valid then
@@ -217,7 +218,7 @@ function Assembly.place(
 		return false, "Part limit reached"
 	end
 
-	attach(vehicle, itemId, result.cframe, result.host)
+	attach(vehicle, itemId, result.cframe, result.host, materialId)
 	Drivetrain.refresh(vehicle)
 	return true
 end

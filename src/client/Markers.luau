@@ -14,7 +14,45 @@ local Config = require(ReplicatedStorage:WaitForChild("Vehicles").Config)
 local Propeller = require(script.Parent.Behaviors.Propeller)
 local Thruster = require(script.Parent.Behaviors.Thruster)
 
+local JointPreview = require(script.Parent.JointPreview)
+
 local Markers = {}
+
+local previews: { [BasePart]: { key: string, list: { Instance } } } = {}
+
+-- Movement guides on placed joints and seats while building
+local function syncPreviews(vehicle: Model?, building: boolean)
+	local seen: { [BasePart]: boolean } = {}
+	if vehicle and building then
+		for _, part in vehicle:GetChildren() do
+			local itemId = part:GetAttribute("ItemId")
+			if not part:IsA("BasePart") or not itemId then
+				continue
+			end
+			seen[part] = true
+			-- redraw when a limit is changed in the Properties tab
+			local key = `{part:GetAttribute("MinAngle")} {part:GetAttribute("MaxAngle")} {part:GetAttribute("MinTravel")} {part:GetAttribute("MaxTravel")} {part:GetAttribute("Stroke")}`
+			local entry = previews[part]
+			if not entry or entry.key ~= key then
+				for _, item in if entry then entry.list else {} do
+					item:Destroy()
+				end
+				previews[part] = {
+					key = key,
+					list = JointPreview.draw(part, itemId, Players.LocalPlayer:WaitForChild("PlayerGui"), false),
+				}
+			end
+		end
+	end
+	for part, entry in previews do
+		if not seen[part] then
+			for _, item in entry.list do
+				item:Destroy()
+			end
+			previews[part] = nil
+		end
+	end
+end
 
 local active: { [BasePart]: { gui: BillboardGui, label: TextLabel } } = {}
 local arrows: { [BasePart]: { shaft: Part, head: { Part } } } = {}
@@ -112,6 +150,7 @@ end
 
 -- Call every frame. Pass show = false (or no vehicle) to clear everything.
 function Markers.sync(vehicle: Model?, show: boolean)
+	syncPreviews(vehicle, show)
 	for part, marker in active do
 		if not show or not vehicle or not part:IsDescendantOf(vehicle) then
 			marker.gui:Destroy()

@@ -52,6 +52,51 @@ local function wedgeBeam(size: Vector3): BasePart
 	return result
 end
 
+local ORIGIN = CFrame.new(0, 500, 0)
+
+-- Joins (or intersects) temporary pieces into one solid and cleans them up
+local function combine(main: BasePart, others: { BasePart }, method: string, fidelity: Enum.CollisionFidelity): BasePart
+	local success, result = pcall(function()
+		return (main :: any)[method](main, others, fidelity)
+	end)
+	main:Destroy()
+	for _, part in others do
+		part:Destroy()
+	end
+	if not success then
+		error(result)
+	end
+	return result
+end
+
+local function cylinder(length: number, radius: number, cframe: CFrame): BasePart
+	local part = piece("Part", Vector3.new(length, radius * 2, radius * 2), cframe) :: Part
+	part.Shape = Enum.PartType.Cylinder
+	return part
+end
+
+local BUILDERS = {
+	beam = wedgeBeam,
+	-- two wedges crossed, leaving a valley: precise collision, or the hull would fill it in
+	inner = function(size: Vector3): BasePart
+		local first = piece("WedgePart", size, ORIGIN)
+		local second = piece("WedgePart", Vector3.new(size.Z, size.Y, size.X), ORIGIN * CFrame.Angles(0, math.pi / 2, 0))
+		return combine(first, { second }, "UnionAsync", Enum.CollisionFidelity.PreciseConvexDecomposition)
+	end,
+	-- rounded from the bottom front edge up to the top back one
+	quarter = function(size: Vector3): BasePart
+		local box = piece("Part", size, ORIGIN)
+		local round = cylinder(size.X, size.Y, ORIGIN * CFrame.new(0, -size.Y / 2, size.Z / 2))
+		return combine(box, { round }, "IntersectAsync", Enum.CollisionFidelity.Hull)
+	end,
+	-- a rounded top running along Z
+	half = function(size: Vector3): BasePart
+		local box = piece("Part", size, ORIGIN)
+		local round = cylinder(size.Z, size.Y, ORIGIN * CFrame.new(0, -size.Y / 2, 0) * CFrame.Angles(0, math.pi / 2, 0))
+		return combine(box, { round }, "IntersectAsync", Enum.CollisionFidelity.Hull)
+	end,
+}
+
 function ShapeTemplates.init()
 	local folder = Instance.new("Folder")
 	folder.Name = "VehicleShapes"
@@ -59,7 +104,7 @@ function ShapeTemplates.init()
 
 	for id, def in Catalog.Items do
 		if def.Union then
-			local success, result = pcall(wedgeBeam, def.Size)
+			local success, result = pcall(BUILDERS[def.Union], def.Size)
 			if success then
 				result.Name = id
 				result.UsePartColor = true

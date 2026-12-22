@@ -71,9 +71,13 @@ Press **U** (or the Garage button, top right) to open the Garage.
   camera follows the vehicle. P again, B (build mode) or F (get in) ends it; so does going further than
   `Config.Remote.MaxDistance` or dying.
 
+## Materials
+
+The **Material** button above the Blocks list picks what the next blocks and slopes are made of: Standard, Wood, Aluminium, Steel, Armour, Glass, Rubber or Ice. Each changes weight, strength, friction and bounce (`shared/Materials.luau`). Modules have no material. Blueprints remember it.
+
 ## Sloped blocks
 
-*Wedge*, *Long Wedge*, *Low Wedge*, *Corner Wedge*, *Wedge Beam* and *Long Wedge Beam* (beams whose ends slope) are in the Blocks list. **G** turns them every way round, and mirroring gives a true mirror image. They come in fixed sizes: the Edit tool can move them, but not resize, rotate or scale them. Nothing can be attached to a sloped face. The wedge beams are unions made when the server starts (`server/ShapeTemplates`).
+*Wedge*, *Long Wedge*, *Low Wedge*, *Corner Wedge*, *Wedge Beam* and *Long Wedge Beam* (beams whose ends slope) are in the Blocks list, along with small, big and steep wedges, small and long corners, an inner corner, a quarter round and a half round. **G** turns them every way round, including tilted with a slanted face flat on the surface (a wedge beam becomes a diagonal brace). Rotating a placed one with the Edit tool pulls a slanted face flush onto a nearby surface when it gets within 20 degrees. and mirroring gives a true mirror image. They come in fixed sizes: the Edit tool can move and rotate them, but not resize or scale them. Nothing can be attached to a sloped face. The wedge beams are unions made when the server starts (`server/ShapeTemplates`).
 
 ## Modules
 
@@ -123,7 +127,7 @@ Press **U** (or the Garage button, top right) to open the Garage.
   wheels and wings) are placed or removed in pairs, and anything sitting on a plane isn't duplicated.
 - **Editing blocks**: pick the _Edit block_ tool and click a block. Drag one of its face handles to resize
   it along that axis (in whole studs, `Config.Build.MinBlockSize`..`MaxBlockSize`, the opposite face stays
-  put). The _Rotate X / Y / Z_ buttons turn it a quarter turn around that vehicle axis (X across, Y up,
+  put). The rings and _Rotate X / Y / Z_ buttons turn any part (modules too) around that vehicle axis by the _Snap_ angle (X across, Y up,
   Z along), and _Scale x2_ / _x1/2_ (or `]` / `[`) double or halve all three sizes. Rotating and scaling keep
   the block stuck to the neighbour it is mostly attached to and grow away from it. Mirror applies the same
   edit to the twin blocks. An edit is rejected (and undone) if the block would hit another
@@ -316,7 +320,7 @@ creates the `VectorForce` instances once; the client only writes their `Force` e
   suspension droop are drawn by a client-side decoration (`WheelVisuals`), so they are cosmetic only.
   Other players' steering is estimated from the vehicle's yaw rate.
 - Joints (hinge, motor, pivot, piston, slider): Servos and motors go back to rest when you leave the seat (the server's copy is never told the angle), while free joints (pivot, slider) stay wherever they end up. Parts on an arm never collide with the rest of the vehicle, only with the world. Only groups 1 to 3 have their own keys (`Config.Keys.Hinge`).
-- Only box-shaped blocks for now (no wedges or curves), and parts can't be rotated except in quarter turns.
+- Only box-shaped blocks for now (no wedges or curves), parts are placed in quarter turns (the Edit tool can then turn them to other angles), and nothing can be attached to a tilted face.
 - Crash damage (see "Crash damage and repair"): repair restores the health of surviving parts only. Parts that were destroyed or snapped off in a crash are not brought back; place them again in build mode.
 - Tow Hitch: you can only couple your own vehicles to each other, one coupling per hitch ball, and the tow vehicle has to be the one you are driving. The driver's client is given the trailer's physics too (`Hitches` sets its network owner), but this is untested: if a trailer jitters, that is the first place to look. A trailer's mass isn't in the HUD, the suspension or the flight inertia of the tow vehicle: a copter towing a car feels its full weight as a pull, so it needs enough throttle and thrust for both.
 - The Stabilizer works through the same per-frame driving loop as everything else, so it only acts while someone is driving (seated or by remote control). An empty vehicle isn't held level. It levels pitch and roll only (no heading hold), and it has no on / off key yet: remove the module to fly without it.

@@ -40,6 +40,7 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("Vehicles")
 local Config = require(Shared.Config)
 local Drivetrain = require(Shared.Drivetrain)
+local Materials = require(Shared.Materials)
 
 local Assembly = require(script.Parent.Assembly)
 local Hinges = require(script.Parent.Hinges)
@@ -90,10 +91,14 @@ local function isDamageable(part: Instance): boolean
 	return kind ~= nil and kind ~= "body" and kind ~= "seat"
 end
 
+local function materialToughness(part: BasePart): number
+	return Materials.Items[Materials.sanitize(part:GetAttribute("MaterialId"))].Toughness
+end
+
 local function maxHealthOf(part: BasePart): number
 	local size = part.Size
 	local base = math.clamp(size.X * size.Y * size.Z * cfg.HealthPerVolume, cfg.MinHealth, cfg.MaxHealth)
-	return base * (cfg.Toughness[part:GetAttribute("Kind")] or 1)
+	return base * (cfg.Toughness[part:GetAttribute("Kind")] or 1) * materialToughness(part)
 end
 
 -- Called when the vehicle leaves build mode. MaxHealth is worked out again (a block may have been
@@ -180,7 +185,7 @@ end
 ----------------------------------------------------------------------------------------------------
 
 local function weldStrengthOf(part: BasePart): number
-	return cfg.WeldStrength * (cfg.Toughness[part:GetAttribute("Kind")] or 1)
+	return cfg.WeldStrength * (cfg.Toughness[part:GetAttribute("Kind")] or 1) * materialToughness(part)
 end
 
 -- Snaps every weld of a part, whatever its health. It and whatever it was holding up become debris.

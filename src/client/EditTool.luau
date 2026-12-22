@@ -7,7 +7,8 @@
 	  EditTool.init(gui, getMirror)   gui = BuildUI's ScreenGui (handles live there); getMirror returns
 	                                  false, or the plane edits are mirrored across (see Mirror)
 	  EditTool.select(part) / .clear() / .selected()
-	  EditTool.rotate(axis)           quarter turn around a core axis ("X" | "Y" | "Z")
+	  EditTool.rotate(axis, degrees?) turn around a core axis ("X" | "Y" | "Z"), by one snap step if not given
+	  EditTool.angleStep() / .cycleAngleStep()  rotate snapping, in degrees
 	  EditTool.scale(factor)          2 or 0.5
 	  EditTool.isHovering()           true while the cursor is over a handle
 	  EditTool.nudge(direction)       move the selected part one cell ("left"|"right"|"away"|"toward"|"up"|"down")
@@ -17,8 +18,8 @@
 	                                  decides the plane it slides in (top face = flat, side face = up / down)
 	  EditTool.describe()             "2x2x4" for the status line, or nil
 
-	Everything is mouse driven: drag the part to move it (always). On blocks, the mode picks the other
-	handle: cubes to resize it, or rings to turn it a quarter turn. They are never shown together.
+	Everything is mouse driven: drag the part to move it (always). The mode picks the other
+	handle: cubes to resize it (square blocks only), or rings to turn it (any part). They are never shown together.
 ]]
 
 local CollectionService = game:GetService("CollectionService")
@@ -55,10 +56,11 @@ local hovering = false
 
 -- the ring (rotate) drag in progress
 local arcAxis: string? = nil -- core axis being turned about
-local arcBase: Vector3? = nil -- the block's size when the drag began
-local arcQuarters = 0 -- quarter turns the cursor is currently at
-local arcAttempt = 0 -- the quarter count a rotate was last sent for
+local arcSteps = 0 -- snap steps the cursor is currently at
+local arcSent = 0 -- snap steps already asked for
 local arcLastSend = 0
+local angleStep = Config.Build.AngleDefault
+local pivot: Part -- invisible, square to the vehicle: the rings sit on it so they are always its X / Y / Z
 
 -- the part drag (move) in progress
 local bodyAxis: string? = nil -- core axis the grabbed face points along: the part slides in the other two
@@ -126,17 +128,44 @@ local function sendResize(target: number)
 end
 
 local AXES = { "X", "Y", "Z" }
-local ACROSS = { X = { "Y", "Z" }, Y = { "X", "Z" }, Z = { "X", "Y" } } -- the two axes a turn swaps
-local AXIS_VECTOR = { X = Vector3.xAxis, Y = Vector3.yAxis, Z = Vector3.zAxis }
 
--- Resize cubes and rotate rings only make sense on blocks, and only one set shows at a time
+-- Resize cubes only make sense on square blocks; rings work on any part. Only one set shows at a time
 local function applyVisibility()
-	local isBlock = current ~= nil and current:GetAttribute("Kind") == "block"
+	local vehicle = myVehicle()
+	local canResize = current ~= nil
+		and vehicle ~= nil
+		and current:GetAttribute("Kind") == "block"
+		and Grid.isAligned(vehicle.PrimaryPart.CFrame, current.CFrame)
 	if handles then
-		handles.Visible = isBlock and mode == "resize"
+		handles.Visible = canResize and mode == "resize"
 	end
 	if arcs then
-		arcs.Visible = isBlock and mode == "rotate"
+		arcs.Visible = current ~= nil and mode == "rotate"
+	end
+end
+
+local function placePivot()
+	local vehicle = myVehicle()
+	if current and vehicle then
+		local core = vehicle.PrimaryPart.CFrame
+		local _, size = Grid.measure(core, current)
+		pivot.Size = size
+		pivot.CFrame = core.Rotation + current.Position
+		pivot.Parent = workspace.CurrentCamera
+		arcs.Adornee = pivot
+	end
+end
+
+-- Sends whatever part of the ring drag hasn't been asked for yet
+local function sendArc()
+	if arcAxis and arcSteps ~= arcSent then
+		local degrees = (arcSteps - arcSent) * angleStep
+		degrees = math.fmod(degrees, 360)
+		arcSent = arcSteps
+		arcLastSend = os.clock()
+		if degrees ~= 0 then
+			EditTool.rotate(arcAxis, degrees)
+		end
 	end
 end
 
@@ -215,33 +244,42 @@ function EditTool.init(gui: ScreenGui, mirrorGetter: () -> any)
 		hovering = false
 	end)
 
+	pivot = Instance.new("Part")
+	pivot.Name = "RotatePivot"
+	pivot.Anchored = true
+	pivot.Transparency = 1
+	pivot.CanCollide = false
+	pivot.CanQuery = false
+	pivot.CanTouch = false
+
 	arcs.MouseButton1Down:Connect(function(axis: Enum.Axis)
-		if not current then
-			return
+		if current then
+			arcAxis = axis.Name
+			arcSteps, arcSent = 0, 0
 		end
-		local vehicle = myVehicle()
-		if not vehicle then
-			return
-		end
-		-- the ring's axis is in the part's space; find which core axis that is
-		local core = vehicle.PrimaryPart.CFrame
-		local world = current.CFrame:VectorToWorldSpace(AXIS_VECTOR[axis.Name])
-		arcAxis = Grid.dominant(core:VectorToObjectSpace(world))
-		local _, size = Grid.measure(core, current)
-		arcBase = size
-		arcQuarters = 0
-		arcAttempt = 0
 	end)
 
 	arcs.MouseDrag:Connect(function(_axis: Enum.Axis, relativeAngle: number)
 		if arcAxis then
-			arcQuarters = math.round(relativeAngle / (math.pi / 2))
+			arcSteps = math.round(math.deg(relativeAngle) / angleStep)
 		end
 	end)
 
 	arcs.MouseButton1Up:Connect(function()
-		arcAxis, arcBase = nil, nil
+		sendArc()
+		arcAxis = nil
 	end)
+end
+
+function EditTool.angleStep(): number
+	return angleStep
+end
+
+function EditTool.cycleAngleStep(): number
+	local steps = Config.Build.AngleSteps
+	angleStep = steps[(table.find(steps, angleStep) or 0) % #steps + 1]
+	arcAxis = nil
+	return angleStep
 end
 
 function EditTool.select(part: BasePart)
@@ -249,8 +287,8 @@ function EditTool.select(part: BasePart)
 	outline.Adornee = part
 	outline.Enabled = true
 	handles.Adornee = part
-	arcs.Adornee = part
 	dragAxis, arcAxis, bodyAxis = nil, nil, nil
+	placePivot()
 	applyVisibility()
 end
 
@@ -265,6 +303,7 @@ function EditTool.clear()
 		handles.Visible = false
 		arcs.Adornee = nil
 		arcs.Visible = false
+		pivot.Parent = nil
 	end
 end
 
@@ -324,20 +363,11 @@ function EditTool.update()
 	end
 	local core = vehicle.PrimaryPart.CFrame
 
-	-- ring: turn once whenever the cursor crosses into a new quarter turn
-	if arcAxis and arcBase and arcQuarters ~= arcAttempt and os.clock() - arcLastSend >= SEND_INTERVAL then
-		arcAttempt = arcQuarters
-		local first, second = ACROSS[arcAxis][1], ACROSS[arcAxis][2]
-		if math.abs(arcBase[first] - arcBase[second]) > 1e-3 then
-			-- go by what the block really looks like now, so a turn the server refused can't leave us
-			-- out of step
-			local _, size = Grid.measure(core, current)
-			local swapped = math.abs(size[first] - arcBase[second]) < 1e-3
-			if swapped ~= (arcQuarters % 2 ~= 0) then
-				arcLastSend = os.clock()
-				EditTool.rotate(arcAxis)
-			end
-		end
+	applyVisibility() -- a turn can make a block square or tilted
+	if not arcAxis then
+		placePivot() -- held still while a ring is being dragged
+	elseif os.clock() - arcLastSend >= SEND_INTERVAL then
+		sendArc()
 	end
 
 	-- part: slide it in the plane of the face that was grabbed, a cell at a time
@@ -370,9 +400,9 @@ function EditTool.update()
 	end
 end
 
-function EditTool.rotate(axis: string)
+function EditTool.rotate(axis: string, degrees: number?)
 	if current then
-		Remotes.EditBlock:FireServer("rotate", current, mirrorOn(), axis, false, false, GridState.snap())
+		Remotes.EditBlock:FireServer("rotate", current, mirrorOn(), axis, degrees or angleStep, false, GridState.snap())
 	end
 end
 
