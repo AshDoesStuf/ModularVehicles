@@ -230,6 +230,9 @@ function VehicleEffects.step(ctx)
 			rev = math.clamp(math.abs(ctx.forwardSpeed) / ctx.topSpeed, 0, 1)
 		end
 		local load = math.abs(ctx.throttle)
+		if #modules.track > 0 or #modules.hoverpad > 0 then
+			load = math.max(load, math.abs(ctx.steer))
+		end
 		rev = math.max(rev, load * engine.ThrottleRev)
 		local revs = approach(smoothed.engine or 0, rev, dt, engine.Response)
 		smoothed.engine = revs
