@@ -596,6 +596,16 @@ local modules = {
 		Head = BLOCK_HEAD,
 		Joint = { Type = "Prismatic", Actuator = "Spring", Axis = "Y" },
 	},
+	driver_seat = {
+		Module = "seat",
+		Name = "Driver Seat", -- the part is named "DriverSeat", which is what the rest of the game looks for
+		Class = "VehicleSeat",
+		Size = Vector3.new(2, 0.8, 2),
+		Axis = "Y",
+		Color = Color3.fromRGB(40, 40, 46),
+		Material = Enum.Material.Fabric,
+		-- only the owner can drive from it; one per vehicle
+	},
 	passenger_seat = {
 		Module = "passenger",
 		Name = "Passenger Seat",
@@ -720,7 +730,7 @@ local moduleOrder = {
 	"spoiler", "turbo", "handbrake",
 	"spring_soft", "spring_sport", "strut", "servo", "stabilizer",
 	"hinge", "motor", "pivot", "piston", "screw_piston", "slider",
-	"passenger_seat", "rc_receiver", "camera", "hitch", "track", "hoverpad",
+	"driver_seat", "passenger_seat", "rc_receiver", "camera", "hitch", "track", "hoverpad",
 	"bolt", "booster", "warhead", "respawner", "turntable", "cannon",
 }
 
@@ -734,6 +744,18 @@ for _, group in { { blocks, blockOrder }, { modules, moduleOrder } } do
 		def.Material = def.Material or Enum.Material.SmoothPlastic
 		Catalog.Items[id] = def
 	end
+end
+
+-- What a vehicle's first part was made from: one of the Bodies, or (free building) any square block
+function Catalog.bodyDef(id: any): any
+	if type(id) ~= "string" then
+		return nil
+	end
+	if id == "free" then
+		return { Name = "Build", Size = Vector3.one, Virtual = true }
+	end
+	local item = Catalog.Items[id]
+	return Catalog.Bodies[id] or (if item and item.Module == "block" then item else nil)
 end
 
 Catalog.DrivetrainModes = { "FWD", "RWD", "AWD" }

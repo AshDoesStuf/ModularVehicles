@@ -6,12 +6,19 @@
 
 Config.Tags = {
     Vehicle = "Vehicle",
-    Module = "VehicleModule" -- every placed part, blocks included
+    Module = "VehicleModule", -- every placed part, blocks included
+    Zone = "BuildZone" -- put this tag on a Part in Studio to make it a build zone (see shared/Zones)
+}
+
+Config.Zones = {
+    FloorSlack = 0.5, -- studs a part may dip below the bottom of its zone's box
+    SpawnPlayers = true, -- players respawn inside their own zone
+    ShowOutline = true -- outline your own zone while you build
 }
 
 -- Several vehicles per player, and saved blueprints (see server/VehicleService, server/Blueprint)
 Config.Vehicles = {
-    MaxPerPlayer = 5, -- vehicles one player can have in the world at once (the Garage lists them)
+    MaxPerPlayer = 30, -- vehicles one player can have in the world at once (the Garage lists them)
     MaxBlueprints = 12, -- saved blueprints per player
     DefaultSeat = true -- the Garage's "Driver seat" switch starts on (true) or off (false)
 }
@@ -360,9 +367,9 @@ Config.Effects = {
     RollOffMaxDistance = 150, -- studs: how far away the sounds can be heard
     Sounds = {
         Engine = "rbxassetid://80317022777602", -- cars: a loop pitched by revs
-        Rotor = "", -- propellers and jets: a loop pitched by the throttle level
-        Thruster = "", -- thrusters: a loop that gets louder the harder they fire
-        Skid = "" -- tyres sliding: a loop that gets louder the more they slide
+        Rotor = "rbxassetid://112802001887054", -- propellers and jets: a loop pitched by the throttle level
+        Thruster = "rbxassetid://77246158727159", -- thrusters: a loop that gets louder the harder they fire
+        Skid = "rbxassetid://88741859649592" -- tyres sliding: a loop that gets louder the more they slide
     },
     Engine = {
         IdleVolume = 0.3, -- volume with no throttle

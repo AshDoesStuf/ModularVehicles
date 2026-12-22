@@ -97,7 +97,8 @@ function ModuleFactory.create(itemId: string, asGhost: boolean, materialId: stri
 	-- A `Union` item is cloned from the solid the server made (see ShapeTemplates).
 	local folder = def.Union and ReplicatedStorage:FindFirstChild("VehicleShapes")
 	local template = folder and folder:FindFirstChild(itemId)
-	local className = if def.Class and not (asGhost and def.Class == "Seat") then def.Class else "Part"
+	local seatGhost = asGhost and (def.Class == "Seat" or def.Class == "VehicleSeat")
+	local className = if def.Class and not seatGhost then def.Class else "Part"
 	local part = (if template then template:Clone() else Instance.new(className)) :: Part
 	part.Name = (def.Name:gsub(" ", ""))
 	if not template then
@@ -139,6 +140,13 @@ function ModuleFactory.create(itemId: string, asGhost: boolean, materialId: stri
 	end
 	if structural then
 		Materials.apply(part, def, materialId)
+	end
+	if part:IsA("VehicleSeat") then
+		-- we drive the vehicle ourselves; the seat is only an input source
+		part.HeadsUpDisplay = false
+		part.MaxSpeed = 0
+		part.Torque = 0
+		part.TurnSpeed = 0
 	end
 	part:SetAttribute("Kind", def.Module)
 	for key, value in def.Attributes or {} do

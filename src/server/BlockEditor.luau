@@ -27,6 +27,7 @@ local Grid = require(Shared.Grid)
 local Catalog = require(Shared.Catalog)
 local Placement = require(Shared.Placement)
 local Shapes = require(Shared.Shapes)
+local Zones = require(Shared.Zones)
 
 local Assembly = require(script.Parent.Assembly)
 
@@ -95,6 +96,9 @@ local function apply(vehicle: Model, part: BasePart, centre: Vector3, size: Vect
 	local oldCFrame, oldSize = part.CFrame, part.Size
 	local newCFrame = CFrame.new(core:PointToWorldSpace(centre)) * core.Rotation
 
+	if not Zones.fits(vehicle:GetAttribute("OwnerId") or 0, newCFrame, size) then
+		return false, "Outside your build zone"
+	end
 	if Placement.isBlocked(vehicle, newCFrame, size, part) then
 		return false, "Something is in the way"
 	end
@@ -127,7 +131,7 @@ local function reshape(
 	snap: Grid.Snap
 )
 	local anchorAxis, anchorSign = anchorFace(vehicle, part, centre, size)
-	local origin = -vehicle.PrimaryPart.Size / 2
+	local origin = -(vehicle.PrimaryPart:GetAttribute("GridBox") or vehicle.PrimaryPart.Size) / 2
 	local newCentre = centre
 	if anchorAxis then
 		-- the contact plane stays put and the block grows away from it
@@ -258,7 +262,7 @@ function BlockEditor.rotate(vehicle: Model, part: BasePart, axis: string, degree
 	local isBlock = part:GetAttribute("Kind") == "block"
 	local aligned = Grid.isAligned(core, turned)
 	if isBlock and aligned and settings.cell > 0 then
-		local origin = -vehicle.PrimaryPart.Size / 2
+		local origin = -(vehicle.PrimaryPart:GetAttribute("GridBox") or vehicle.PrimaryPart.Size) / 2
 		for _, other in AXES do
 			if other ~= anchorAxis then
 				local start = origin[other]
@@ -279,6 +283,9 @@ function BlockEditor.rotate(vehicle: Model, part: BasePart, axis: string, degree
 	local oldCFrames, oldSize = {}, part.Size
 	for i, member in group do
 		oldCFrames[i] = member.CFrame
+		if not Zones.fits(vehicle:GetAttribute("OwnerId") or 0, delta * member.CFrame, member.Size) then
+			return false, "Outside your build zone"
+		end
 		if Placement.isBlocked(vehicle, delta * member.CFrame, member.Size, group) then
 			return false, "Something is in the way"
 		end
@@ -348,6 +355,9 @@ function BlockEditor.shift(vehicle: Model, part: BasePart, axis: string, distanc
 	local old = {}
 	for i, member in group do
 		old[i] = member.CFrame
+		if not Zones.fits(vehicle:GetAttribute("OwnerId") or 0, member.CFrame + delta, member.Size) then
+			return false, "Outside your build zone"
+		end
 		if Placement.isBlocked(vehicle, member.CFrame + delta, member.Size, group) then
 			return false, "Something is in the way"
 		end

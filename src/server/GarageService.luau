@@ -75,7 +75,7 @@ local function pushState(player: Player)
 		local active = VehicleService.get(player)
 		local vehicles = {}
 		for _, vehicle in VehicleService.list(player) do
-			local body = Catalog.Bodies[vehicle:GetAttribute("BodyId")]
+			local body = Catalog.bodyDef(vehicle:GetAttribute("BodyId"))
 			local id = vehicle:GetAttribute("VehicleId")
 			table.insert(vehicles, {
 				id = id,
@@ -152,7 +152,7 @@ local function onSpawnBlueprint(player: Player, nameArg: any)
 	end
 	local name = cleanName(nameArg)
 	local data = if name then BlueprintStore.get(player, name) else nil
-	if type(data) ~= "table" or type(data.body) ~= "string" or not Catalog.Bodies[data.body] then
+	if type(data) ~= "table" or not Catalog.bodyDef(data.body) then
 		notify(player, "That blueprint can't be found")
 		return
 	end

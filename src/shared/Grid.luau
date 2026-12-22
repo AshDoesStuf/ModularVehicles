@@ -133,7 +133,7 @@ end
 -- looks the same from both of its ends, so a mirrored copy would land in a different place), and only
 -- when the host lies along the core's axes. Anything else falls back to the core's corner.
 function Grid.origin(core: CFrame, body: BasePart, host: BasePart?, snap: Snap): Vector3
-	local origin = -body.Size / 2
+	local origin = -(body:GetAttribute("GridBox") or body.Size) / 2
 	if snap.anchor ~= "part" or snap.cell <= 0 or not host or host == body then
 		return origin
 	end

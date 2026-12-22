@@ -151,7 +151,7 @@ local function targetVehicle(): Model?
 end
 
 local function vehicleName(vehicle: Model): string
-	local body = Catalog.Bodies[vehicle:GetAttribute("BodyId")]
+	local body = Catalog.bodyDef(vehicle:GetAttribute("BodyId"))
 	return `{if body then body.Name else "Vehicle"} #{vehicle:GetAttribute("VehicleId") or "?"}`
 end
 

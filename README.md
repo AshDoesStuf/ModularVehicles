@@ -1,7 +1,7 @@
 # Modular Vehicles (Roblox / Rojo)
 
-Build a vehicle out of blocks, bolt modules on anywhere, and drive it. Start from a small core with
-a seat and grow outwards on a grid, like Build a Boat for Treasure or Bad Piggies. A car, a plane, or both
+Build a vehicle out of blocks, bolt modules on anywhere, and drive it. Start from any block placed on your
+floor and grow outwards on a grid, like Build a Boat for Treasure or Bad Piggies. A car, a plane, or both
 at once is just a matter of which modules you attach. FWD / RWD / AWD is a per-wheel flag.
 
 > **Status: untested starter.** Written without access to Roblox Studio, so it has never been run.
@@ -54,6 +54,18 @@ Rojo maps `src/shared` -> `ReplicatedStorage.Vehicles`, `src/server` -> `ServerS
 | Drag, scroll | **Build mode, Move tool:** drag the vehicle along the ground; scroll raises / lowers it while held |
 
 All keys live in `Config.Keys`.
+
+## Build zones
+
+Each player gets their own area and can only build inside it.
+
+1. In Studio, add a Part that covers one workshop's building space. Make it tall: its whole box is the zone.
+2. In its Properties, under *Tags*, add `BuildZone`.
+3. Name the zones `Workshop01`, `Workshop02`, ... (they are handed out in name order). Duplicate for each workshop.
+
+The part is hidden and made non-solid when the game starts, so it can't double as the floor. Keep its top
+below any roof. A child part or Attachment named `Spawn` sets where the owner appears. Set the server size
+to 12 in the experience's settings. With no tagged parts at all, building works everywhere.
 
 ## Garage, blueprints and remote control
 
@@ -113,8 +125,13 @@ The **Material** button above the Blocks list picks what the next blocks and slo
 
 ## How building works
 
-- **Core**: pick Core / Chassis / Deck. It spawns in front of you with a driver seat on top. It is the one
-  part everything else is built outwards from, and the build grid starts at its low corner.
+- **Free building**: pick any part and click the floor of your zone. Parts that touch join into one build;
+  there is no core, so any part can be removed, and pieces that come apart become builds of their own
+  (up to `Config.Vehicles.MaxPerPlayer` started by hand). The grid and mirror planes go through the first
+  part of a build.
+- **Vehicles**: a build is a vehicle only with a **Driver Seat** (one per vehicle) or an **RC Receiver**.
+  Anything else stays where it is when you leave build mode. The seat decides which way is forward.
+  The Garage can still spawn a ready-made core.
 - **Anything attaches to anything**: aim at any flat face of any part and click. Blocks and modules both
   work this way. Round parts (wheels, propellers) and the seat can't be built on.
 - **Grid**: parts snap to the grid, and the face you aim at shows its lines. **H** cycles the size (`Config.Build.GridSizes`: 0.25 / 0.5 / 1 / 2 studs), **Shift + H** switches the anchor, and holding **Alt** turns the grid off while you hold it. With the **part** anchor (the default) the grid starts at the low corner of the part you aim at, so new parts line up with it even when it sits off the core's grid; with **core** it always starts at the core's low corner. A part only borrows its neighbour's grid along axes where that neighbour is a whole number of cells wide, which keeps mirrored copies symmetric. Parts a whole number of cells wide snap by their edges, so they sit flush against each other; anything else (a wheel) snaps its centre. The grid applies to placing, resizing, scaling, nudging and dragging, and blocks can be as small as `Config.Build.MinBlockSize` (0.25). Press **G** to cycle the part in hand through every way round (a beam can lie either way or stand on end).

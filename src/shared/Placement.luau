@@ -21,6 +21,7 @@ local Config = require(script.Parent.Config)
 local Grid = require(script.Parent.Grid)
 local ModuleFactory = require(script.Parent.ModuleFactory)
 local Shapes = require(script.Parent.Shapes)
+local Zones = require(script.Parent.Zones)
 
 local Placement = {}
 
@@ -259,10 +260,73 @@ function Placement.resolve(
 	else
 		cframe = core * CFrame.new(position) * orientation * ModuleFactory.mountCFrame(itemId):Inverse()
 	end
+	if not Zones.fits(vehicle:GetAttribute("OwnerId") or 0, cframe, def.Size) then
+		return { valid = false, reason = "Outside your build zone", cframe = cframe, host = hitPart }
+	end
 	if blocked(vehicle, cframe, def.Size) then
 		return { valid = false, reason = "Something is in the way", cframe = cframe, host = hitPart }
 	end
 	return { valid = true, cframe = cframe, host = hitPart }
+end
+
+-- Free building: where a part goes when the player clicks the ground, starting a new build.
+-- `floor` is the point clicked, `look` the way the player faces (the build faces the same way, to the
+-- nearest quarter turn of their zone). Returns valid, reason, and:
+--   cframe  where the part goes
+--   frame   the new build's origin
+--   size    the part's size measured along the frame's axes
+function Placement.resolveStart(
+	userId: number,
+	itemId: string,
+	floor: Vector3,
+	look: Vector3,
+	turns: number?,
+	snap: Grid.Snap?
+)
+	local def = Catalog.Items[itemId]
+	if not def then
+		return invalid("Unknown item")
+	end
+	local pose = CFrame.new()
+	local size = def.Size
+	local spin = 0
+	if def.Module == "block" or def.Module == "shape" then
+		local poses = blockPoses(itemId)
+		pose = poses[math.floor(turns or 0) % #poses + 1]
+		size = turnedSize(pose, def.Size)
+	else
+		-- modules stand upright on the floor (wheels on their edge) and only spin
+		spin = math.floor(turns or 0) % 4
+		if spin % 2 == 1 then
+			size = Vector3.new(def.Size.Z, def.Size.Y, def.Size.X)
+		end
+		pose = CFrame.Angles(0, spin * HALF_TURN, 0)
+	end
+	local snapping = snap or Grid.default()
+
+	local zone = Zones.owned(userId)
+	local base = if zone then zone.CFrame.Rotation + zone.Position else CFrame.identity
+	local facing = base:VectorToObjectSpace(look)
+	local yaw = math.round(math.atan2(-facing.X, -facing.Z) / HALF_TURN) * HALF_TURN
+	-- a quarter turn swaps which of the part's sides runs along which of the zone's
+	local sideways = math.abs(math.sin(yaw)) > 0.5
+	local widthX = if sideways then size.Z else size.X
+	local widthZ = if sideways then size.X else size.Z
+
+	local contact = base:PointToObjectSpace(floor)
+	local edgeX = if zone then -zone.Size.X / 2 else 0
+	local edgeZ = if zone then -zone.Size.Z / 2 else 0
+	local position = Vector3.new(
+		Grid.snap(contact.X, widthX, edgeX, snapping.cell),
+		contact.Y + size.Y / 2 + 0.02,
+		Grid.snap(contact.Z, widthZ, edgeZ, snapping.cell)
+	)
+	local frame = base * CFrame.new(position) * CFrame.Angles(0, yaw, 0)
+	local cframe = frame * pose
+	if not Zones.fits(userId, cframe, def.Size) then
+		return { valid = false, reason = "Outside your build zone", cframe = cframe, frame = frame, size = size }
+	end
+	return { valid = true, cframe = cframe, frame = frame, size = size }
 end
 
 -- Cheap sanity check used by the server: is the claimed hit point actually on the part?

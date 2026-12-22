@@ -4,7 +4,7 @@
 	table, and BuildController decides what they mean.
 
 	handlers = {
-	  onSpawn(bodyId), onTool(toolKey), onState(stateId), onEditMode("resize"|"rotate"), onMirror(enabled),
+	  onTool(toolKey), onState(stateId), onEditMode("resize"|"rotate"), onMirror(enabled),
 	  onMirrorPlane(),  -- step to the next mirror plane
 	  onDrivetrain(mode), onTurn(), onDrive(), onDestroy(), onTransform(kind, sign),
 	  onEdit(kind, value),  -- ("rotate", "X"|"Y"|"Z"), ("scale", 2|0.5) or ("nudge", "left"|"right"|"away"|"toward"|"up"|"down")
@@ -99,7 +99,7 @@ function BuildUI.new(handlers)
 
 	-- always visible
 	self:_header("VEHICLE BUILDER   [B]")
-	self.status = self:_label("Pick a core to start", Color3.fromRGB(200, 205, 215))
+	self.status = self:_label("Pick a part and click the floor", Color3.fromRGB(200, 205, 215))
 	local tabs = self:_grid(2)
 	for _, state in STATES do
 		self.stateButtons[state.id] = self:_button(tabs, state.label, NORMAL, function()
@@ -109,13 +109,8 @@ function BuildUI.new(handlers)
 
 	-- 1: BUILD
 	self:_begin("build")
-	self:_header("1. START WITH A CORE")
-	local bodies = self:_grid(3)
-	for _, id in { "core", "chassis", "deck" } do
-		self:_button(bodies, Catalog.Bodies[id].Name, NORMAL, function()
-			handlers.onSpawn(id)
-		end)
-	end
+	self:_header("1. START ANYWHERE IN YOUR ZONE")
+	self:_label("Put any part on the floor. Touching parts join up. Add a Driver Seat or RC Receiver to make a vehicle.", HINT)
 	self:_header("2. BLOCKS")
 	self:_materialPicker(self:_grid(1), handlers.onMaterial)
 	local blocks = self:_grid(2)

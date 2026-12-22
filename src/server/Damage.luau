@@ -90,7 +90,8 @@ local function isDamageable(part: Instance): boolean
 		return false
 	end
 	local kind = part:GetAttribute("Kind")
-	return kind ~= nil and kind ~= "body" and kind ~= "seat"
+	-- a free build's heart is what its origin hangs from (see Structure): it is as tough as a core
+	return kind ~= nil and kind ~= "body" and kind ~= "seat" and not part:GetAttribute("Heart")
 end
 
 local function materialToughness(part: BasePart): number

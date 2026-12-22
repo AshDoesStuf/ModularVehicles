@@ -17,6 +17,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Vehicles")
 local Config = require(Shared.Config)
 local Catalog = require(Shared.Catalog)
+local Materials = require(Shared.Materials)
 
 local BodyFactory = {}
 
@@ -51,8 +52,16 @@ end
 
 -- options.seat      false builds the vehicle without a driver seat (it is driven by remote control)
 -- options.name      the Model's name
-function BodyFactory.create(owner: Player, bodyId: string, cframe: CFrame, options: { seat: boolean?, name: string? }?): Model
-	local def = Catalog.Bodies[bodyId]
+-- options.size      free building: the block's size along the vehicle's axes (default: the item's)
+-- options.material  free building: what the block is made of (see Materials)
+function BodyFactory.create(
+	owner: Player,
+	bodyId: string,
+	cframe: CFrame,
+	options: { seat: boolean?, name: string?, size: Vector3?, material: string? }?
+): Model
+	local def = Catalog.bodyDef(bodyId)
+	local size = options and options.size or def.Size
 	local withSeat = options == nil or options.seat ~= false
 
 	local model = Instance.new("Model")
@@ -60,12 +69,15 @@ function BodyFactory.create(owner: Player, bodyId: string, cframe: CFrame, optio
 
 	local body = Instance.new("Part")
 	body.Name = "Body"
-	body.Size = def.Size
+	body.Size = size
 	body.Color = def.Color
 	body.Material = Enum.Material.SmoothPlastic
 	body.TopSurface = Enum.SurfaceType.Smooth
 	body.BottomSurface = Enum.SurfaceType.Smooth
 	body.CustomPhysicalProperties = physics()
+	if def.Module == "block" then
+		Materials.apply(body, def, options and options.material)
+	end
 	body.CFrame = cframe
 	body.CollisionGroup = Config.Collision.Body
 	body.Anchored = true -- stays put while the player builds
@@ -87,12 +99,58 @@ function BodyFactory.create(owner: Player, bodyId: string, cframe: CFrame, optio
 	torque.Parent = body
 
 	if withSeat then
-		createSeat(model, body, def.Size)
+		createSeat(model, body, size)
 	end
 
 	model:SetAttribute("OwnerId", owner.UserId)
 	model:SetAttribute("BodyId", bodyId)
 	model:SetAttribute("HasSeat", withSeat)
+	model:SetAttribute("Drivetrain", Config.Build.DefaultDrivetrain)
+	model:SetAttribute("Building", true)
+	model:SetAttribute("NextUid", 2)
+	CollectionService:AddTag(model, Config.Tags.Vehicle)
+	return model
+end
+
+-- A free build: an empty model whose PrimaryPart is only the grid's frame (see Structure).
+-- `box` is the size of the first part, which is what the grid lines up with.
+function BodyFactory.createVirtual(owner: Player, cframe: CFrame, box: Vector3, name: string): Model
+	local model = Instance.new("Model")
+	model.Name = name
+
+	local origin = Instance.new("Part")
+	origin.Name = "Origin"
+	origin.Size = Vector3.one * 0.05
+	origin.CFrame = cframe
+	origin.Transparency = 1
+	origin.CanCollide = false
+	origin.CanQuery = false
+	origin.CanTouch = false
+	origin.CastShadow = false
+	origin.Massless = true
+	origin.Anchored = true
+	origin.CollisionGroup = Config.Collision.Body
+	origin:SetAttribute("Kind", "body")
+	origin:SetAttribute("Uid", 0)
+	origin:SetAttribute("GridBox", box)
+	origin.Parent = model
+	model.PrimaryPart = origin
+
+	local attachment = Instance.new("Attachment")
+	attachment.Name = "RootAttachment"
+	attachment.Parent = origin
+
+	local torque = Instance.new("Torque")
+	torque.Name = "FlightTorque"
+	torque.Attachment0 = attachment
+	torque.RelativeTo = Enum.ActuatorRelativeTo.World
+	torque.Torque = Vector3.zero
+	torque.Parent = origin
+
+	model:SetAttribute("Virtual", true)
+	model:SetAttribute("OwnerId", owner.UserId)
+	model:SetAttribute("BodyId", "free")
+	model:SetAttribute("HasSeat", false)
 	model:SetAttribute("Drivetrain", Config.Build.DefaultDrivetrain)
 	model:SetAttribute("Building", true)
 	model:SetAttribute("NextUid", 2)

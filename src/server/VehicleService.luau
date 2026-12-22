@@ -23,12 +23,15 @@ local Shared = ReplicatedStorage:WaitForChild("Vehicles")
 local Config = require(Shared.Config)
 local Crew = require(Shared.Crew)
 local Catalog = require(Shared.Catalog)
+local Zones = require(Shared.Zones)
 
 local Blueprint = require(script.Parent.Blueprint)
 local BodyFactory = require(script.Parent.BodyFactory)
 local Hinges = require(script.Parent.Hinges)
 local RemoteLink = require(Shared.RemoteLink)
+local Remotes = require(Shared.Remotes)
 local Damage = require(script.Parent.Damage)
+local Structure = require(script.Parent.Structure)
 
 local VehicleService = {}
 
@@ -224,7 +227,7 @@ local function alignForBuilding(vehicle: Model)
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = { vehicle, owner and owner.Character }
 
-	local origin = boxCFrame.Position + Vector3.new(0, boxSize.Y + 10, 0)
+	local origin = boxCFrame.Position + Vector3.new(0, boxSize.Y / 2 + 1, 0)
 	local ground = workspace:Raycast(origin, Vector3.new(0, -(boxSize.Y + 510), 0), params)
 	if ground then
 		local bottom = boxCFrame.Position.Y - boxSize.Y / 2
@@ -245,13 +248,79 @@ local function stop(vehicle: Model)
 	end
 end
 
+-- Puts a new model in the world as one of the player's, and keeps an eye on its seats
+local function register(player: Player, vehicle: Model, id: number)
+	local garage = garageOf(player)
+	vehicle:SetAttribute("VehicleId", id)
+
+	-- Seats come and go as the player builds. Only the owner may drive; anyone can sit on a passenger
+	-- seat, but they don't get to drive and don't take the physics over.
+	local function watchSeat(child: Instance)
+		if child:IsA("VehicleSeat") then
+			vehicle:SetAttribute("HasSeat", true)
+			child:GetPropertyChangedSignal("Occupant"):Connect(function()
+				local occupant = child.Occupant
+				if occupant and occupant.Parent ~= player.Character then
+					occupant.Sit = false
+				end
+			end)
+		elseif child:GetAttribute("Kind") == "passenger" and child:IsA("Seat") then
+			child:GetPropertyChangedSignal("Occupant"):Connect(function()
+				claimPhysics(vehicle, player)
+			end)
+		end
+	end
+	for _, child in vehicle:GetChildren() do
+		watchSeat(child)
+	end
+	vehicle.ChildAdded:Connect(watchSeat)
+	vehicle.ChildRemoved:Connect(function(child)
+		if child:IsA("VehicleSeat") then
+			vehicle:SetAttribute("HasSeat", false)
+		end
+	end)
+
+	vehicle.Parent = workspace
+	table.insert(garage.list, vehicle)
+end
+
+-- An empty free build sharing `source`'s frame, for a piece that has come off it (see Builds.split)
+function VehicleService.addBuild(player: Player, source: Model): Model
+	local garage = garageOf(player)
+	local id = garage.nextId
+	garage.nextId += 1
+	local origin = source.PrimaryPart :: BasePart
+	local box = origin:GetAttribute("GridBox") or origin.Size
+	local vehicle = BodyFactory.createVirtual(player, origin.CFrame, box, `{player.Name} Build {id}`)
+	vehicle:SetAttribute("NextUid", source:GetAttribute("NextUid"))
+	vehicle:SetAttribute("Drivetrain", source:GetAttribute("Drivetrain"))
+	register(player, vehicle, id)
+	notifyChanged(player)
+	return vehicle
+end
+
+-- Takes a model off its owner's list and destroys it
+function VehicleService.remove(vehicle: Model)
+	local player = Players:GetPlayerByUserId(vehicle:GetAttribute("OwnerId") or 0)
+	if player then
+		remove(garageOf(player), vehicle)
+		notifyChanged(player)
+	end
+end
+
 -- Creates a vehicle for the player and makes it their active one.
 --   options.seat       false: no driver seat (default true)
 --   options.replace    true: the active vehicle is destroyed first, so the new one takes its place
 --   options.blueprint  a saved blueprint (see Blueprint) to build the vehicle from
+--   options.at         free building: { cframe, size } of the first block (see Placement.resolveStart)
+--   options.material   free building: what that block is made of
 -- Returns the vehicle, or nil and the reason. The third result is how many parts of a blueprint
 -- could not be rebuilt.
-function VehicleService.spawn(player: Player, bodyId: string, options: { seat: boolean?, replace: boolean?, blueprint: any? }?): (Model?, string?, number?)
+function VehicleService.spawn(
+	player: Player,
+	bodyId: string,
+	options: { seat: boolean?, replace: boolean?, blueprint: any?, at: any?, material: string? }?
+): (Model?, string?, number?)
 	options = options or {}
 	local root = rootOf(player)
 	if not root then
@@ -260,76 +329,101 @@ function VehicleService.spawn(player: Player, bodyId: string, options: { seat: b
 	local garage = garageOf(player)
 	tidy(garage)
 
-	if options.replace and garage.active then
-		remove(garage, garage.active)
+	local zone = Zones.owned(player.UserId)
+	if not zone and #Zones.list() > 0 then
+		return nil, "You don't have a build zone"
 	end
-	if #garage.list >= Config.Vehicles.MaxPerPlayer then
+	local replaced = if options.replace then garage.active else nil
+	if #garage.list - (if replaced then 1 else 0) >= Config.Vehicles.MaxPerPlayer then
 		return nil, `You can only have {Config.Vehicles.MaxPerPlayer} vehicles: delete one in the Garage`
 	end
 
-	local def = Catalog.Bodies[bodyId]
+	local def = Catalog.bodyDef(bodyId)
+	local blueprint = options.blueprint
+	local size = def.Size
+	local material = options.material
+	if options.at then
+		size = options.at.size
+	elseif blueprint and type(blueprint.bodySize) == "table" then
+		local x, y, z = table.unpack(blueprint.bodySize)
+		if type(x) == "number" and type(y) == "number" and type(z) == "number" then
+			local low, high = Config.Build.MinBlockSize, Config.Build.MaxBlockSize
+			size = Vector3.new(math.clamp(x, low, high), math.clamp(y, low, high), math.clamp(z, low, high))
+		end
+		material = blueprint.material
+	end
 	local forward = flatten(root.CFrame.LookVector) or Vector3.new(0, 0, -1)
 	local right = forward:Cross(Vector3.yAxis)
 	-- every vehicle the player already has pushes the next one a bit further to the side
 	local sideways = math.min(#garage.list, 4) * 12
-	local origin = root.Position + forward * (def.Size.Z / 2 + 10) + right * sideways
+	local origin = root.Position + forward * (size.Z / 2 + 10) + right * sideways
 
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = { player.Character }
-	local ground = workspace:Raycast(origin + Vector3.new(0, 50, 0), Vector3.new(0, -200, 0), params)
-	local groundY = ground and ground.Position.Y or (root.Position.Y - 3)
+	local groundY
+	if zone then
+		-- start inside the zone; nudgeInside below deals with anything hanging over an edge
+		local centre = Zones.floorCentre(zone, { player.Character })
+		if not Zones.fits(player.UserId, CFrame.new(root.Position), Vector3.zero) then
+			origin = centre
+		end
+		groundY = centre.Y
+	else
+		local ground = workspace:Raycast(origin + Vector3.new(0, 50, 0), Vector3.new(0, -200, 0), params)
+		groundY = ground and ground.Position.Y or (root.Position.Y - 3)
+	end
 
 	local id = garage.nextId
 	garage.nextId += 1
 
 	local position = Vector3.new(origin.X, groundY + 3, origin.Z)
-	local vehicle = BodyFactory.create(player, bodyId, CFrame.lookAt(position, position + forward), {
+	local cframe = if options.at then options.at.cframe else CFrame.lookAt(position, position + forward)
+	local name = `{player.Name} {def.Name} {id}`
+	local vehicle = if def.Virtual then BodyFactory.createVirtual(player, cframe, size, name) else BodyFactory.create(player, bodyId, cframe, {
 		seat = options.seat ~= false,
-		name = `{player.Name} {def.Name} {id}`,
+		name = name,
+		size = size,
+		material = material,
 	})
-	vehicle:SetAttribute("VehicleId", id)
-	local blueprint = options.blueprint
 	if blueprint and table.find(Catalog.DrivetrainModes, blueprint.drivetrain) then
 		vehicle:SetAttribute("Drivetrain", blueprint.drivetrain)
 	end
-	vehicle.Parent = workspace
-	table.insert(garage.list, vehicle)
+	register(player, vehicle, id)
 	setActive(garage, vehicle)
-
-	-- only the owner may drive their vehicle
-	local seat = vehicle:FindFirstChild("DriverSeat") :: VehicleSeat?
-	if seat then
-		seat:GetPropertyChangedSignal("Occupant"):Connect(function()
-			local occupant = seat.Occupant
-			if occupant and occupant.Parent ~= player.Character then
-				occupant.Sit = false
-			end
-		end)
-	end
-
-	-- anyone can sit on a passenger seat; they don't get to drive, and don't take the physics over
-	vehicle.ChildAdded:Connect(function(child)
-		if child:GetAttribute("Kind") == "passenger" and child:IsA("Seat") then
-			child:GetPropertyChangedSignal("Occupant"):Connect(function()
-				claimPhysics(vehicle, player)
-			end)
-		end
-	end)
 
 	local skipped
 	if blueprint then
 		-- the vehicle has to be in the workspace for the welding checks, so this comes after the parenting
 		local _, left = Blueprint.restore(vehicle, blueprint)
 		skipped = left
-		alignForBuilding(vehicle)
+		if def.Virtual then
+			-- set it down: its origin can be anywhere inside it
+			local box, extent = vehicle:GetBoundingBox()
+			vehicle:PivotTo(vehicle:GetPivot() + Vector3.new(0, groundY + 0.05 - (box.Position.Y - extent.Y / 2), 0))
+		else
+			alignForBuilding(vehicle)
+		end
+	end
+
+	if not Zones.nudgeInside(vehicle) then
+		remove(garage, vehicle)
+		if replaced and replaced.Parent then
+			setActive(garage, replaced)
+		end
+		return nil, "That doesn't fit inside your build zone"
+	end
+	if replaced then
+		remove(garage, replaced)
+		setActive(garage, vehicle)
 	end
 
 	notifyChanged(player)
 	return vehicle, nil, skipped
 end
 
-function VehicleService.setBuilding(vehicle: Model, building: boolean)
+-- `loose` lets go of a build that isn't a vehicle too (a trailer being towed)
+function VehicleService.setBuilding(vehicle: Model, building: boolean, loose: boolean?)
 	local body = vehicle.PrimaryPart :: BasePart
 	vehicle:SetAttribute("Building", building)
 	if building then
@@ -347,7 +441,9 @@ function VehicleService.setBuilding(vehicle: Model, building: boolean)
 		stop(vehicle) -- after anchoring: the server owns it now, so the driver's client can't put the speed back
 	else
 		setPassengerSeats(vehicle, false)
-		body.Anchored = false
+		Structure.face(vehicle)
+		-- without a driver seat or RC receiver it is just something you built: it stays where it is
+		body.Anchored = not (loose or Structure.isVehicle(vehicle))
 		Hinges.release(vehicle)
 		stop(vehicle) -- after unanchoring, so it starts from rest
 	end
@@ -361,7 +457,7 @@ function VehicleService.enter(player: Player): (boolean, string?)
 	end
 	local seat = vehicle:FindFirstChild("DriverSeat") :: BasePart?
 	if not seat then
-		return false, "That vehicle has no driver seat (add an RC Receiver module to drive it by remote control)"
+		return false, "Add a Driver Seat first (or an RC Receiver to drive it by remote control)"
 	end
 	local body = vehicle.PrimaryPart :: BasePart
 	if (root.Position - body.Position).Magnitude > Config.Build.ReachDistance then
@@ -459,13 +555,27 @@ function VehicleService.transform(player: Player, kind: string, value: any)
 	local move = Config.Move
 	local lift = vehicle:GetAttribute("Lift") or 0
 
+	-- anything that would leave the zone is slid back in, or undone if it can't be
+	local before = vehicle:GetPivot()
+	local function keepInside(): boolean
+		if Zones.nudgeInside(vehicle) then
+			return true
+		end
+		vehicle:PivotTo(before)
+		Remotes.Notify:FireClient(player, "That would leave your build zone")
+		return false
+	end
+
 	if kind == "rotate" then
 		local degrees = math.clamp(value, -180, 180)
 		vehicle:PivotTo(vehicle:GetPivot() * CFrame.Angles(0, math.rad(degrees), 0))
+		keepInside()
 	elseif kind == "lift" then
 		local newLift = math.clamp(lift + value, 0, move.MaxLift)
 		vehicle:PivotTo(vehicle:GetPivot() + Vector3.new(0, newLift - lift, 0))
-		vehicle:SetAttribute("Lift", newLift)
+		if keepInside() then
+			vehicle:SetAttribute("Lift", newLift)
+		end
 	elseif kind == "to" then
 		local root = rootOf(player)
 		if not root or (root.Position - value).Magnitude > move.MaxDistance then
@@ -479,6 +589,7 @@ function VehicleService.transform(player: Player, kind: string, value: any)
 		local bottomOffset = body.Position.Y - (boxCFrame.Position.Y - boxSize.Y / 2)
 		local position = Vector3.new(value.X, value.Y + bottomOffset + lift + 0.05, value.Z)
 		vehicle:PivotTo(CFrame.lookAt(position, position + forward))
+		keepInside()
 	end
 end
 

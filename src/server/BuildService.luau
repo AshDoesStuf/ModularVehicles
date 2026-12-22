@@ -16,9 +16,12 @@ local Grid = require(Shared.Grid)
 local Materials = require(Shared.Materials)
 local Mirror = require(Shared.Mirror)
 local Remotes = require(Shared.Remotes)
+local Zones = require(Shared.Zones)
 
 local Assembly = require(script.Parent.Assembly)
 local BlockEditor = require(script.Parent.BlockEditor)
+local Builds = require(script.Parent.Builds)
+local Structure = require(script.Parent.Structure)
 local Hinges = require(script.Parent.Hinges)
 local PropertyEditor = require(script.Parent.PropertyEditor)
 local VehicleService = require(script.Parent.VehicleService)
@@ -114,6 +117,43 @@ local function onSpawnBody(player: Player, bodyId: any, seat: any, replace: any)
 	end
 end
 
+-- Free building: a part clicked onto the ground starts a new build
+local function onStartBuild(player: Player, itemId: any, position: any, turns: any, snapArg: any, materialArg: any)
+	if typeof(itemId) ~= "string" or not Catalog.Items[itemId] or not isFiniteVector(position) or throttled(player) then
+		return
+	end
+	if typeof(turns) ~= "number" or turns ~= turns or math.abs(turns) >= 1000 then
+		turns = 0
+	end
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not root or not inReach(player, position) then
+		notify(player, "Too far away")
+		return
+	end
+	local result = Placement.resolveStart(player.UserId, itemId, position, root.CFrame.LookVector, turns, Grid.sanitize(snapArg))
+	if not result.valid then
+		notify(player, result.reason)
+		return
+	end
+	local vehicle, reason = VehicleService.spawn(player, "free", {
+		seat = false,
+		replace = false,
+		at = { cframe = result.frame, size = result.size },
+	})
+	if not vehicle then
+		if reason then
+			notify(player, reason)
+		end
+		return
+	end
+	Assembly.first(vehicle, itemId, result.cframe, Materials.sanitize(materialArg))
+	local refused = Builds.join(player, vehicle)
+	if refused then
+		notify(player, refused)
+	end
+end
+
 local function onPlace(
 	player: Player,
 	itemId: any,
@@ -172,6 +212,10 @@ local function onPlace(
 	if missing then
 		notify(player, "Mirror: " .. missing)
 	end
+	local refused = Builds.join(player, vehicle)
+	if refused then
+		notify(player, refused)
+	end
 end
 
 local function onRemove(player: Player, target: any, mirror: any)
@@ -186,21 +230,34 @@ local function onRemove(player: Player, target: any, mirror: any)
 		part = Hinges.baseOf(part)
 		kind = part and part:GetAttribute("Kind")
 	end
-	if not part or kind == nil or kind == "body" or kind == "seat" then
+	if not part or kind == nil then
 		return
+	end
+	if kind == "body" then
+		-- the first part holds everything else: it can only go once it is alone
+		if Assembly.countParts(vehicle) == 0 and not vehicle:FindFirstChild("DriverSeat") then
+			VehicleService.destroy(player, vehicle:GetAttribute("VehicleId"))
+		else
+			notify(player, "Remove the other parts first, or use Destroy vehicle")
+		end
+		return
+	end
+	if kind == "seat" and part:GetAttribute("Uid") == 1 then
+		return -- the seat that comes with a core
 	end
 
 	-- the twins are worked out first, while everything is still where it was
 	local twins = Mirror.twins(vehicle, part, Mirror.normalize(mirror), true)
-	local lost = Assembly.remove(vehicle, part)
+	Assembly.remove(vehicle, part)
 	for _, twin in twins do
-		-- it may already have come loose together with the part it hung off
 		if twin.part:IsDescendantOf(vehicle) then
-			lost += Assembly.remove(vehicle, twin.part)
+			Assembly.remove(vehicle, twin.part)
 		end
 	end
-	if lost > 0 then
-		notify(player, `{lost} loose part{if lost == 1 then "" else "s"} fell off`)
+	if Structure.isVirtual(vehicle) and Assembly.countParts(vehicle) == 0 then
+		VehicleService.destroy(player, vehicle:GetAttribute("VehicleId"))
+	else
+		Builds.split(vehicle)
 	end
 end
 
@@ -412,7 +469,14 @@ end
 local function onSetBuilding(player: Player, building: any)
 	local vehicle = VehicleService.get(player)
 	if vehicle and typeof(building) == "boolean" then
+		if building and not Zones.holds(vehicle) then
+			notify(player, "Drive it fully inside your build zone to build on it")
+			return
+		end
 		VehicleService.setBuilding(vehicle, building)
+		if not building and not Structure.isVehicle(vehicle) then
+			notify(player, "Add a Driver Seat or RC Receiver to make this a vehicle")
+		end
 	end
 end
 
@@ -443,6 +507,7 @@ end
 function BuildService.init()
 	Remotes.SpawnBody.OnServerEvent:Connect(onSpawnBody)
 	Remotes.Place.OnServerEvent:Connect(onPlace)
+	Remotes.StartBuild.OnServerEvent:Connect(onStartBuild)
 	Remotes.Remove.OnServerEvent:Connect(onRemove)
 	Remotes.EditBlock.OnServerEvent:Connect(onEditBlock)
 	Remotes.SetDrivetrain.OnServerEvent:Connect(onSetDrivetrain)

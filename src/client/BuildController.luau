@@ -16,6 +16,7 @@ local Config = require(Shared.Config)
 local Mirror = require(Shared.Mirror)
 local Placement = require(Shared.Placement)
 local Remotes = require(Shared.Remotes)
+local Zones = require(Shared.Zones)
 
 local BuildUI = require(script.Parent.BuildUI)
 local EditTool = require(script.Parent.EditTool)
@@ -29,6 +30,7 @@ local Inspector = require(script.Parent.Inspector)
 local Markers = require(script.Parent.Markers)
 local PropertiesPanel = require(script.Parent.PropertiesPanel)
 local VehicleDrag = require(script.Parent.VehicleDrag)
+local ZoneOutline = require(script.Parent.ZoneOutline)
 
 local BuildController = {}
 
@@ -52,6 +54,8 @@ local toolKeys = { -- the tool each state remembers
 	props = "props",
 }
 local noticeUntil = 0
+-- the active vehicle is out of the zone and the player pressed Build: they are starting another
+local startingFresh = false
 
 local function parseTool(key: string)
 	local kind, value = string.match(key, "^(%w+):?(.*)$")
@@ -117,6 +121,87 @@ local function aim(vehicle: Model): RaycastResult?
 	return workspace:Raycast(ray.Origin, ray.Direction * 500, params)
 end
 
+local function setStatus(text: string)
+	if os.clock() >= noticeUntil then
+		ui:setStatus(text)
+	end
+end
+
+-- May the player start a new vehicle by clicking the floor without being in build mode?
+local function freeToStart(vehicle: Model?): boolean
+	return panelOpen and (vehicle == nil or startingFresh)
+end
+
+-- What is under the cursor apart from the active vehicle: one of the player's other vehicles (second
+-- result), or the floor (first result)
+local function aimOutside(): (RaycastResult?, Model?)
+	local location = UserInputService:GetMouseLocation()
+	local ray = workspace.CurrentCamera:ViewportPointToRay(location.X, location.Y)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { player.Character }
+	local hit = workspace:Raycast(ray.Origin, ray.Direction * 500, params)
+	if not hit then
+		return nil, nil
+	end
+	for _, model in CollectionService:GetTagged(Config.Tags.Vehicle) do
+		if hit.Instance:IsDescendantOf(model) then
+			return nil, if model:GetAttribute("OwnerId") == player.UserId then model else nil
+		end
+	end
+	return if hit.Normal.Y > 0.9 then hit else nil, nil
+end
+
+local function resolveStart(floor: Vector3)
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not root then
+		return nil
+	end
+	return Placement.resolveStart(player.UserId, tool.id, floor, root.CFrame.LookVector, turns, GridState.snap())
+end
+
+-- Ghost for the first block of a new vehicle
+local function updateStartGhost()
+	GridOverlay.hide()
+	Ghost.hideFrom(2)
+	local floor, other = aimOutside()
+	if other then
+		Ghost.hideFrom(1)
+		setStatus("Click to switch to this build")
+		return
+	end
+	local result = if floor and tool.kind == "item" then resolveStart(floor.Position) else nil
+	if not result then
+		Ghost.hideFrom(1)
+		setStatus("Pick any part and click the floor to start a build")
+		return
+	end
+	if result.cframe then
+		Ghost.show(1, tool.id, result.cframe, result.valid, material)
+	else
+		Ghost.hideFrom(1)
+	end
+	setStatus(if result.valid then "Click to start a new build   [G] turn" else result.reason)
+end
+
+-- A click that missed the active vehicle: switch to another build, or start one
+local function onClickOutside()
+	local floor, other = aimOutside()
+	if other then
+		Remotes.SelectVehicle:FireServer(other:GetAttribute("VehicleId"))
+		startingFresh = false
+	elseif floor and tool.kind == "item" then
+		local result = resolveStart(floor.Position)
+		if result and result.valid then
+			Remotes.StartBuild:FireServer(tool.id, floor.Position, turns, GridState.snap(), material)
+			startingFresh = false
+		elseif result then
+			setStatus(result.reason)
+		end
+	end
+end
+
 -- Where the cursor points in the world, ignoring the vehicle and the player (for the Move tool)
 local function aimAtWorld(vehicle: Model): RaycastResult?
 	local location = UserInputService:GetMouseLocation()
@@ -125,12 +210,6 @@ local function aimAtWorld(vehicle: Model): RaycastResult?
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = { vehicle, player.Character }
 	return workspace:Raycast(ray.Origin, ray.Direction * 1000, params)
-end
-
-local function setStatus(text: string)
-	if os.clock() >= noticeUntil then
-		ui:setStatus(text)
-	end
 end
 
 -- Ghost preview for the item under the cursor (and its mirror copies)
@@ -174,6 +253,10 @@ local function updateGhosts(vehicle: Model)
 	end
 
 	local hit = aim(vehicle)
+	if tool.kind == "item" and not hit then
+		updateStartGhost()
+		return
+	end
 	if tool.kind ~= "item" or not hit then
 		Ghost.hideFrom(1)
 		GridOverlay.hide()
@@ -287,14 +370,19 @@ local function onFrame()
 	local vehicle = myVehicle()
 	local building = vehicle ~= nil and vehicle:GetAttribute("Building") == true
 
-	ui:setVisible(building or (vehicle == nil and panelOpen))
+	if building or vehicle == nil then
+		startingFresh = false
+	end
+	local starting = not building and freeToStart(vehicle)
+	ui:setVisible(building or starting)
 	ui:setDrivetrain(vehicle and vehicle:GetAttribute("Drivetrain"))
-	if building then
+	if building or starting then
 		Hints.set("build", currentHints())
 	else
 		Hints.clear("build")
 	end
 	Markers.sync(vehicle, building)
+	ZoneOutline.show(building or starting)
 
 	if not building or tool.kind ~= "edit" then
 		EditTool.clear()
@@ -316,6 +404,8 @@ local function onFrame()
 
 	if building then
 		updateGhosts(vehicle)
+	elseif starting and tool.kind == "item" then
+		updateStartGhost()
 	else
 		Ghost.hideFrom(1)
 		GridOverlay.hide()
@@ -325,6 +415,9 @@ end
 local function onClick()
 	local vehicle = myVehicle()
 	if not vehicle or vehicle:GetAttribute("Building") ~= true then
+		if freeToStart(vehicle) then
+			onClickOutside()
+		end
 		return
 	end
 
@@ -366,6 +459,9 @@ local function onClick()
 
 	local hit = aim(vehicle)
 	if not hit then
+		if tool.kind == "item" or tool.kind == "remove" then
+			onClickOutside()
+		end
 		return
 	end
 
@@ -410,6 +506,12 @@ local function onKey(keyCode: Enum.KeyCode)
 	if keyCode == keys.Build then
 		if vehicle then
 			local entering = vehicle:GetAttribute("Building") ~= true
+			if entering and not Zones.holds(vehicle) then
+				-- can't build on this one out here: open the palette to start another instead
+				startingFresh = not (startingFresh and panelOpen)
+				panelOpen = true
+				return
+			end
 			if entering then
 				killMomentum(vehicle)
 			end
@@ -422,7 +524,7 @@ local function onKey(keyCode: Enum.KeyCode)
 	elseif keyCode == keys.Reset and vehicle then
 		killMomentum(vehicle)
 		Remotes.ResetVehicle:FireServer()
-	elseif vehicle and vehicle:GetAttribute("Building") == true then
+	elseif (vehicle and vehicle:GetAttribute("Building") == true) or freeToStart(vehicle) then
 		if keyCode == keys.Mirror then
 			if UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) or UserInputService:IsKeyDown(Enum.KeyCode.RightShift) then
 				nextMirrorPlane()
@@ -489,9 +591,6 @@ end
 function BuildController.init()
 	Hints.init()
 	ui = BuildUI.new({
-		onSpawn = function(bodyId)
-			Remotes.SpawnBody:FireServer(bodyId)
-		end,
 		onTool = function(key)
 			tool = parseTool(key)
 			toolKeys[state] = key

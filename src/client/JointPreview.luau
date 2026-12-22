@@ -48,7 +48,7 @@ function JointPreview.draw(part: BasePart, itemId: string, parent: Instance, wit
 		end
 	end
 
-	if def.Module == "passenger" then
+	if def.Module == "passenger" or def.Module == "seat" then
 		local front = Vector3.new(0, def.Size.Y / 2 + 0.2, -2.5)
 		line(Vector3.new(0, front.Y, 0), front, PATH_COLOR)
 		dot(front, PATH_COLOR, 0.3)

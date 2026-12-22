@@ -35,7 +35,7 @@ local Hinges = require(script.Parent.Hinges)
 local Blueprint = {}
 
 local VERSION = 1
-local NOT_SAVED = { Uid = true, Group = true, Kind = true, ItemId = true, Health = true, MaxHealth = true }
+local NOT_SAVED = { Uid = true, Group = true, Kind = true, ItemId = true, Health = true, MaxHealth = true, Heart = true }
 
 local function isFinite(value: any): boolean
 	return typeof(value) == "number" and value == value and math.abs(value) < 1e6
@@ -81,10 +81,15 @@ function Blueprint.serialize(vehicle: Model): any
 		})
 	end
 
+	-- `seat` means the one that comes with a core (Uid 1). A placed Driver Seat is saved with the parts.
+	local seat = vehicle:FindFirstChild("DriverSeat")
+	local box = body:GetAttribute("GridBox") or body.Size
 	return {
 		v = VERSION,
 		body = vehicle:GetAttribute("BodyId"),
-		seat = vehicle:GetAttribute("HasSeat") ~= false,
+		bodySize = { box.X, box.Y, box.Z },
+		material = body:GetAttribute("MaterialId"),
+		seat = seat ~= nil and seat:GetAttribute("Uid") == 1,
 		drivetrain = vehicle:GetAttribute("Drivetrain"),
 		parts = parts,
 	}

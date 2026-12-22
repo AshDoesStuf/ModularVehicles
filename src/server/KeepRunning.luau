@@ -89,14 +89,19 @@ function KeepRunning.init()
 			end
 		end)
 		-- getting out of the seat may hand the physics to somebody else: take it back
-		local seat = vehicle:FindFirstChild("DriverSeat") or vehicle:WaitForChild("DriverSeat", 5)
-		if seat and seat:IsA("VehicleSeat") then
-			seat:GetPropertyChangedSignal("Occupant"):Connect(function()
-				if vehicle:GetAttribute("KeepRunning") then
-					task.defer(pin, vehicle)
-				end
-			end)
+		local function watchSeat(seat: Instance)
+			if seat:IsA("VehicleSeat") then
+				seat:GetPropertyChangedSignal("Occupant"):Connect(function()
+					if vehicle:GetAttribute("KeepRunning") then
+						task.defer(pin, vehicle)
+					end
+				end)
+			end
 		end
+		for _, child in vehicle:GetChildren() do
+			watchSeat(child)
+		end
+		vehicle.ChildAdded:Connect(watchSeat)
 	end
 	for _, vehicle in CollectionService:GetTagged(Config.Tags.Vehicle) do
 		task.spawn(watch, vehicle)

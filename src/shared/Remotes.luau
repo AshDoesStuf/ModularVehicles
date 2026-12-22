@@ -11,6 +11,7 @@ local RunService = game:GetService("RunService")
 local NAMES = {
 	"SpawnBody", -- client -> server (bodyId, seat = true, replace = true): a new vehicle; `replace` swaps out the active one instead of adding one
 	"Place", -- client -> server (itemId, hitPart, position, normal, mirror, turns)
+	"StartBuild", -- client -> server (itemId, floorPosition, turns, snap, material) free building: a new vehicle from one block
 	"Remove", -- client -> server (part, mirror)
 	"EditBlock", -- client -> server ("resize"|"rotate"|"scale"|"move"|"dragto", part, mirror, a, b, c)
 	"SetDrivetrain", -- client -> server (mode)

@@ -20,6 +20,7 @@ local Placement = require(Shared.Placement)
 
 local Hinges = require(script.Parent.Hinges)
 local ModuleSetup = require(script.Parent.ModuleSetup)
+local Structure = require(script.Parent.Structure)
 
 local Assembly = {}
 
@@ -85,11 +86,12 @@ function Assembly.weldToTouching(vehicle: Model, part: BasePart): number
 			count += 1
 		end
 	end
+	Structure.tie(vehicle)
 	return count
 end
 
 -- Creates a part, positions it and welds it to everything it touches.
-local function attach(vehicle: Model, itemId: string, cframe: CFrame, host: BasePart, materialId: string?): BasePart
+local function attach(vehicle: Model, itemId: string, cframe: CFrame, host: BasePart?, materialId: string?): BasePart
 	local part = ModuleFactory.create(itemId, false, materialId)
 	part.CFrame = cframe
 	if part:GetAttribute("Kind") == "block" then
@@ -102,12 +104,12 @@ local function attach(vehicle: Model, itemId: string, cframe: CFrame, host: Base
 	end
 
 	-- a part joins the group of whatever it was built on (see Hinges)
-	local group = groupOf(host)
+	local group = if host then groupOf(host) else 0
 	part:SetAttribute("Group", group)
 	part.CollisionGroup = if group ~= 0 then Config.Collision.Arm else Config.Collision.Body
 
 	part.Parent = vehicle
-	if Assembly.weldToTouching(vehicle, part) == 0 then
+	if Assembly.weldToTouching(vehicle, part) == 0 and host then
 		weld(part, host)
 	end
 
@@ -123,7 +125,7 @@ end
 -- head of the joint that makes that arm
 local function groupRoot(vehicle: Model, group: number): BasePart?
 	if group == 0 then
-		return vehicle.PrimaryPart
+		return Structure.heart(vehicle)
 	end
 	for _, child in vehicle:GetChildren() do
 		if child:IsA("BasePart") and child:GetAttribute("Kind") == "hingehead" and child:GetAttribute("Uid") == group then
@@ -134,7 +136,7 @@ local function groupRoot(vehicle: Model, group: number): BasePart?
 end
 
 -- Attributes that belong to the vehicle rather than to the saved part (see restore)
-local NOT_RESTORED = { Uid = true, Group = true, Kind = true, ItemId = true, Health = true, MaxHealth = true }
+local NOT_RESTORED = { Uid = true, Group = true, Kind = true, ItemId = true, Health = true, MaxHealth = true, Heart = true }
 
 local function restoreAttributes(part: BasePart, attributes: { [string]: any }, only: { string }?)
 	for name, value in attributes do
@@ -180,7 +182,7 @@ function Assembly.restore(
 	part.Parent = vehicle
 	if Assembly.weldToTouching(vehicle, part) == 0 then
 		local root = groupRoot(vehicle, group)
-		if root then
+		if root and root ~= part then
 			weld(part, root)
 		end
 	end
@@ -197,6 +199,12 @@ function Assembly.restore(
 		head = Hinges.create(vehicle, part, takeUid(vehicle))
 	end
 	return part, head
+end
+
+-- The first part of a free build: it goes exactly where Placement.resolveStart put it
+function Assembly.first(vehicle: Model, itemId: string, cframe: CFrame, materialId: string?)
+	attach(vehicle, itemId, cframe, nil, materialId)
+	Drivetrain.refresh(vehicle)
 end
 
 -- Places one item where the player aimed. Returns true, or false plus a reason to show them.
@@ -218,64 +226,33 @@ function Assembly.place(
 		return false, "Part limit reached"
 	end
 
+	if itemId == "driver_seat" and vehicle:FindFirstChild("DriverSeat") then
+		return false, "Only one driver seat per vehicle"
+	end
+
 	attach(vehicle, itemId, result.cframe, result.host, materialId)
 	Drivetrain.refresh(vehicle)
 	return true
 end
 
--- Every part reachable from the core by following welds
+-- Every part still held: what can be reached from the heart. With `skip` taken out, a free build
+-- whose heart is that very part keeps its biggest piece instead.
 local function connectedToCore(vehicle: Model, skip: BasePart?): { [BasePart]: boolean }
-	local links: { [BasePart]: { BasePart } } = {}
-	local function link(a: BasePart, b: BasePart)
-		links[a] = links[a] or {}
-		links[b] = links[b] or {}
-		table.insert(links[a], b)
-		table.insert(links[b], a)
+	local heart = Structure.heart(vehicle)
+	if not heart then
+		return {}
 	end
-	for _, descendant in vehicle:GetDescendants() do
-		local a, b
-		if descendant:IsA("WeldConstraint") then
-			a, b = descendant.Part0, descendant.Part1
-		elseif
-			descendant:IsA("HingeConstraint")
-			or descendant:IsA("PrismaticConstraint")
-			or descendant:IsA("CylindricalConstraint")
-		then
-			-- a joint holds its arm on just as well as a weld does
-			a = descendant.Attachment0 and descendant.Attachment0.Parent
-			b = descendant.Attachment1 and descendant.Attachment1.Parent
-		end
-		if a and b and a ~= skip and b ~= skip and a:IsDescendantOf(vehicle) and b:IsDescendantOf(vehicle) then
-			link(a, b)
-		end
+	if heart == skip then
+		return Structure.pieces(vehicle, skip)[1] or {}
 	end
-
-	local reached: { [BasePart]: boolean } = {}
-	local core = vehicle.PrimaryPart
-	if not core then
-		return reached
-	end
-	reached[core] = true
-	local queue = { core }
-	local head = 1
-	while head <= #queue do
-		local current = queue[head]
-		head += 1
-		for _, neighbour in links[current] or {} do
-			if not reached[neighbour] then
-				reached[neighbour] = true
-				table.insert(queue, neighbour)
-			end
-		end
-	end
-	return reached
+	return Structure.reach(Structure.links(vehicle, skip), heart)
 end
 
 -- True when every part of the vehicle can still be reached from the core through welds
 function Assembly.isConnected(vehicle: Model): boolean
 	local reached = connectedToCore(vehicle)
 	for _, child in vehicle:GetChildren() do
-		if child:IsA("BasePart") and child:GetAttribute("Uid") ~= nil and not reached[child] then
+		if (child:GetAttribute("Uid") or 0) > 0 and child:IsA("BasePart") and not reached[child] then
 			return false
 		end
 	end
@@ -287,7 +264,7 @@ function Assembly.heldBy(vehicle: Model, part: BasePart): { BasePart }
 	local reached = connectedToCore(vehicle, part)
 	local held = {}
 	for _, child in vehicle:GetChildren() do
-		if child ~= part and child:IsA("BasePart") and child:GetAttribute("Uid") ~= nil and not reached[child] then
+		if child ~= part and child:IsA("BasePart") and (child:GetAttribute("Uid") or 0) > 0 and not reached[child] then
 			table.insert(held, child)
 		end
 	end
@@ -302,32 +279,40 @@ function Assembly.snap(vehicle: Model, part: BasePart): { BasePart }
 	local reached = connectedToCore(vehicle)
 	local loose = {}
 	for _, child in vehicle:GetChildren() do
-		if child:IsA("BasePart") and child:GetAttribute("Uid") ~= nil and not reached[child] then
+		if child:IsA("BasePart") and (child:GetAttribute("Uid") or 0) > 0 and not reached[child] then
 			table.insert(loose, child)
 		end
 	end
 	return loose
 end
 
--- Removes a part. Anything that was only attached through it comes loose and is removed too.
--- Returns how many other parts went with it.
-function Assembly.remove(vehicle: Model, part: BasePart): number
-	local head = Hinges.headOf(part) -- a joint's head goes with its base, and isn't counted as a loose part
+-- Removes a part (and a joint's head with it). Nothing else is deleted: what was only attached through
+-- it is left for Builds.split to turn into builds of their own.
+function Assembly.remove(vehicle: Model, part: BasePart)
+	local head = Hinges.headOf(part)
 	Assembly.cutWelds(vehicle, part)
 	part:Destroy()
 
-	local reached = connectedToCore(vehicle)
-	local lost = 0
-	for _, child in vehicle:GetChildren() do
-		if child:IsA("BasePart") and child:GetAttribute("Uid") ~= nil and not reached[child] then
-			child:Destroy()
-			if child ~= head then
-				lost += 1
+	if head then
+		-- the arm that hung off the head is ordinary parts again
+		local uid = head:GetAttribute("Uid")
+		Assembly.cutWelds(vehicle, head)
+		head:Destroy()
+		local arm = {}
+		for _, child in vehicle:GetChildren() do
+			if child:IsA("BasePart") and child:GetAttribute("Group") == uid then
+				child:SetAttribute("Group", 0)
+				child.CollisionGroup = Config.Collision.Body
+				child.Anchored = false
+				table.insert(arm, child)
 			end
 		end
+		for _, child in arm do
+			Assembly.weldToTouching(vehicle, child)
+		end
 	end
+	Structure.tie(vehicle)
 	Drivetrain.refresh(vehicle)
-	return lost
 end
 
 return Assembly

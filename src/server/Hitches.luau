@@ -209,8 +209,8 @@ local function onToggle(player: Player, vehicleArg: any)
 	end
 
 	-- a vehicle that is still in build mode is anchored: let it go so it can be pulled
-	if trailer:GetAttribute("Building") then
-		VehicleService.setBuilding(trailer, false)
+	if trailer:GetAttribute("Building") or trailer.PrimaryPart.Anchored then
+		VehicleService.setBuilding(trailer, false, true)
 	end
 	couple(player, mine, theirs, trailer)
 	notify(player, "Hitch coupled")

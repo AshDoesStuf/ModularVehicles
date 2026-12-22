@@ -20,6 +20,7 @@ local Damage = require(script.Parent.Damage)
 local PvP = require(script.Parent.PvP)
 local Weapons = require(script.Parent.Weapons)
 local Respawn = require(script.Parent.Respawn)
+local ZoneService = require(script.Parent.ZoneService)
 
 -- parts on a swinging arm pass through the rest of the vehicle (and other arms) but hit the world
 local collision = Config.Collision
@@ -35,6 +36,7 @@ PhysicsService:CollisionGroupSetCollidable(collision.Arm, collision.Arm, false)
 PhysicsService:CollisionGroupSetCollidable(collision.Debris, collision.Debris, false)
 
 task.spawn(ShapeTemplates.init) -- the union blocks take a moment to make
+ZoneService.init()
 VehicleService.init()
 BuildService.init()
 GarageService.init()
