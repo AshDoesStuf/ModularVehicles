@@ -403,6 +403,15 @@ function DriveController.init()
 	RemoteControl.init()
 	CrewLink.init()
 	RunService.Heartbeat:Connect(onStep)
+	Remotes.FlipVehicle.OnClientEvent:Connect(function(vehicle: Model?, target: CFrame)
+		local body = vehicle and vehicle.PrimaryPart
+		if not vehicle or not body then
+			return
+		end
+		vehicle:PivotTo(target)
+		body.AssemblyLinearVelocity = Vector3.zero
+		body.AssemblyAngularVelocity = Vector3.zero
+	end)
 	UserInputService.InputBegan:Connect(function(input, processed)
 		if processed or not session then
 			return

@@ -25,6 +25,7 @@ local NAMES = {
 	"TransformVehicle", -- client -> server ("to", Vector3) | ("rotate", degrees) | ("lift", studs)
 	"EnterVehicle", -- client -> server
 	"ResetVehicle", -- client -> server
+	"FlipVehicle", -- server -> client: the client simulating the vehicle stands it up itself
 	"Release", -- client -> server (vehicle, slot) fires the Release Bolts set to that key (see server/Weapons)
 	"Fire", -- client -> server (vehicle, key) fires the Cannons set to that key (see server/Weapons)
 	"ToggleHitch", -- client -> server (vehicle) couples the vehicle you are driving to a Tow Hitch of yours in range, or lets go if it is coupled

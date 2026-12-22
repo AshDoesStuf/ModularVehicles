@@ -537,10 +537,17 @@ function VehicleService.reset(player: Player)
 	local body = vehicle.PrimaryPart :: BasePart
 	local forward = flatten(body.CFrame.LookVector) or flatten(body.CFrame.UpVector) or Vector3.new(0, 0, -1)
 	local position = body.Position + Vector3.new(0, 5, 0)
-	vehicle:PivotTo(CFrame.lookAt(position, position + forward))
+	local target = CFrame.lookAt(position, position + forward)
+	Damage.mute(vehicle, 1)
+	-- moving a vehicle from the server while a client simulates it stalls its controls for a while,
+	-- so the simulating client does the move itself
+	if not body.Anchored and body:GetNetworkOwner() == player then
+		Remotes.FlipVehicle:FireClient(player, vehicle, target)
+		return
+	end
+	vehicle:PivotTo(target)
 	body.AssemblyLinearVelocity = Vector3.zero
 	body.AssemblyAngularVelocity = Vector3.zero
-	Damage.mute(vehicle, 1)
 end
 
 -- Moves the anchored vehicle around while building.

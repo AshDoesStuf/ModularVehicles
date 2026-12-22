@@ -10,6 +10,9 @@
 ]]
 
 local RunService = game:GetService("RunService")
+local Players = game:GetService("Players")
+
+local crosshair: ScreenGui? = nil
 
 local CameraView = {}
 
@@ -45,8 +48,32 @@ local function render()
 	camera.FieldOfView = if typeof(fov) == "number" then math.clamp(fov, 20, 120) else DEFAULT_FOV
 end
 
+local function showCrosshair(visible: boolean)
+	if not crosshair then
+		local gui = Instance.new("ScreenGui")
+		gui.Name = "CameraCrosshair"
+		gui.ResetOnSpawn = false
+		gui.IgnoreGuiInset = true -- so the middle of the gui is the middle of the camera's view
+		gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+		for _, size in { Vector2.new(18, 2), Vector2.new(2, 18) } do
+			local line = Instance.new("Frame")
+			line.AnchorPoint = Vector2.new(0.5, 0.5)
+			line.Position = UDim2.fromScale(0.5, 0.5)
+			line.Size = UDim2.fromOffset(size.X, size.Y)
+			line.BackgroundColor3 = Color3.new(1, 1, 1)
+			line.BorderSizePixel = 0
+			line.Parent = gui
+			local stroke = Instance.new("UIStroke", line) -- dark edge, visible against the sky
+			stroke.Transparency = 0.5
+		end
+		crosshair = gui
+	end
+	(crosshair :: ScreenGui).Enabled = visible
+end
+
 local function leaveCameras()
 	index = 0
+	showCrosshair(false)
 	if bound then
 		bound = false
 		RunService:UnbindFromRenderStep(BIND_NAME)
@@ -72,6 +99,7 @@ local function enter(newIndex: number)
 		saved = { type = camera.CameraType, fov = camera.FieldOfView }
 	end
 	index = newIndex
+	showCrosshair(true)
 	if not bound then
 		bound = true
 		RunService:BindToRenderStep(BIND_NAME, Enum.RenderPriority.Camera.Value + 1, render)

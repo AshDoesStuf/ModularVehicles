@@ -30,6 +30,7 @@ local SettingsMenu = require(script.Parent.SettingsMenu)
 local Hints = require(script.Parent.Hints)
 local Inspector = require(script.Parent.Inspector)
 local Markers = require(script.Parent.Markers)
+local PartInfo = require(script.Parent.PartInfo)
 local PropertiesPanel = require(script.Parent.PropertiesPanel)
 local RemoveTool = require(script.Parent.RemoveTool)
 local VehicleDrag = require(script.Parent.VehicleDrag)
@@ -465,6 +466,14 @@ local function onFrame()
 		PropertiesPanel.update(Inspector.selected())
 	end
 
+	if not (building or starting) then
+		PartInfo.close()
+	end
+	PartInfo.update()
+	if not (building or starting) or state ~= "build" then
+		PartInfo.hideTooltip() -- a hidden button never reports the mouse leaving
+	end
+
 	if building then
 		updateGhosts(vehicle)
 	elseif starting and tool.kind == "item" then
@@ -472,6 +481,32 @@ local function onFrame()
 	else
 		Ghost.hideFrom(1)
 		GridOverlay.hide()
+	end
+end
+
+-- set while the right button is down, to tell a click from a camera drag
+local rightPress: { time: number, look: Vector3 }? = nil
+
+-- A right click on a placed part opens (or closes) its info box
+local function onRightClick()
+	local press = rightPress
+	rightPress = nil
+	if not press or menuHidden or os.clock() - press.time > 0.3 then
+		return
+	end
+	if workspace.CurrentCamera.CFrame.LookVector:Dot(press.look) < 0.9999 then
+		return -- the camera was turned
+	end
+	local vehicle = myVehicle()
+	if not vehicle or vehicle:GetAttribute("Building") ~= true then
+		return
+	end
+	local hit = aim(vehicle)
+	local itemId = hit and hit.Instance:GetAttribute("ItemId")
+	if hit and itemId then
+		PartInfo.toggle(itemId, hit.Instance)
+	else
+		PartInfo.close()
 	end
 end
 
@@ -796,6 +831,9 @@ function BuildController.init()
 			onClick()
 		elseif input.UserInputType == Enum.UserInputType.MouseButton2 then
 			RemoveTool.cancel()
+			if tool.kind ~= "remove" then
+				rightPress = { time = os.clock(), look = workspace.CurrentCamera.CFrame.LookVector }
+			end
 		elseif input.UserInputType == Enum.UserInputType.Keyboard then
 			onKey(input.KeyCode)
 		end
@@ -804,6 +842,8 @@ function BuildController.init()
 	UserInputService.InputEnded:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 then
 			onRelease()
+		elseif input.UserInputType == Enum.UserInputType.MouseButton2 then
+			onRightClick()
 		end
 	end)
 

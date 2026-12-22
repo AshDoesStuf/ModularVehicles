@@ -21,6 +21,8 @@ local Config = require(Shared.Config)
 local Materials = require(Shared.Materials)
 local Mirror = require(Shared.Mirror)
 
+local PartInfo = require(script.Parent.PartInfo)
+
 local BuildUI = {}
 BuildUI.__index = BuildUI
 
@@ -232,6 +234,12 @@ function BuildUI.new(handlers)
 	local actions = self:_grid(1)
 	self:_button(actions, "Get in and drive  [F]", ACTION, handlers.onDrive)
 	self:_button(actions, "Destroy vehicle", DANGER, handlers.onDestroy)
+	for key, button in self.toolButtons do
+		local itemId = key:match("^item:(.+)$")
+		if itemId then
+			PartInfo.bind(button, itemId)
+		end
+	end
 	return self
 end
 
