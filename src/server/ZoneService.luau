@@ -119,6 +119,14 @@ function ZoneService.init()
 		local zone = Zones.owned(player.UserId)
 		if zone then
 			zone:SetAttribute("OwnerId", nil)
+			-- hand it to somebody who has been waiting
+			for _, other in Players:GetPlayers() do
+				if other ~= player and not Zones.owned(other.UserId) then
+					assign(other)
+					Remotes.Notify:FireClient(other, "A build zone is free: it's yours now")
+					break
+				end
+			end
 		end
 	end)
 end

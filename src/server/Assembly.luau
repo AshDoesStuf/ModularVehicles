@@ -71,6 +71,33 @@ function Assembly.cutWelds(vehicle: Model, part: BasePart)
 	end
 end
 
+type SavedWeld = { BasePart | Instance }
+
+-- The welds on any of these parts, so a rejected edit can put back exactly what was there
+function Assembly.saveWelds(vehicle: Model, parts: { BasePart }): { SavedWeld }
+	local saved = {}
+	for _, weld in vehicle:GetDescendants() do
+		-- the origin's weld is Structure.tie's job
+		if weld:IsA("WeldConstraint") and weld.Name ~= "OriginWeld" then
+			if table.find(parts, weld.Part0) or table.find(parts, weld.Part1) then
+				table.insert(saved, { weld.Part0, weld.Part1, weld.Parent })
+			end
+		end
+	end
+	return saved
+end
+
+-- Call with the parts back where they were and their welds cut
+function Assembly.restoreWelds(vehicle: Model, saved: { SavedWeld })
+	for _, entry in saved do
+		local joint = Instance.new("WeldConstraint")
+		joint.Part0 = entry[1]
+		joint.Part1 = entry[2]
+		joint.Parent = entry[3]
+	end
+	Structure.tie(vehicle)
+end
+
 -- Which rigid group a part belongs to: 0 is the main body, anything else is the arm that hangs off
 -- one hinge head (see Hinges). Only parts of the same group are ever welded together.
 local function groupOf(part: BasePart): number

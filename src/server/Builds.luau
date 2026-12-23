@@ -13,6 +13,7 @@ local Drivetrain = require(Shared.Drivetrain)
 local Grid = require(Shared.Grid)
 
 local Assembly = require(script.Parent.Assembly)
+local Hinges = require(script.Parent.Hinges)
 local Structure = require(script.Parent.Structure)
 local VehicleService = require(script.Parent.VehicleService)
 
@@ -138,6 +139,42 @@ function Builds.join(player: Player, vehicle: Model): string?
 			VehicleService.select(player, into:GetAttribute("VehicleId"))
 		end
 	end
+end
+
+-- Would removing these parts leave the player with more vehicles than they may have? Call it before
+-- anything is removed. It can overcount a joint's arm, which may weld back on once the joint is gone.
+function Builds.splitExceedsLimit(player: Player, vehicle: Model, removing: { BasePart }): boolean
+	local gone = {}
+	for _, part in removing do
+		gone[part] = true
+		local head = Hinges.headOf(part)
+		if head then
+			gone[head] = true
+		end
+	end
+
+	local links = Structure.links(vehicle)
+	for part, neighbours in links do
+		for index = #neighbours, 1, -1 do
+			if gone[neighbours[index]] then
+				table.remove(neighbours, index)
+			end
+		end
+	end
+
+	local origin = if Structure.isVirtual(vehicle) then vehicle.PrimaryPart else nil
+	local seen, pieces = {}, 0
+	for _, child in vehicle:GetChildren() do
+		if child:IsA("BasePart") and child:GetAttribute("Uid") ~= nil and child ~= origin and not gone[child] and not seen[child] then
+			pieces += 1
+			for part in Structure.reach(links, child) do
+				seen[part] = true
+			end
+		end
+	end
+
+	local added = pieces - 1 -- one piece stays as this vehicle
+	return added > 0 and #VehicleService.list(player) + added > Config.Vehicles.MaxPerPlayer
 end
 
 -- Turns every piece that is no longer attached to the heart into a build of its own

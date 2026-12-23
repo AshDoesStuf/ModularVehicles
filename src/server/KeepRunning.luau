@@ -89,9 +89,10 @@ function KeepRunning.init()
 			end
 		end)
 		-- getting out of the seat may hand the physics to somebody else: take it back
+		local watching: { [Instance]: RBXScriptConnection } = {}
 		local function watchSeat(seat: Instance)
 			if seat:IsA("VehicleSeat") then
-				seat:GetPropertyChangedSignal("Occupant"):Connect(function()
+				watching[seat] = seat:GetPropertyChangedSignal("Occupant"):Connect(function()
 					if vehicle:GetAttribute("KeepRunning") then
 						task.defer(pin, vehicle)
 					end
@@ -102,6 +103,12 @@ function KeepRunning.init()
 			watchSeat(child)
 		end
 		vehicle.ChildAdded:Connect(watchSeat)
+		vehicle.ChildRemoved:Connect(function(child)
+			if watching[child] then
+				watching[child]:Disconnect()
+				watching[child] = nil
+			end
+		end)
 	end
 	for _, vehicle in CollectionService:GetTagged(Config.Tags.Vehicle) do
 		task.spawn(watch, vehicle)

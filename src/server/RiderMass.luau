@@ -53,8 +53,9 @@ local function lightenAll(character: Instance)
 	end
 end
 
--- Keeps one seat's rider in line with the vehicle's switch. Returns a function that re-checks it.
-local function watchSeat(vehicle: Model, seat: BasePart): () -> ()
+-- Keeps one seat's rider in line with the vehicle's switch. Returns a function that re-checks it, and one
+-- that stops watching the seat.
+local function watchSeat(vehicle: Model, seat: BasePart): (() -> (), () -> ())
 	local current: Model? = nil -- the character this module is currently looking after
 	local added: RBXScriptConnection? = nil -- catches tools and accessories that arrive while seated
 
@@ -99,16 +100,22 @@ local function watchSeat(vehicle: Model, seat: BasePart): () -> ()
 		end
 	end
 
-	seat:GetPropertyChangedSignal("Occupant"):Connect(refresh)
-	seat.Destroying:Connect(function()
+	local function release()
 		stopWatching()
 		if current then
 			restore(current)
 			current = nil
 		end
-	end)
+	end
+
+	local occupied = seat:GetPropertyChangedSignal("Occupant"):Connect(refresh)
+	local destroying = seat.Destroying:Connect(release)
 	refresh()
-	return refresh
+	return refresh, function()
+		occupied:Disconnect()
+		destroying:Disconnect()
+		release()
+	end
 end
 
 local function watchVehicle(vehicle: Instance)
@@ -117,16 +124,13 @@ local function watchVehicle(vehicle: Instance)
 	end
 
 	local refreshers: { [Instance]: () -> () } = {}
+	local disposers: { [Instance]: () -> () } = {}
 
 	local function consider(child: Instance)
 		if refreshers[child] or not (child:IsA("Seat") or child:IsA("VehicleSeat")) then
 			return
 		end
-		local refresh = watchSeat(vehicle, child :: BasePart)
-		refreshers[child] = refresh
-		child.Destroying:Connect(function()
-			refreshers[child] = nil
-		end)
+		refreshers[child], disposers[child] = watchSeat(vehicle, child :: BasePart)
 	end
 
 	-- the driver's seat is there from the start, passenger seats are added by the builder
@@ -134,6 +138,14 @@ local function watchVehicle(vehicle: Instance)
 		consider(child)
 	end
 	vehicle.ChildAdded:Connect(consider)
+	-- destroyed, or moved to another build (which watches it for itself)
+	vehicle.ChildRemoved:Connect(function(child)
+		if disposers[child] then
+			disposers[child]()
+			disposers[child] = nil
+			refreshers[child] = nil
+		end
+	end)
 
 	vehicle:GetAttributeChangedSignal(KEY):Connect(function()
 		for _, refresh in refreshers do

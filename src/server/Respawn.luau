@@ -176,7 +176,11 @@ local function check()
 				pad.due = os.clock() + Config.Weapons.RespawnDelay
 			elseif os.clock() >= pad.due then
 				pad.due = nil
-				restore(vehicle, pad)
+				-- one broken record must not stop respawning for the whole server
+				local ok, err = pcall(restore, vehicle, pad)
+				if not ok then
+					warn(`[ModularVehicles] respawn failed: {err}`)
+				end
 			end
 		end
 	end

@@ -104,6 +104,7 @@ local function apply(vehicle: Model, part: BasePart, centre: Vector3, size: Vect
 	end
 
 	-- cut its welds first: moving a part that is still welded would drag the whole vehicle with it
+	local welds = Assembly.saveWelds(vehicle, { part })
 	Assembly.cutWelds(vehicle, part)
 	part.Size = size
 	part.CFrame = newCFrame
@@ -113,7 +114,7 @@ local function apply(vehicle: Model, part: BasePart, centre: Vector3, size: Vect
 		Assembly.cutWelds(vehicle, part)
 		part.Size = oldSize
 		part.CFrame = oldCFrame
-		Assembly.weldToTouching(vehicle, part)
+		Assembly.restoreWelds(vehicle, welds)
 		return false, "That would cut parts off"
 	end
 
@@ -312,6 +313,7 @@ function BlockEditor.rotate(vehicle: Model, part: BasePart, axis: string, degree
 		end
 	end
 
+	local welds = Assembly.saveWelds(vehicle, group)
 	reweld(function()
 		for i, member in group do
 			member.CFrame = delta * oldCFrames[i]
@@ -322,12 +324,14 @@ function BlockEditor.rotate(vehicle: Model, part: BasePart, axis: string, degree
 	end)
 
 	if not Assembly.isConnected(vehicle) then
-		reweld(function()
-			part.Size = oldSize
-			for i, member in group do
-				member.CFrame = oldCFrames[i]
-			end
-		end)
+		for _, member in group do
+			Assembly.cutWelds(vehicle, member)
+		end
+		part.Size = oldSize
+		for i, member in group do
+			member.CFrame = oldCFrames[i]
+		end
+		Assembly.restoreWelds(vehicle, welds)
 		return false, "That would cut parts off"
 	end
 
@@ -375,6 +379,7 @@ function BlockEditor.shift(vehicle: Model, part: BasePart, axis: string, distanc
 	end
 
 	-- cut every weld first: moving a part that is still welded would drag the whole vehicle with it
+	local welds = Assembly.saveWelds(vehicle, group)
 	for _, member in group do
 		Assembly.cutWelds(vehicle, member)
 	end
@@ -392,9 +397,7 @@ function BlockEditor.shift(vehicle: Model, part: BasePart, axis: string, distanc
 		for i, member in group do
 			member.CFrame = old[i]
 		end
-		for _, member in group do
-			Assembly.weldToTouching(vehicle, member)
-		end
+		Assembly.restoreWelds(vehicle, welds)
 		return false, "That would cut parts off"
 	end
 
@@ -440,12 +443,15 @@ function BlockEditor.moveTo(
 	end
 	local sign = math.sign(steps)
 	local lastReason
-	for n = math.abs(steps), 1, -1 do
+	-- halve the distance on each failure: a handful of tries, and the next drag message carries on
+	local n = math.floor(math.abs(steps))
+	while n >= 1 do
 		local ok, reason = BlockEditor.move(vehicle, part, axis, sign, n, settings)
 		if ok then
 			return true
 		end
 		lastReason = reason
+		n = math.floor(n / 2)
 	end
 	return false, lastReason
 end

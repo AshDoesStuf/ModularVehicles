@@ -89,6 +89,21 @@ local function inReach(player: Player, position: Vector3): boolean
 	return root ~= nil and (root.Position - position).Magnitude <= Config.Build.ReachDistance
 end
 
+-- One click, one action: each kind has its own cooldown so different tools don't block each other
+local function clickThrottled(player: Player, kind: string): boolean
+	local times = lastTransform[player]
+	if not times then
+		times = {}
+		lastTransform[player] = times
+	end
+	local now = os.clock()
+	if now - (times[kind] or 0) < Config.Build.PlaceCooldown then
+		return true
+	end
+	times[kind] = now
+	return false
+end
+
 -- The sender's vehicle, but only while it is in build mode.
 local function buildingVehicle(player: Player): Model?
 	local vehicle = VehicleService.get(player)
@@ -254,6 +269,10 @@ local function removeParts(player: Player, vehicle: Model, targets: { BasePart }
 	if #list == 0 then
 		return
 	end
+	if Builds.splitExceedsLimit(player, vehicle, list) then
+		notify(player, "Removing that would leave you with too many separate vehicles")
+		return
+	end
 	Sounds.play("Remove", list[1].Position) -- one for the lot, a dragged box included
 
 	for _, part in list do
@@ -274,7 +293,7 @@ local function onRemove(player: Player, target: any, mirror: any)
 		return
 	end
 	local part = ownPart(vehicle, target)
-	if not part then
+	if not part or clickThrottled(player, "remove") then
 		return
 	end
 	if part:GetAttribute("Kind") == "body" then
@@ -408,14 +427,14 @@ end
 
 local function onSetDrivetrain(player: Player, mode: any)
 	local vehicle = VehicleService.get(player)
-	if vehicle and table.find(Catalog.DrivetrainModes, mode) then
+	if vehicle and table.find(Catalog.DrivetrainModes, mode) and not clickThrottled(player, "drivetrain") then
 		Drivetrain.setMode(vehicle, mode)
 	end
 end
 
 local function onToggleFlag(player: Player, target: any, flag: any, mirror: any)
 	local vehicle = buildingVehicle(player)
-	if not vehicle or (flag ~= "Driven" and flag ~= "Steers") then
+	if not vehicle or (flag ~= "Driven" and flag ~= "Steers") or clickThrottled(player, "flag") then
 		return
 	end
 	local wheel = ownPart(vehicle, target)
@@ -458,17 +477,22 @@ end
 
 local function onSetMaterial(player: Player, list: any, materialArg: any, mirror: any)
 	local vehicle = buildingVehicle(player)
-	if not vehicle or typeof(list) ~= "table" then
+	if not vehicle or typeof(list) ~= "table" or clickThrottled(player, "paint") then
 		return
 	end
 	local materialId = Materials.sanitize(materialArg)
 	local painted: Vector3? = nil
+	local done: { [BasePart]: boolean } = {} -- repeats and twins are only painted once
 	for index = 1, math.min(#list, 1000) do
 		local part = ownPart(vehicle, list[index])
-		if part and repaint(vehicle, part, materialId) then
+		if part and not done[part] and repaint(vehicle, part, materialId) then
+			done[part] = true
 			painted = painted or part.Position
 			for _, twin in Mirror.twins(vehicle, part, Mirror.normalize(mirror), true) do
-				repaint(vehicle, twin.part, materialId)
+				if not done[twin.part] then
+					done[twin.part] = true
+					repaint(vehicle, twin.part, materialId)
+				end
 			end
 		end
 	end
@@ -489,6 +513,7 @@ local function onSetChannel(player: Player, target: any, channel: any, mirror: a
 		or channel ~= math.floor(channel)
 		or channel < 1
 		or channel > Config.Channels.Count
+		or clickThrottled(player, "channel")
 	then
 		return
 	end

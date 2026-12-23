@@ -29,6 +29,8 @@ type Entry = {
 	keys: { string }?, -- nil: nothing saved
 	actions: { [string]: string }?, -- action id -> key name
 	loading: boolean,
+	nextRead: number, -- earliest time to try the DataStore again
+	persistent: boolean, -- the DataStore was read, so it is safe to write it back
 	saving: boolean,
 	dirty: boolean,
 }
@@ -65,6 +67,20 @@ local function sanitize(list: any): { string }?
 	return copy
 end
 
+-- Saved lists from before a thruster slot was added are short: fill the new slots with their defaults
+local function withDefaults(saved: any): any
+	if type(saved) ~= "table" then
+		return nil
+	end
+	local list = table.clone(saved)
+	for slot, key in Config.Thruster.Keys do
+		if list[slot] == nil then
+			list[slot] = key.Name
+		end
+	end
+	return list
+end
+
 local function sanitizeActions(map: any): { [string]: string }
 	local copy, count = {}, 0
 	if type(map) ~= "table" then
@@ -85,39 +101,15 @@ end
 local function entryOf(player: Player): Entry
 	local entry = entries[player]
 	if not entry then
-		entry = { keys = nil, actions = nil, loading = false, saving = false, dirty = false }
+		entry = { keys = nil, actions = nil, loading = false, nextRead = 0, persistent = false, saving = false, dirty = false }
 		entries[player] = entry
 	end
 	return entry
 end
 
-local function onRequest(player: Player)
-	local entry = entryOf(player)
-	if entry.loading then
-		return -- the answer is already on its way
-	end
-	if not entry.keys and store then
-		entry.loading = true
-		local success, result = pcall(function()
-			return (store :: DataStore):GetAsync(keyOf(player))
-		end)
-		entry.loading = false
-		if not success then
-			warn(`[ModularVehicles] could not read {player.Name}'s key bindings: {result}`)
-		elseif not entry.keys and type(result) == "table" then
-			-- (keys set while we were reading are newer than what was read)
-			entry.keys = sanitize(result.keys)
-			entry.actions = sanitizeActions(result.actions)
-		end
-	end
-	if entry.keys and player.Parent then
-		Remotes.KeybindsLoaded:FireClient(player, entry.keys, entry.actions)
-	end
-end
-
 -- Writes the entry (in the background; changes made meanwhile are written right after)
 local function flush(player: Player, entry: Entry)
-	if not store then
+	if not store or not entry.persistent then
 		return
 	end
 	if entry.saving then
@@ -142,6 +134,35 @@ local function flush(player: Player, entry: Entry)
 		entry.saving = false
 		pendingSaves -= 1
 	end)
+end
+
+local function onRequest(player: Player)
+	local entry = entryOf(player)
+	if entry.loading then
+		return -- the answer is already on its way
+	end
+	if not entry.persistent and store and os.clock() >= entry.nextRead then
+		entry.nextRead = os.clock() + WRITE_GAP
+		entry.loading = true
+		local success, result = pcall(function()
+			return (store :: DataStore):GetAsync(keyOf(player))
+		end)
+		entry.loading = false
+		if not success then
+			warn(`[ModularVehicles] could not read {player.Name}'s key bindings: {result}`)
+		else
+			entry.persistent = true
+			if entry.keys then
+				flush(player, entry) -- set while we were reading: newer than what was read
+			elseif type(result) == "table" then
+				entry.keys = sanitize(withDefaults(result.keys))
+				entry.actions = sanitizeActions(result.actions)
+			end
+		end
+	end
+	if entry.keys and player.Parent then
+		Remotes.KeybindsLoaded:FireClient(player, entry.keys, entry.actions)
+	end
 end
 
 local function onSave(player: Player, list: any, actions: any)

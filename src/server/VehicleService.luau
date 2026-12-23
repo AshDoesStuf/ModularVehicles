@@ -40,6 +40,8 @@ type Garage = { list: { Model }, active: Model?, nextId: number }
 
 local garages: { [Player]: Garage } = {}
 local changedCallbacks: { (Player) -> () } = {}
+local lastReset: { [Player]: number } = {}
+local RESET_COOLDOWN = 3 -- seconds; must stay longer than the damage mute in reset
 
 -- GarageService listens here, to tell the player's Garage panel about every change
 function VehicleService.onChanged(callback: (Player) -> ())
@@ -256,17 +258,18 @@ local function register(player: Player, vehicle: Model, id: number)
 
 	-- Seats come and go as the player builds. Only the owner may drive; anyone can sit on a passenger
 	-- seat, but they don't get to drive and don't take the physics over.
+	local watching: { [Instance]: RBXScriptConnection } = {} -- per seat, dropped when it leaves
 	local function watchSeat(child: Instance)
 		if child:IsA("VehicleSeat") then
 			vehicle:SetAttribute("HasSeat", true)
-			child:GetPropertyChangedSignal("Occupant"):Connect(function()
+			watching[child] = child:GetPropertyChangedSignal("Occupant"):Connect(function()
 				local occupant = child.Occupant
 				if occupant and occupant.Parent ~= player.Character then
 					occupant.Sit = false
 				end
 			end)
 		elseif child:GetAttribute("Kind") == "passenger" and child:IsA("Seat") then
-			child:GetPropertyChangedSignal("Occupant"):Connect(function()
+			watching[child] = child:GetPropertyChangedSignal("Occupant"):Connect(function()
 				claimPhysics(vehicle, player)
 			end)
 		end
@@ -276,6 +279,10 @@ local function register(player: Player, vehicle: Model, id: number)
 	end
 	vehicle.ChildAdded:Connect(watchSeat)
 	vehicle.ChildRemoved:Connect(function(child)
+		if watching[child] then
+			watching[child]:Disconnect()
+			watching[child] = nil
+		end
 		if child:IsA("VehicleSeat") then
 			vehicle:SetAttribute("HasSeat", false)
 		end
@@ -532,9 +539,14 @@ end
 -- Puts the vehicle upright where it is (for when it flips or gets stuck).
 function VehicleService.reset(player: Player)
 	local vehicle = VehicleService.get(player)
-	if not vehicle then
+	if not vehicle or vehicle:GetAttribute("Building") then
+		return -- build mode has its own move tools, which respect the zone
+	end
+	local now = os.clock()
+	if now - (lastReset[player] or -math.huge) < RESET_COOLDOWN then
 		return
 	end
+	lastReset[player] = now
 	local body = vehicle.PrimaryPart :: BasePart
 	local forward = flatten(body.CFrame.LookVector) or flatten(body.CFrame.UpVector) or Vector3.new(0, 0, -1)
 	local position = body.Position + Vector3.new(0, 5, 0)
@@ -601,7 +613,10 @@ function VehicleService.transform(player: Player, kind: string, value: any)
 end
 
 function VehicleService.init()
-	Players.PlayerRemoving:Connect(VehicleService.destroyAll)
+	Players.PlayerRemoving:Connect(function(player)
+		lastReset[player] = nil
+		VehicleService.destroyAll(player)
+	end)
 end
 
 return VehicleService
