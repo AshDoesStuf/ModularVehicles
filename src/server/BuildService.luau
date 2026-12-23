@@ -607,20 +607,29 @@ local function onSetBuilding(player: Player, building: any)
 	end
 end
 
+local function isPlacement(value: any): boolean
+	return typeof(value) == "table"
+		and isFiniteVector(value.ground)
+		and isFiniteVector(value.forward)
+		and value.forward.Magnitude < 2 -- a direction, not an infinity
+		and isFiniteNumber(value.lift)
+end
+
 local function onTransform(player: Player, kind: any, value: any)
 	if kind == "rotate" or kind == "lift" then
-		if typeof(value) ~= "number" or value ~= value then
+		if typeof(value) == "number" and value == value and not transformThrottled(player, kind) then
+			VehicleService.transform(player, kind, value)
+		end
+	elseif kind == "place" and isPlacement(value) then
+		local vehicle = VehicleService.get(player)
+		if not vehicle or value.vehicle ~= vehicle then
 			return
 		end
-	elseif kind == "to" then
-		if not isFiniteVector(value) then
-			return
+		if not transformThrottled(player, kind) then
+			VehicleService.transform(player, kind, value)
 		end
-	else
-		return
-	end
-	if not transformThrottled(player, kind) then
-		VehicleService.transform(player, kind, value)
+		-- always answer, even if nothing moved: the client is showing its own preview
+		Remotes.TransformResult:FireClient(player, vehicle, vehicle:GetPivot())
 	end
 end
 

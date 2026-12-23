@@ -23,7 +23,8 @@ local NAMES = {
 	"ResetProperties", -- client -> server (parts, mirror) puts every setting of a module back to its Catalog value
 	"SetProgram", -- client -> server (computer, source) stores a Computer module's program (build mode only)
 	"SetBuilding", -- client -> server (bool) anchors the vehicle while building
-	"TransformVehicle", -- client -> server ("to", Vector3) | ("rotate", degrees) | ("lift", studs)
+	"TransformVehicle", -- client -> server ("place", { vehicle, ground, forward, lift }) | ("rotate", degrees) | ("lift", studs)
+	"TransformResult", -- server -> client (vehicle, pivot) where a "place" really left it
 	"EnterVehicle", -- client -> server
 	"ResetVehicle", -- client -> server
 	"FlipVehicle", -- server -> client: the client simulating the vehicle stands it up itself

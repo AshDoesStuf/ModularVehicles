@@ -230,27 +230,17 @@ local function onClickOutside()
 	end
 end
 
--- Where the cursor points in the world, ignoring the vehicle and the player (for the Move tool)
-local function aimAtWorld(vehicle: Model): RaycastResult?
-	local location = UserInputService:GetMouseLocation()
-	local ray = workspace.CurrentCamera:ViewportPointToRay(location.X, location.Y)
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = { vehicle, player.Character }
-	return workspace:Raycast(ray.Origin, ray.Direction * 1000, params)
-end
-
 -- Ghost preview for the item under the cursor (and its mirror copies)
-local function updateGhosts(vehicle: Model)
+local function updateGhosts(vehicle: Model, deltaTime: number)
 	if tool.kind ~= "item" then
 		GridOverlay.hide() -- the grid is only drawn while placing
 	end
 	if tool.kind == "move" then
 		Ghost.hideFrom(1)
-		VehicleDrag.update(vehicle, aim, aimAtWorld)
+		VehicleDrag.update(vehicle, aim, deltaTime)
 		setStatus(
 			if VehicleDrag.isDragging()
-				then "Drag to move   [scroll] raise / lower   [Q/E] rotate"
+				then "Drag to move   [scroll or R/T] raise / lower   [Q/E] rotate"
 				else "Drag the vehicle to move it   [Q/E] rotate   [R/T] raise / lower"
 		)
 		return
@@ -452,7 +442,7 @@ local function watchZone()
 	end
 end
 
-local function onFrame()
+local function onFrame(deltaTime: number)
 	watchZone()
 	local vehicle = myVehicle()
 	local building = vehicle ~= nil and vehicle:GetAttribute("Building") == true
@@ -507,7 +497,7 @@ local function onFrame()
 	end
 
 	if building then
-		updateGhosts(vehicle)
+		updateGhosts(vehicle, deltaTime)
 	elseif starting and tool.kind == "item" then
 		updateStartGhost()
 	else
@@ -555,9 +545,9 @@ local function onClick()
 	end
 
 	if tool.kind == "move" then
-		local ground = aimAtWorld(vehicle)
-		if ground and aim(vehicle) then
-			VehicleDrag.begin(vehicle, ground.Position) -- the cursor is on the vehicle: pick it up
+		local grabbed = aim(vehicle)
+		if grabbed then
+			VehicleDrag.begin(vehicle, grabbed.Position) -- the cursor is on the vehicle: pick it up
 		end
 		return
 	end
@@ -678,7 +668,13 @@ end
 -- sign is +1 / -1; the step size comes from Config.Move
 local function sendTransform(kind: string, sign: number)
 	local step = if kind == "rotate" then Config.Move.RotateStep else Config.Move.LiftStep
-	Remotes.TransformVehicle:FireServer(kind, sign * step)
+	if not VehicleDrag.isDragging() then
+		Remotes.TransformVehicle:FireServer(kind, sign * step)
+	elseif kind == "rotate" then
+		VehicleDrag.rotate(sign * step)
+	else
+		VehicleDrag.lift(sign * step)
+	end
 end
 
 -- The driver's client owns the vehicle's physics, so the server alone can't stop it
@@ -699,6 +695,10 @@ end
 local function onKey(keyCode: Enum.KeyCode)
 	local vehicle = myVehicle()
 	local keys = Config.Keys
+	-- these leave build mode or move the vehicle: put down what is held first
+	if keyCode == keys.Build or keyCode == keys.Enter or keyCode == keys.Reset then
+		VehicleDrag.endDrag()
+	end
 	if keyCode == keys.Build then
 		if menuHidden then
 			-- open it again from outside the zone
@@ -848,6 +848,7 @@ function BuildController.init()
 		end,
 	})
 	Garage.init()
+	VehicleDrag.init()
 	SettingsMenu.init()
 	EditTool.init(ui.gui, mirrorArg)
 	RemoveTool.init(ui.gui, mirrorArg)

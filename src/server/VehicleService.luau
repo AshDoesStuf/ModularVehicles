@@ -24,6 +24,7 @@ local Config = require(Shared.Config)
 local Crew = require(Shared.Crew)
 local Catalog = require(Shared.Catalog)
 local Zones = require(Shared.Zones)
+local MovePose = require(Shared.MovePose)
 
 local Blueprint = require(script.Parent.Blueprint)
 local BodyFactory = require(script.Parent.BodyFactory)
@@ -551,7 +552,7 @@ function VehicleService.reset(player: Player)
 end
 
 -- Moves the anchored vehicle around while building.
---   "to"     value = ground point; sets the vehicle down there, upright, keeping its heading
+--   "place"  value = { ground, forward, lift }; where a mouse drag let go of it (see shared/MovePose)
 --   "rotate" value = degrees to turn left (negative = right)
 --   "lift"   value = studs to raise (negative = lower), 0..Config.Move.MaxLift above the ground
 function VehicleService.transform(player: Player, kind: string, value: any)
@@ -583,20 +584,19 @@ function VehicleService.transform(player: Player, kind: string, value: any)
 		if keepInside() then
 			vehicle:SetAttribute("Lift", newLift)
 		end
-	elseif kind == "to" then
+	elseif kind == "place" then
 		local root = rootOf(player)
-		if not root or (root.Position - value).Magnitude > move.MaxDistance then
+		local forward = flatten(value.forward)
+		if not root or not forward or (root.Position - value.ground).Magnitude > move.MaxDistance then
 			return
 		end
-		local body = vehicle.PrimaryPart :: BasePart
-		local forward = flatten(body.CFrame.LookVector) or Vector3.new(0, 0, -1)
-		-- stand it upright first, so the bounding box's height is the real height
-		vehicle:PivotTo(CFrame.lookAt(body.Position, body.Position + forward))
-		local boxCFrame, boxSize = vehicle:GetBoundingBox()
-		local bottomOffset = body.Position.Y - (boxCFrame.Position.Y - boxSize.Y / 2)
-		local position = Vector3.new(value.X, value.Y + bottomOffset + lift + 0.05, value.Z)
-		vehicle:PivotTo(CFrame.lookAt(position, position + forward))
-		keepInside()
+		local newLift = math.clamp(value.lift, 0, move.MaxLift)
+		if MovePose.apply(vehicle, value.ground, forward, newLift) then
+			vehicle:SetAttribute("Lift", newLift)
+		else
+			vehicle:PivotTo(before)
+			Remotes.Notify:FireClient(player, "That would leave your build zone")
+		end
 	end
 end
 

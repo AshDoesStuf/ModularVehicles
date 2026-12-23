@@ -155,7 +155,10 @@ Config.Move = {
     MaxLift = 30, -- how high above the ground you can hold it to look underneath
     MaxDistance = 250, -- how far from your character you can drop it
     WheelStep = 1, -- studs per scroll notch while dragging the vehicle with the mouse
-    DragCooldown = 0.04 -- seconds between the moves sent while dragging (the server limits each kind separately)
+    DragCooldown = 0.04, -- seconds between final placements the server accepts
+    Smoothing = 25, -- how quickly the dragged vehicle catches up with the cursor (higher = snappier)
+    DragDeadzone = 4, -- pixels the mouse must travel before a click becomes a drag
+    StepUp = 6 -- studs of ledge the dragged vehicle climbs onto; higher things (roofs) are ignored
 }
 
 -- Ground handling (raycast suspension + simple tyre model)
