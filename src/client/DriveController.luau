@@ -18,6 +18,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Vehicles")
 local Config = require(Shared.Config)
+local Crew = require(Shared.Crew)
 local RemoteLink = require(Shared.RemoteLink)
 local Remotes = require(Shared.Remotes)
 
@@ -183,8 +184,9 @@ local function driveHints(ctx, groups: { number }, used: { [number]: { [string]:
 	for _, bolt in modules.bolt do
 		bolts[bolt:GetAttribute("Control") or 1] = true
 	end
+	local boltsTaken = #Crew.sitters(ctx.vehicle, Crew.BOLTS) > 0
 	for slot, key in keys.Release do
-		if bolts[slot] then
+		if bolts[slot] and not boltsTaken then
 			add(key, `Release {slot}`)
 		end
 	end
@@ -192,8 +194,9 @@ local function driveHints(ctx, groups: { number }, used: { [number]: { [string]:
 	for _, cannon in modules.cannon do
 		cannons[cannon:GetAttribute("FireKey") or 1] = true
 	end
+	local weaponsTaken = #Crew.sitters(ctx.vehicle, Crew.WEAPONS) > 0
 	for slot, key in keys.Fire do
-		if cannons[slot] then
+		if cannons[slot] and not weaponsTaken then
 			add(key, `Fire {slot}`)
 		end
 	end
@@ -249,7 +252,7 @@ local function stopSession()
 		session = nil
 	end
 	RemoteControl.detach()
-	CameraView.reset()
+	CameraView.reset("drive")
 	ThrottleLock.reset()
 	GroupPanel.hide()
 	ComputerPanel.hide()
@@ -321,7 +324,7 @@ local function onStep(dt: number)
 		if not idle then
 			idle = true
 			RemoteControl.detach()
-			CameraView.reset()
+			CameraView.reset("drive")
 			GroupPanel.hide()
 			ComputerPanel.hide()
 			HUD.hide()
@@ -385,7 +388,7 @@ local function onStep(dt: number)
 	end
 	GroupPanel.update(entries, Groups.isOn(), Groups.selected())
 
-	CameraView.update(vehicle, ctx.scan.modules.camera)
+	CameraView.update("drive", vehicle, ctx.scan.modules.camera)
 
 	HUD.update(ctx)
 	ComputerPanel.update(session.computer.report)

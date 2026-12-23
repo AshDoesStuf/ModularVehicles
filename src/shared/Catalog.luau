@@ -687,7 +687,8 @@ local modules = {
 		Material = Enum.Material.Metal,
 		-- Looks out of the face it is mounted on (a camera on the front face looks forward, on the back
 		-- a rear view). While driving, Config.Keys.Camera cycles through the vehicle's cameras and the
-		-- normal view. Works from a driver seat and by remote control.
+		-- normal view. Works from a driver seat, by remote control, and from a Passenger Seat with
+		-- "Use cameras" on.
 		Attributes = { FieldOfView = 70, Weightless = true },
 	},
 	bolt = {

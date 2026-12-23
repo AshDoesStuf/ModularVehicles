@@ -1,7 +1,8 @@
 --[[
 	PropertiesPanel
 	The panel on the right of the Properties tab: what is selected and one row per setting (see
-	shared/Properties). A number row is a text box with - / + beside it; an on / off row is one button. Pure
+	shared/Properties). A number row is a text box with - / + beside it; an on / off row is one button; a
+	key row is a button that takes the next key pressed. The rows scroll when there are many. Pure
 	view: Inspector owns the selection and sends the changes, and the values shown are read straight from
 	the part's attributes every frame, so they follow whatever the server has.
 
@@ -13,14 +14,18 @@
 	  PropertiesPanel.hide()
 ]]
 
+local ContextActionService = game:GetService("ContextActionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Vehicles")
 local Catalog = require(Shared.Catalog)
 local Config = require(Shared.Config)
 local Properties = require(Shared.Properties)
 
+local Keybinds = require(script.Parent.Keybinds)
+local KeybindsSection = require(script.Parent.KeybindsSection)
 local ProgramEditor = require(script.Parent.ProgramEditor)
 
 local PropertiesPanel = {}
@@ -33,6 +38,8 @@ local TEXT = Color3.fromRGB(200, 205, 215)
 
 local ROW_HEIGHT = 28
 local BUTTON_WIDTH = 26 -- the - and + buttons
+local KEY_ACTION = "VehicleSeatKey"
+local ROWS_TOP = 260 -- room kept for what is above and below the rows when working out their height
 local EDIT_HOLD = 0.5 -- seconds a typed value stays on screen while the server's answer comes back
 
 type Row = {
@@ -41,6 +48,7 @@ type Row = {
 	holder: Frame,
 	box: TextBox?, -- number rows
 	toggle: TextButton?, -- on / off rows
+	key: TextButton?, -- key rows
 	holdUntil: number, -- os.clock() until which the box is left alone
 }
 
@@ -52,6 +60,9 @@ local helpLabel: TextLabel
 local resetButton: TextButton
 local programButton: TextButton -- only shown for a Computer
 local rows: { Row } = {}
+local scroller: ScrollingFrame
+local scrollerLayout: UIListLayout
+local waiting: Row? = nil -- the key row that takes the next key press
 local shownParts: { BasePart } = {} -- whose rows are on screen
 local shownSignature: string? = nil -- the selection and its rows (nil: nothing built yet)
 
@@ -119,6 +130,20 @@ local function build()
 	nameLabel = textLabel(1, 15, Enum.Font.GothamBold, Color3.new(1, 1, 1))
 	helpLabel = textLabel(2, 12, Enum.Font.Gotham, HINT)
 
+	scroller = Instance.new("ScrollingFrame")
+	scroller.LayoutOrder = 10
+	scroller.Size = UDim2.new(1, 0, 0, 0)
+	scroller.BackgroundTransparency = 1
+	scroller.BorderSizePixel = 0
+	scroller.ScrollBarThickness = 4
+	scroller.ScrollingDirection = Enum.ScrollingDirection.Y
+	scroller.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	scroller.CanvasSize = UDim2.new()
+	scroller.Parent = frame
+	scrollerLayout = Instance.new("UIListLayout", scroller)
+	scrollerLayout.Padding = UDim.new(0, 4)
+	scrollerLayout.SortOrder = Enum.SortOrder.LayoutOrder
+
 	programButton = button(frame, "Edit program")
 	programButton.LayoutOrder = 800
 	programButton.Size = UDim2.new(1, 0, 0, ROW_HEIGHT)
@@ -150,12 +175,56 @@ local function format(spec: Properties.Spec, value: any): string
 	return tostring(math.round(value * 1000) / 1000)
 end
 
+local function stopWaiting()
+	if not waiting then
+		return
+	end
+	local mine = Keybinds.capturing == waiting
+	waiting = nil
+	ContextActionService:UnbindAction(KEY_ACTION)
+	if mine then -- else the Settings menu is waiting for a key of its own: leave that alone
+		Keybinds.setCapturing(nil)
+	end
+end
+
+-- The next key pressed becomes the row's key (Backspace: back to the sitter's own). The keyboard is
+-- swallowed meanwhile, as in KeybindsSection.
+local function waitForKey(row: Row)
+	KeybindsSection.cancel()
+	stopWaiting()
+	waiting = row
+	Keybinds.setCapturing(row)
+	ContextActionService:BindActionAtPriority(KEY_ACTION, function(_, state, input)
+		if waiting == row and state == Enum.UserInputState.Begin then
+			local name = input.KeyCode.Name
+			local clear = input.KeyCode == Enum.KeyCode.Backspace
+			-- a reserved key is ignored: keep waiting for another
+			if clear or Properties.sanitize(row.spec, name) then
+				handlers.onSet(row.parts, row.spec.name, if clear then "" else name)
+				-- unbind after this press has been dealt with, so nothing else reacts to it
+				task.defer(stopWaiting)
+			end
+		end
+		return Enum.ContextActionResult.Sink
+	end, false, Enum.ContextActionPriority.High.Value + 100, Enum.UserInputType.Keyboard)
+end
+
+local function keyText(value: any): string
+	if typeof(value) ~= "string" or value == "" then
+		return "Default"
+	end
+	local found, text = pcall(function()
+		return UserInputService:GetStringForKeyCode((Enum.KeyCode :: any)[value])
+	end)
+	return if found and text:match("%S") then text:upper() else value
+end
+
 local function addRow(parts: { BasePart }, spec: Properties.Spec, order: number)
 	local holder = Instance.new("Frame")
 	holder.LayoutOrder = order
-	holder.Size = UDim2.new(1, 0, 0, ROW_HEIGHT)
+	holder.Size = UDim2.new(1, -6, 0, ROW_HEIGHT) -- clear of the scroll bar
 	holder.BackgroundTransparency = 1
-	holder.Parent = frame
+	holder.Parent = scroller
 
 	local label = Instance.new("TextLabel")
 	label.Size = UDim2.new(0.5, -4, 1, 0)
@@ -179,6 +248,19 @@ local function addRow(parts: { BasePart }, spec: Properties.Spec, order: number)
 			handlers.onToggle(parts, spec)
 		end)
 		row.toggle = toggle
+	elseif spec.type == "key" then
+		local key = button(holder, "")
+		key.AnchorPoint = Vector2.new(1, 0)
+		key.Position = UDim2.fromScale(1, 0)
+		key.Size = UDim2.new(0.5, -4, 1, 0)
+		key.Activated:Connect(function()
+			if waiting == row then
+				stopWaiting()
+			else
+				waitForKey(row)
+			end
+		end)
+		row.key = key
 	else
 		local minus = button(holder, "-")
 		minus.Position = UDim2.new(0.5, 0, 0, 0)
@@ -227,8 +309,12 @@ type Entry = { spec: Properties.Spec, parts: { BasePart } }
 local function collect(parts: { BasePart }): { Entry }
 	local entries: { Entry } = {}
 	local byKey: { [string]: Entry } = {}
+	local cache = {}
 	for _, part in parts do
 		for _, spec in Properties.forPart(part) do
+			if spec.shown and not spec.shown(part, cache) then
+				continue
+			end
 			local key = `{spec.name}|{spec.label}|{spec.unit or ""}`
 			local entry = byKey[key]
 			if not entry then
@@ -249,6 +335,7 @@ end
 
 -- Starts the panel over for another selection
 local function rebuild(parts: { BasePart }, entries: { Entry })
+	stopWaiting()
 	for _, row in rows do
 		row.holder:Destroy()
 	end
@@ -289,7 +376,11 @@ local function refresh()
 				mixed = true
 			end
 		end
-		if row.toggle then
+		if row.key then
+			local listening = waiting == row
+			row.key.Text = if listening then "press a key..." elseif mixed then "MIXED" else keyText(value)
+			row.key.BackgroundColor3 = if listening then SELECTED else NORMAL
+		elseif row.toggle then
 			local on = not mixed and value == true
 			row.toggle.Text = if mixed then "MIXED" elseif on then "ON" else "OFF"
 			row.toggle.BackgroundColor3 = if on then SELECTED else NORMAL
@@ -327,11 +418,18 @@ function PropertiesPanel.update(parts: { BasePart })
 		shownSignature = signature
 		rebuild(parts, entries)
 	end
+	-- something else (the Settings menu) has started waiting for a key
+	if waiting and Keybinds.capturing ~= waiting then
+		stopWaiting()
+	end
 	refresh()
+	local tallest = math.max(150, screen.AbsoluteSize.Y - ROWS_TOP)
+	scroller.Size = UDim2.new(1, 0, 0, math.min(scrollerLayout.AbsoluteContentSize.Y, tallest))
 	ProgramEditor.check()
 end
 
 function PropertiesPanel.hide()
+	stopWaiting()
 	ProgramEditor.hide()
 	if gui then
 		gui.Enabled = false

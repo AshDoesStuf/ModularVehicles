@@ -1,12 +1,14 @@
 --[[
 	CameraView
 	Looking through the vehicle's Camera modules while you drive it (from the seat or by remote
-	control). The normal view is view 0; Config.Keys.Camera steps through the cameras (sorted by part
+	control), or while you sit in a Passenger Seat that may use them. The normal view is view 0; Config.Keys.Camera steps through the cameras (sorted by part
 	Uid, so the order is stable) and back to the normal view.
 
 	A camera looks out of the face it is mounted on (its local +Y), with the vehicle's up as "up".
-	DriveController calls update() every frame with the cameras the session scanned, cycle() on the
-	key, and reset() when driving stops.
+	DriveController (source "drive") and CrewOperator (source "crew") call update() every frame with
+	the cameras they scanned, cycle() on the key, and reset() when they stop. Whoever called update()
+	last holds the view, and only their reset() gives it back: DriveController resets every frame
+	while you aren't driving, which must not end a passenger's view.
 ]]
 
 local RunService = game:GetService("RunService")
@@ -25,6 +27,7 @@ local vehicleModel: Model? = nil
 local index = 0 -- 0 = the normal view, else the camera being looked through
 local saved: { type: Enum.CameraType, fov: number }? = nil
 local bound = false
+local holder: string? = nil -- the source that last called update()
 
 local function lensCFrame(part: BasePart, body: BasePart?): CFrame
 	local look = part.CFrame.UpVector
@@ -110,8 +113,12 @@ local function byUid(a: BasePart, b: BasePart): boolean
 	return (a:GetAttribute("Uid") or 0) < (b:GetAttribute("Uid") or 0)
 end
 
--- Called every frame with the vehicle being driven and its scanned camera parts
-function CameraView.update(vehicle: Model, parts: { BasePart })
+-- Called every frame with the vehicle being ridden and its scanned camera parts
+function CameraView.update(source: string, vehicle: Model, parts: { BasePart })
+	if holder ~= source then
+		leaveCameras()
+		holder = source
+	end
 	vehicleModel = vehicle
 	cameras = table.clone(parts)
 	table.sort(cameras, byUid)
@@ -129,8 +136,12 @@ function CameraView.cycle()
 	enter((index + 1) % (#cameras + 1))
 end
 
--- Driving has stopped: give the camera back
-function CameraView.reset()
+-- `source` has stopped driving or riding: give the camera back, unless somebody else holds it
+function CameraView.reset(source: string)
+	if holder ~= source then
+		return
+	end
+	holder = nil
 	cameras = {}
 	vehicleModel = nil
 	leaveCameras()

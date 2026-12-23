@@ -7,7 +7,7 @@
 	An entry (a Spec):
 	  name     the attribute on the part (see `Attributes` in Catalog)
 	  label    what the panel calls it
-	  type     "number" (default) | "integer" | "boolean"
+	  type     "number" (default) | "integer" | "boolean" | "key" (a KeyCode name, "" = none set)
 	  min/max  the allowed range; a value outside it is clamped
 	  step     what the panel's - / + buttons move it by
 	  unit     shown after the label ("deg/s", "studs")
@@ -15,6 +15,8 @@
 	  flag     a wheel flag (Driven / Steers): setting one marks the wheel as set by hand, so the
 	           drivetrain buttons leave it alone, and Reset hands it back to them
 	  channel  the value is a joint group: the panel tints it in that group's colour
+	  shown    fn(part, cache) -> false to leave the row out of the panel (the server still accepts the
+	           setting). `cache` is a table that lives for one pass over the selection.
 
 	An entry applies to a part when the part has that attribute (or the entry has a `default`), so a
 	Screw Piston shows SpinPerStud and a plain Piston doesn't, though both are Kind "piston".
@@ -44,6 +46,7 @@ export type Spec = {
 	flag: boolean?,
 	channel: boolean?,
 	names: { string }?,
+	shown: ((Instance, { [any]: any }) -> boolean)?,
 }
 
 local function number(name: string, label: string, min: number, max: number, step: number, unit: string?): Spec
@@ -138,7 +141,9 @@ local BY_KIND: { [string]: { Spec } } = {
 		{ name = Crew.ATTRIBUTES.thrusters, label = "Run thrusters", type = "boolean", default = false },
 		{ name = Crew.ATTRIBUTES.joints, label = "Move joints", type = "boolean", default = false },
 		{ name = Crew.ATTRIBUTES.hitch, label = "Use hitch", type = "boolean", default = false },
-		{ name = "ControlsWeapons", label = "Fire weapons", type = "boolean", default = false },
+		{ name = Crew.WEAPONS, label = "Fire weapons", type = "boolean", default = false },
+		{ name = Crew.BOLTS, label = "Fire release bolts", type = "boolean", default = false },
+		{ name = Crew.CAMERAS, label = "Use cameras", type = "boolean", default = false },
 	},
 	rangefinder = {
 		integer("Port", "Port", 1, Config.Computer.Ports),
@@ -206,6 +211,74 @@ local BY_KIND: { [string]: { Spec } } = {
 	},
 }
 
+-- Which key slots / joint groups the parts beside a seat listen to, as "thruster1", "joint2", ...
+local function usedBeside(seat: Instance, cache: { [any]: any }): { [string]: boolean }
+	local vehicle = seat.Parent
+	if not vehicle then
+		return {}
+	end
+	local used = cache[vehicle]
+	if not used then
+		used = {}
+		local sources = {
+			thruster = { "thruster", "Control" },
+			cannon = { "cannon", "FireKey" },
+			bolt = { "bolt", "Control" },
+			hinge = { "joint", "Channel" },
+			motor = { "joint", "Channel" },
+			piston = { "joint", "Channel" },
+			hitch = { "hitch" },
+		}
+		for _, part in vehicle:GetChildren() do
+			local source = sources[part:GetAttribute("Kind") or ""]
+			if source then
+				local name, attribute = source[1], source[2]
+				used[name] = true
+				if attribute then
+					used[name .. (part:GetAttribute(attribute) or 1)] = true
+				end
+			end
+		end
+		cache[vehicle] = used
+	end
+	return used
+end
+
+-- The co-op seat's own keys. A row shows only while the seat has that control and the vehicle has
+-- something for the key to work.
+local function seatKey(action: string, label: string, toggle: string, needs: string?)
+	table.insert(BY_KIND.passenger, {
+		name = Crew.keyAttribute(action),
+		label = label,
+		type = "key",
+		default = "",
+		shown = function(seat: Instance, cache: { [any]: any }): boolean
+			return seat:GetAttribute(toggle) == true and (needs == nil or usedBeside(seat, cache)[needs] == true)
+		end,
+	})
+end
+
+for slot = 1, #Config.Thruster.Keys do
+	seatKey(`Thruster{slot}`, `Key: thrusters {slot}`, Crew.ATTRIBUTES.thrusters, `thruster{slot}`)
+end
+for group = 1, #Config.Keys.Hinge do
+	-- group mode moves whichever group is selected with the first pair, so that one needs any joint
+	local needs = if group == 1 then "joint" else `joint{group}`
+	seatKey(`Group{group}Plus`, `Key: group {group} +`, Crew.ATTRIBUTES.joints, needs)
+	seatKey(`Group{group}Minus`, `Key: group {group} -`, Crew.ATTRIBUTES.joints, needs)
+end
+seatKey("GroupMode", "Key: group mode", Crew.ATTRIBUTES.joints, "joint")
+seatKey("GroupPrev", "Key: prev group", Crew.ATTRIBUTES.joints, "joint")
+seatKey("GroupNext", "Key: next group", Crew.ATTRIBUTES.joints, "joint")
+seatKey("Hitch", "Key: hitch", Crew.ATTRIBUTES.hitch, "hitch")
+for slot = 1, #Config.Keys.Fire do
+	seatKey(`Fire{slot}`, `Key: fire {slot}`, Crew.WEAPONS, `cannon{slot}`)
+end
+for slot = 1, #Config.Keys.Release do
+	seatKey(`Release{slot}`, `Key: release {slot}`, Crew.BOLTS, `bolt{slot}`)
+end
+seatKey("Camera", "Key: camera", Crew.CAMERAS)
+
 -- On every placed part (anything with an ItemId): it adds no mass to the vehicle
 local WEIGHTLESS: Spec = { name = "Weightless", label = "Weightless", type = "boolean", default = false }
 
@@ -261,6 +334,9 @@ end
 function Properties.sanitize(spec: Spec, value: any): any?
 	if spec.type == "boolean" then
 		return if typeof(value) == "boolean" then value else nil
+	end
+	if spec.type == "key" then
+		return if value == "" or Crew.keyNamed(value) then value else nil
 	end
 	if typeof(value) ~= "number" or value ~= value or math.abs(value) == math.huge then
 		return nil

@@ -12,6 +12,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Vehicles")
 local Config = require(Shared.Config)
+local Crew = require(Shared.Crew)
 local Drivetrain = require(Shared.Drivetrain)
 local Remotes = require(Shared.Remotes)
 
@@ -202,20 +203,26 @@ local function mayFire(player: Player, vehicle: Model): boolean
 	if not humanoid or humanoid.Health <= 0 then
 		return false
 	end
-	local gunner = false
-	for _, child in vehicle:GetChildren() do
-		if child:IsA("Seat") and child:GetAttribute("ControlsWeapons") and child.Occupant then
-			if child.Occupant == humanoid then
-				return true
-			end
-			gunner = true
-		end
+	local gunners = Crew.sitters(vehicle, Crew.WEAPONS)
+	if #gunners > 0 then
+		return table.find(gunners, humanoid) ~= nil
 	end
-	if gunner or vehicle:GetAttribute("OwnerId") ~= player.UserId then
+	if vehicle:GetAttribute("OwnerId") ~= player.UserId then
 		return false
 	end
 	local seat = humanoid.SeatPart
 	return vehicle:GetAttribute("RemoteBy") == player.UserId or (seat ~= nil and seat.Name == "DriverSeat" and seat.Parent == vehicle)
+end
+
+-- The owner releases bolts, unless somebody sits in a seat that has them
+local function mayRelease(player: Player, vehicle: Model): boolean
+	local sitters = Crew.sitters(vehicle, Crew.BOLTS)
+	if #sitters > 0 then
+		local character = player.Character
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		return humanoid ~= nil and humanoid.Health > 0 and table.find(sitters, humanoid) ~= nil
+	end
+	return table.find(VehicleService.list(player), vehicle) ~= nil
 end
 
 local function onFire(player: Player, vehicle: any, key: any)
@@ -233,7 +240,10 @@ local function onFire(player: Player, vehicle: any, key: any)
 end
 
 local function onRelease(player: Player, vehicle: any, slot: any)
-	if typeof(vehicle) ~= "Instance" or not table.find(VehicleService.list(player), vehicle) then
+	if typeof(vehicle) ~= "Instance" or not CollectionService:HasTag(vehicle, Config.Tags.Vehicle) then
+		return
+	end
+	if not mayRelease(player, vehicle) then
 		return
 	end
 	if vehicle:GetAttribute("Building") or os.clock() - (lastPress[player] or 0) < cfg.Cooldown then

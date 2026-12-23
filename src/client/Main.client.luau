@@ -13,6 +13,15 @@ local PropellerVisuals = require(script.Parent.PropellerVisuals)
 local DamageVisuals = require(script.Parent.DamageVisuals)
 local TrackVisuals = require(script.Parent.TrackVisuals)
 
+-- Every init below may put UI on screen, so hold them until the player's character is in the world.
+-- Once is enough: the ScreenGuis have ResetOnSpawn off, so they stay through later respawns.
+local player = game:GetService("Players").LocalPlayer
+local character = player.Character or player.CharacterAdded:Wait()
+while not character:IsDescendantOf(workspace) do
+	character.AncestryChanged:Wait()
+end
+character:WaitForChild("HumanoidRootPart")
+
 BuildController.init()
 PvPToggle.init()
 DriveController.init()
