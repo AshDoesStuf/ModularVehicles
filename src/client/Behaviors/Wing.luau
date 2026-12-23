@@ -54,7 +54,9 @@ function Wing.step(ctx, wing: BasePart, dt: number)
 	local lift = Vector3.zero
 	local liftCoefficient = 0
 	if alongChord > 0 then
-		local angle = math.atan2(-velocity:Dot(liftAxis), alongChord) + air.Incidence
+		-- incidence only applies to a level wing: a vertical fin must not push sideways by itself
+		local incidence = air.Incidence * math.max(liftAxis:Dot(ctx.up), 0)
+		local angle = math.atan2(-velocity:Dot(liftAxis), alongChord) + incidence
 		liftCoefficient = math.clamp(air.LiftSlope * angle, -air.MaxCL, air.MaxCL)
 		local pastStall = math.abs(angle) - air.StallAngle
 		if pastStall > 0 then

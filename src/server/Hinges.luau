@@ -38,6 +38,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Vehicles")
 local Catalog = require(Shared.Catalog)
 local Config = require(Shared.Config)
+local LoadShare = require(Shared.LoadShare)
 
 local Doors = require(script.Parent.Doors)
 
@@ -367,12 +368,14 @@ local function tuneStruts(vehicle: Model)
 
 	local cf = body.CFrame
 	local centre = cf:PointToObjectSpace(moment / total)
-	local shares, shareTotal = {}, 0
+	local offsets = {}
 	for _, support in supports do
 		local offset = cf:PointToObjectSpace(support.Position) - centre
-		local share = 1 / math.max(math.sqrt(offset.X * offset.X + offset.Z * offset.Z), Config.Strut.MinLeverArm)
-		shares[support] = share
-		shareTotal += share
+		table.insert(offsets, { x = offset.X, z = offset.Z })
+	end
+	local shares = {}
+	for i, share in LoadShare.solve(offsets) do
+		shares[supports[i]] = share
 	end
 
 	local gravity = workspace.Gravity
@@ -381,7 +384,7 @@ local function tuneStruts(vehicle: Model)
 		local stroke = base:GetAttribute("Stroke") or 2
 		local sag = base:GetAttribute("Sag") or 0.5
 		local ratio = base:GetAttribute("DampingRatio") or Config.Drive.DampingRatio
-		local mass = total * shares[base] / shareTotal
+		local mass = total * shares[base]
 		local stiffness = mass * gravity / math.max(stroke * sag, 0.05)
 		spring.FreeLength = Config.Strut.SpringLength
 		spring.Stiffness = stiffness

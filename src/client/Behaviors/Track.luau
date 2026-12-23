@@ -69,11 +69,12 @@ function Track.prepare(ctx, tracks)
 
 		for i = 1, POINTS do
 			local origin = track.Position + ctx.forward * (half * 0.9 * (2 * (i - 1) / (POINTS - 1) - 1))
-			local hit = workspace:Raycast(origin, -up * (height + TRAVEL), ctx.rayParams)
+			local hit = workspace:Raycast(origin, -up * (height + TRAVEL), ctx.groundParams)
 			if not hit or hit.Normal:Dot(up) < 0.2 then
 				continue
 			end
 			grounded += 1
+			ctx.groundNormal += hit.Normal
 			local normal = hit.Normal
 			local velocity = body:GetVelocityAtPosition(hit.Position)
 			local compression = height + TRAVEL - hit.Distance
@@ -108,6 +109,7 @@ function Track.prepare(ctx, tracks)
 		torque.Torque = totalTorque
 	end
 
+	ctx.wheelCount += #tracks * POINTS
 	ctx.groundedWheels += grounded
 
 	-- skid steering, simplified: turn the body toward the wanted yaw rate while the tracks touch ground

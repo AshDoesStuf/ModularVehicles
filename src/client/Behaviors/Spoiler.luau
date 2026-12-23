@@ -19,7 +19,9 @@ function Spoiler.step(ctx, spoiler: BasePart, dt: number)
 	if not force then
 		return
 	end
-	if ctx.speed < MIN_SPEED then
+	-- only air flowing front to back counts: falling or sliding sideways makes no downforce
+	local airspeed = math.abs(ctx.forwardSpeed)
+	if airspeed < MIN_SPEED then
 		force.Force = Vector3.zero
 		return
 	end
@@ -27,7 +29,7 @@ function Spoiler.step(ctx, spoiler: BasePart, dt: number)
 	local air = Config.Air
 	local area = spoiler:GetAttribute("Area") or 10
 	local coefficient = spoiler:GetAttribute("CL") or 0.9
-	local dynamicPressure = 0.5 * air.Density * ctx.speed * ctx.speed
+	local dynamicPressure = 0.5 * air.Density * airspeed * airspeed
 
 	local downforce = -ctx.up * (dynamicPressure * area * coefficient)
 	local drag = -ctx.velocity.Unit * (dynamicPressure * area * air.BaseDrag * 3)

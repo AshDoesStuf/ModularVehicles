@@ -53,6 +53,7 @@ function Hoverpad.prepare(ctx, pads)
 			continue
 		end
 		grounded += 1
+		ctx.groundNormal += hit.Normal
 
 		-- rests with the spring half compressed, so it rides at about half of HoverHeight
 		local stiffness = sprung * workspace.Gravity / (reach / 2)
@@ -73,6 +74,7 @@ function Hoverpad.prepare(ctx, pads)
 		torque.Torque = offset:Cross(lift) -- only the lift gets leverage, so driving doesn't pitch the craft
 	end
 
+	ctx.wheelCount += #pads
 	ctx.groundedWheels += grounded
 
 	if grounded > 0 then

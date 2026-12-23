@@ -37,6 +37,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Vehicles")
 local Config = require(Shared.Config)
 local Drivetrain = require(Shared.Drivetrain)
+local LoadShare = require(Shared.LoadShare)
 local Telemetry = require(script.Parent.Parent.Telemetry)
 local Util = require(script.Parent.Util)
 
@@ -44,7 +45,6 @@ local Wheel = {}
 
 local DEFAULT_RADIUS = 1.6
 local CENTRE_BAND = 0.5 -- wheels this close to the centre line don't take part in anti-roll bars
-local MIN_LEVER_ARM = 0.5 -- keeps a wheel right under the centre of mass from taking all the weight
 local MIN_ROLL = 0.2 -- an arm wheel whose axle is this close to pointing at the ground has no rolling direction (it only carries load)
 local MAX_JOINT_DEPTH = 8 -- how many joints up from a wheel to look for a strut
 
@@ -124,12 +124,10 @@ function Wheel.prepare(ctx, wheels)
 		return
 	end
 
-	-- pass 0: where each wheel sits, and how much of the weight it carries. The vehicle can be any
-	-- shape, so the load is shared by the lever rule: a wheel close to the centre of mass carries
-	-- more than one far from it. (With the centre of mass midway, that is an even split.)
+	-- pass 0: where each wheel sits, and how much of the weight it carries (see shared/LoadShare)
 	local centre = ctx.cf:PointToObjectSpace(ctx.body.AssemblyCenterOfMass)
 	ctx.centreX = centre.X
-	local totalShare, zMin, zMax = 0, math.huge, -math.huge
+	local offsets, zMin, zMax = {}, math.huge, -math.huge
 	for _, wheel in wheels do
 		local state = Util.state(ctx, wheel)
 		if state.arm == nil then
@@ -148,20 +146,19 @@ function Wheel.prepare(ctx, wheels)
 				state.axle = Drivetrain.axleOf(ctx.body, wheel)
 			end
 		end
-		local offsetX, offsetZ = state.localX - centre.X, state.localZ - centre.Z
-		state.share = 1 / math.max(math.sqrt(offsetX * offsetX + offsetZ * offsetZ), MIN_LEVER_ARM)
-		totalShare += state.share
+		table.insert(offsets, { x = state.localX - centre.X, z = state.localZ - centre.Z })
 		zMin, zMax = math.min(zMin, state.localZ), math.max(zMax, state.localZ)
 	end
+	local shares = LoadShare.solve(offsets)
 
 	-- Suspension sized so each wheel's share of the weight compresses the spring to
 	-- (travel - gap), which leaves the wheel just above the ground at rest.
 	local gravity = workspace.Gravity
 	local restCompression = math.max(ctx.springTravel - drive.RideGap, 0.05)
 	local stiffnessTotal, springWheels = 0, 0
-	for _, wheel in wheels do
+	for i, wheel in wheels do
 		local state = ctx.state[wheel]
-		local sprungMass = ctx.mass * state.share / totalShare
+		local sprungMass = ctx.mass * shares[i]
 		state.sprungMass = sprungMass
 		state.restLoad = sprungMass * gravity
 		state.stiffness = state.restLoad / restCompression
@@ -190,7 +187,7 @@ function Wheel.prepare(ctx, wheels)
 		-- a strut wheel rests on the ground, so its ray only has to find the ground just under the tyre
 		state.length = radius + (if strut then Config.Strut.GroundReach else ctx.springTravel)
 		local lift = ctx.up * radius -- start higher so the sphere doesn't begin inside the ground
-		local hit = workspace:Spherecast(wheel.Position + lift, radius, -ctx.up * state.length, ctx.rayParams)
+		local hit = workspace:Spherecast(wheel.Position + lift, radius, -ctx.up * state.length, ctx.groundParams)
 		if hit and hit.Normal:Dot(ctx.up) < 0.2 then
 			hit = nil -- a wall or very steep face is not ground
 		end
@@ -210,6 +207,7 @@ function Wheel.prepare(ctx, wheels)
 		end
 
 		if hit then
+			ctx.groundNormal += hit.Normal
 			ctx.groundedWheels += 1
 			if wheel:GetAttribute("Driven") then
 				ctx.drivenGrounded += 1
@@ -227,6 +225,9 @@ function Wheel.prepare(ctx, wheels)
 			end
 		end
 	end
+
+	-- steered wheels behind this line turn the opposite way, so rear-wheel steering turns the right way
+	ctx.steerPivot = if fixedCount > 0 then fixedZ / fixedCount else centre.Z
 
 	-- wheelbase: steered axle to fixed axle (or, failing that, how far apart the wheels are)
 	ctx.wheelbase = math.max(zMax - zMin, 6)
@@ -303,6 +304,9 @@ function Wheel.step(ctx, wheel: BasePart, dt: number)
 		local response = drive.SteerResponse * ctx.steerResponseScale
 		state.angle = current + (target - current) * math.min(1, dt * response)
 		steerAngle = ackermann(state.angle, state.localX - ctx.centreX, ctx.wheelbase)
+		if state.localZ > ctx.steerPivot then
+			steerAngle = -steerAngle
+		end
 	end
 	Telemetry.recordSteer(wheel, steerAngle)
 

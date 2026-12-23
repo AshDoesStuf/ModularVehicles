@@ -32,13 +32,7 @@ local function targetUp(ctx, grounded: number): Vector3
 	if grounded <= 0 then
 		return Vector3.yAxis
 	end
-	local total = Vector3.zero
-	for _, wheel in ctx.scan.modules.wheel do
-		local state = ctx.state[wheel]
-		if state and state.hit then
-			total += state.hit.Normal
-		end
-	end
+	local total = ctx.groundNormal -- summed by the wheels, tracks and hover pads
 	if total.Magnitude < 1e-3 then
 		return Vector3.yAxis
 	end

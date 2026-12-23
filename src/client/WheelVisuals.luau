@@ -39,6 +39,8 @@ local entries: { [BasePart]: Entry } = {}
 local folder: Folder?
 local rayParams = RaycastParams.new()
 rayParams.FilterType = Enum.RaycastFilterType.Exclude
+rayParams.RespectCanCollide = true
+rayParams.IgnoreWater = true
 
 local function getFolder(): Folder
 	if not folder then

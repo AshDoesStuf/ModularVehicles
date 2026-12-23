@@ -35,11 +35,20 @@ function VehicleSession.new(vehicle: Model, seat: VehicleSeat?, character: Model
 	self.rayParams = RaycastParams.new()
 	self.rayParams.FilterType = Enum.RaycastFilterType.Exclude
 	self.rayParams.FilterDescendantsInstances = { vehicle, character }
+	self.rayParams.RespectCanCollide = true -- triggers and effect parts are not ground
+
+	-- wheels and tracks don't drive on water (hover pads do float on it)
+	self.groundParams = RaycastParams.new()
+	self.groundParams.FilterType = Enum.RaycastFilterType.Exclude
+	self.groundParams.FilterDescendantsInstances = { vehicle, character }
+	self.groundParams.RespectCanCollide = true
+	self.groundParams.IgnoreWater = true
 
 	self.ctx = {
 		body = self.body,
 		vehicle = vehicle,
 		rayParams = self.rayParams,
+		groundParams = self.groundParams,
 		torque = self.body:FindFirstChild("FlightTorque"),
 		state = {}, -- per-part scratch, cleared on rescan
 		gearState = {}, -- gearbox position, kept between frames
@@ -63,6 +72,7 @@ function VehicleSession:setCharacter(character: Model?)
 	end
 	self.character = character
 	self.rayParams.FilterDescendantsInstances = { self.vehicle, character }
+	self.groundParams.FilterDescendantsInstances = { self.vehicle, character }
 end
 
 function VehicleSession:_releaseParts()
@@ -77,10 +87,18 @@ function VehicleSession:_releaseParts()
 end
 
 function VehicleSession:_rescan()
+	-- a part breaking off or being added must not stop motors that are spinning
+	local speeds = {}
+	for part, state in self.ctx.state do
+		speeds[part] = state.speed
+	end
 	self:_releaseParts()
 	self.scan = VehicleScan.scan(self.vehicle)
 	self.ctx.scan = self.scan
 	self.ctx.state = {}
+	for _, part in self.scan.modules.motor do
+		self.ctx.state[part] = { speed = speeds[part] }
+	end
 	self.dirty = false
 end
 
@@ -97,6 +115,7 @@ local function resetModifiers(ctx)
 	ctx.handbrake, ctx.handbrakeGrip = false, 1
 	ctx.boost, ctx.boosting, ctx.boostEnergy = 1, false, nil
 	ctx.stabilizerAccel = Vector3.zero
+	ctx.groundNormal = Vector3.zero
 end
 
 -- input = { throttle, steer, pitch, yaw, boost, handbrake, hinge = { [channel] = -1..1 } }. Returns the frame context (for the HUD).
