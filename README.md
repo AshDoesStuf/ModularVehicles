@@ -231,6 +231,15 @@ To add a switch, put an entry in `Settings.Vehicle` (or `Settings.Client`), then
 - Everything is tuned in `Config.Effects` and can be switched off per player in the Settings menu (*Sound & effects*), or for everyone with `Config.Effects.Enabled`.
 - Effects exist on the driver's client only: other players don't see or hear them.
 
+`client/Feedback.luau` adds screen feedback, with no assets needed (tuned in `Config.Feedback`, off with *Sound & effects*):
+
+- **Impacts.** When the vehicle you are in takes damage, the camera shakes and the screen flashes red. Drivers, passengers and remote drivers all get it.
+- **Hit marker** when your cannons or warheads damage somebody else's vehicle.
+
+Cannons also give off a muzzle flash that everyone sees.
+
+**One-off sounds** for placing, removing, painting, cannon fire, explosions, crashes and hit markers are listed in `Config.Effects.Sounds`, with volume and pitch in `Config.Effects.OneShots`. They use files that ship with Roblox; swap in your own asset ids, or `""` for silence. All but the hit marker are played by the server (`server/Sounds`) for everyone nearby.
+
 ## Struts
 
 A **Strut** is a joint like the Slider, but with a spring in it. Mount it on a face, build a wheel (or a hinge with a wheel on it, for steering) onto its head, and that wheel is suspended by the strut instead of by the wheel's own raycast spring:

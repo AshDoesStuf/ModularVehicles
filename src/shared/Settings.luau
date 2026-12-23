@@ -80,7 +80,7 @@ Settings.Client = {
 	{
 		key = "Effects",
 		label = "Sound & effects",
-		info = "Engine and thruster sounds, exhaust flames and tyre smoke on the vehicle you drive.",
+		info = "Engine and thruster sounds, exhaust flames, tyre smoke, crash shake and hit markers.",
 		default = true,
 	},
 } :: { Setting }

@@ -41,11 +41,13 @@ local Shared = ReplicatedStorage:WaitForChild("Vehicles")
 local Config = require(Shared.Config)
 local Drivetrain = require(Shared.Drivetrain)
 local Materials = require(Shared.Materials)
+local Remotes = require(Shared.Remotes)
 local Catalog = require(Shared.Catalog)
 
 local Assembly = require(script.Parent.Assembly)
 local Hinges = require(script.Parent.Hinges)
 local PvP = require(script.Parent.PvP)
+local Sounds = require(script.Parent.Sounds)
 
 local Damage = {}
 
@@ -230,16 +232,39 @@ function Damage.repair(vehicle: Model): number
 	return repaired
 end
 
+-- damage done since the clients were last told, per vehicle
+local unreported: { [Model]: number } = {}
+
+-- One message per hit, however many parts it hurt
+local function report(vehicle: Model, amount: number)
+	if unreported[vehicle] then
+		unreported[vehicle] += amount
+		return
+	end
+	unreported[vehicle] = amount
+	task.defer(function()
+		local total = unreported[vehicle]
+		Remotes.Impact:FireAllClients(vehicle, total)
+		local body = vehicle.PrimaryPart
+		if body then -- louder for a harder hit
+			Sounds.play("Crash", body.Position, math.clamp(total / Config.Feedback.FullImpact, 0.3, 1))
+		end
+		unreported[vehicle] = nil
+	end)
+end
+
 -- Gives a part `amount` damage. `amount` is also how hard the part was hit, which decides whether its
 -- welds hold.
-local function hurt(vehicle: Model, part: BasePart, amount: number)
+-- Returns whether it did any.
+local function hurt(vehicle: Model, part: BasePart, amount: number): boolean
 	-- a joint's moving head is hurt through its base
 	if part:GetAttribute("Kind") == "hingehead" then
 		part = Hinges.baseOf(part) or part
 	end
 	if part.Parent ~= vehicle or not isDamageable(part) then
-		return -- already came off in this same hit
+		return false -- already came off in this same hit
 	end
+	report(vehicle, amount)
 
 	local health = (part:GetAttribute("Health") or maxHealthOf(part)) - amount
 	if health <= 0 then
@@ -259,6 +284,7 @@ local function hurt(vehicle: Model, part: BasePart, amount: number)
 			log(`{part.Name} snapped off with {#loose - 1} more`)
 		end
 	end
+	return true
 end
 
 local function finish(vehicle: Model, state: State, event: Event)
@@ -336,10 +362,9 @@ local function onTouched(vehicle: Model, state: State, part: BasePart, other: Ba
 end
 
 -- Direct damage (a Warhead). Ignored for a vehicle that isn't being watched (build mode).
-function Damage.hit(vehicle: Model, part: BasePart, amount: number)
-	if states[vehicle] then
-		hurt(vehicle, part, amount)
-	end
+-- Returns whether it did any damage.
+function Damage.hit(vehicle: Model, part: BasePart, amount: number): boolean
+	return states[vehicle] ~= nil and hurt(vehicle, part, amount)
 end
 
 -- A part that was added while the vehicle is out (a Respawner put it back)

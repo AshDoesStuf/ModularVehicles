@@ -382,7 +382,25 @@ Config.Effects = {
         Engine = "rbxassetid://80317022777602", -- cars: a loop pitched by revs
         Rotor = "rbxassetid://112802001887054", -- propellers and jets: a loop pitched by the throttle level
         Thruster = "rbxassetid://77246158727159", -- thrusters: a loop that gets louder the harder they fire
-        Skid = "rbxassetid://88741859649592" -- tyres sliding: a loop that gets louder the more they slide
+        Skid = "rbxassetid://88741859649592", -- tyres sliding: a loop that gets louder the more they slide
+        -- one-off sounds (files that ship with Roblox: swap in your own ids, or "" for none)
+        Place = "rbxasset://sounds/woodplastic.mp3",
+        -- Remove = "rbxasset://sounds/snap.mp3",
+        Paint = "rbxasset://sounds/splat.mp3",
+        Cannon = "rbxasset://sounds/collide.mp3",
+        Explosion = "rbxasset://sounds/collide.mp3",
+        Crash = "rbxasset://sounds/metal.mp3",
+        HitMarker = "rbxasset://sounds/electronicpingshort.mp3"
+    },
+    -- Range is how far (studs) a sound carries, when it isn't RollOffMaxDistance below
+    OneShots = {
+        Place = { Volume = 0.6, Pitch = 1 },
+        -- Remove = { Volume = 0.6, Pitch = 1 },
+        Paint = { Volume = 0.5, Pitch = 1 },
+        Cannon = { Volume = 0.8, Pitch = 0.7, Range = 400 },
+        Explosion = { Volume = 1, Pitch = 0.45, Range = 600 },
+        Crash = { Volume = 1, Pitch = 0.8, Range = 250 },
+        HitMarker = { Volume = 0.6, Pitch = 1 }
     },
     Engine = {
         IdleVolume = 0.3, -- volume with no throttle
@@ -420,6 +438,18 @@ Config.Effects = {
         MinSideSpeed = 5, -- studs/s of sideways slide before a tyre counts as skidding at all
         FullSideSpeed = 16 -- ... and as skidding fully (see Behaviors/Wheel)
     }
+}
+
+-- Screen feedback (see client/Feedback)
+Config.Feedback = {
+    FullImpact = 150, -- damage in one hit that gives the strongest shake and flash
+    MinShake = 0.3, -- 0..1: the least a hit of any size shakes
+    ShakeAngle = 3, -- degrees at the strongest
+    ShakeSpeed = 25, -- how fast it rattles
+    ShakeTime = 0.6, -- seconds for the strongest shake to die away
+    FlashStrength = 0, -- 0..1: how solid the red flash gets (0 = no flash)
+    MarkerTime = 0.25, -- seconds the hit marker stays up
+    MuzzleTime = 0.08 -- seconds a cannon's muzzle flash lasts
 }
 
 return Config

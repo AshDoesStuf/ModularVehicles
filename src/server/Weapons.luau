@@ -19,6 +19,7 @@ local Remotes = require(Shared.Remotes)
 local Assembly = require(script.Parent.Assembly)
 local Damage = require(script.Parent.Damage)
 local PvP = require(script.Parent.PvP)
+local Sounds = require(script.Parent.Sounds)
 local VehicleService = require(script.Parent.VehicleService)
 
 local Weapons = {}
@@ -40,6 +41,7 @@ local function detonate(source: BasePart, radius: number?, damage: number?)
 	explosion.DestroyJointRadiusPercent = 0
 	explosion.ExplosionType = Enum.ExplosionType.NoCraters
 	explosion.Parent = workspace
+	Sounds.play("Explosion", position)
 
 	local hits = {}
 	for _, part in workspace:GetPartBoundsInRadius(position, blastRadius) do
@@ -48,9 +50,17 @@ local function detonate(source: BasePart, radius: number?, damage: number?)
 			table.insert(hits, { vehicle = vehicle, part = part })
 		end
 	end
+	local shooter = source:GetAttribute("OwnerId")
+	local landed = false -- on somebody else's vehicle
 	for _, hit in hits do
 		local falloff = math.clamp((hit.part.Position - position).Magnitude / blastRadius, 0, 1)
-		Damage.hit(hit.vehicle, hit.part, blastDamage * (1 - falloff / 2))
+		if Damage.hit(hit.vehicle, hit.part, blastDamage * (1 - falloff / 2)) then
+			landed = landed or hit.vehicle:GetAttribute("OwnerId") ~= shooter
+		end
+	end
+	local shooterPlayer = if landed and shooter then Players:GetPlayerByUserId(shooter) else nil
+	if shooterPlayer then
+		Remotes.HitMarker:FireClient(shooterPlayer)
 	end
 	source:Destroy()
 end
@@ -147,6 +157,15 @@ local function shoot(vehicle: Model, cannon: BasePart)
 	end
 	readyAt[cannon] = os.clock() + cfg.Reload
 	local forward = cannon.CFrame.LookVector
+
+	-- muzzle flash: made here so that everybody sees it
+	local light = Instance.new("PointLight")
+	light.Color = Color3.fromRGB(255, 190, 80)
+	light.Brightness = 6
+	light.Range = 14
+	light.Parent = cannon
+	Debris:AddItem(light, Config.Feedback.MuzzleTime)
+	Sounds.play("Cannon", cannon.Position)
 
 	local shell = Instance.new("Part")
 	shell.Shape = Enum.PartType.Ball

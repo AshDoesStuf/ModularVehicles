@@ -30,6 +30,7 @@ local Hints = require(script.Parent.Hints)
 local Keybinds = require(script.Parent.Keybinds)
 local Modal = require(script.Parent.Modal)
 local KeybindsSection = require(script.Parent.KeybindsSection)
+local Feedback = require(script.Parent.Feedback)
 local Panels = require(script.Parent.Panels)
 local Sprint = require(script.Parent.Sprint)
 local VehicleEffects = require(script.Parent.VehicleEffects)
@@ -50,7 +51,10 @@ local APPLY: { [string]: (boolean) -> () } = {
 	Hints = Hints.setVisible,
 	HUD = HUD.setVisible,
 	Sprint = Sprint.setEnabled,
-	Effects = VehicleEffects.setEnabled,
+	Effects = function(on: boolean)
+		VehicleEffects.setEnabled(on)
+		Feedback.setEnabled(on)
+	end,
 }
 
 -- Vehicle switches that don't use the general remote

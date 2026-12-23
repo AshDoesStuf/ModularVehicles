@@ -21,6 +21,7 @@ local Zones = require(Shared.Zones)
 local Assembly = require(script.Parent.Assembly)
 local BlockEditor = require(script.Parent.BlockEditor)
 local Builds = require(script.Parent.Builds)
+local Sounds = require(script.Parent.Sounds)
 local Structure = require(script.Parent.Structure)
 local Hinges = require(script.Parent.Hinges)
 local PropertyEditor = require(script.Parent.PropertyEditor)
@@ -148,6 +149,7 @@ local function onStartBuild(player: Player, itemId: any, position: any, turns: a
 		return
 	end
 	Assembly.first(vehicle, itemId, result.cframe, Materials.sanitize(materialArg))
+	Sounds.play("Place", position)
 	local refused = Builds.join(player, vehicle)
 	if refused then
 		notify(player, refused)
@@ -202,6 +204,7 @@ local function onPlace(
 		notify(player, reason or "Can't place that here")
 		return
 	end
+	Sounds.play("Place", position)
 
 	for _, copy in copies do
 		local copyOk, copyReason = Assembly.place(vehicle, itemId, copy.host, copy.position, copy.normal, copy.turns, snap, materialId)
@@ -251,6 +254,7 @@ local function removeParts(player: Player, vehicle: Model, targets: { BasePart }
 	if #list == 0 then
 		return
 	end
+	Sounds.play("Remove", list[1].Position) -- one for the lot, a dragged box included
 
 	for _, part in list do
 		if part:IsDescendantOf(vehicle) then
@@ -458,13 +462,18 @@ local function onSetMaterial(player: Player, list: any, materialArg: any, mirror
 		return
 	end
 	local materialId = Materials.sanitize(materialArg)
+	local painted: Vector3? = nil
 	for index = 1, math.min(#list, 1000) do
 		local part = ownPart(vehicle, list[index])
 		if part and repaint(vehicle, part, materialId) then
+			painted = painted or part.Position
 			for _, twin in Mirror.twins(vehicle, part, Mirror.normalize(mirror), true) do
 				repaint(vehicle, twin.part, materialId)
 			end
 		end
+	end
+	if painted then
+		Sounds.play("Paint", painted)
 	end
 end
 

@@ -48,6 +48,8 @@ local NAMES = {
 	"RequestVehicleList", -- client -> server
 	"VehicleList", -- server -> client (state: { vehicles, blueprints, max, maxBlueprints, persistent })
 	"Notify", -- server -> client (text)
+	"Impact", -- server -> all clients (vehicle, damage) a vehicle was just hurt (see server/Damage)
+	"HitMarker", -- server -> client () your weapons damaged somebody else's vehicle
 	"SetPvP", -- client -> server (bool) opt in or out of PvP (see server/PvP)
 }
 

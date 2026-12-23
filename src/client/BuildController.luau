@@ -751,14 +751,15 @@ local function onKey(keyCode: Enum.KeyCode)
 			return
 		end
 
-		if vehicle and vehicle:GetAttribute("Building") == true then
-			if keyCode == keys.Remove then
-				toggleRemove()
-				return
-			elseif keyCode == keys.Pick then
-				pickPart(vehicle)
-				return
-			end
+		local building = vehicle ~= nil and vehicle:GetAttribute("Building") == true
+		-- Removing the last part takes the build with it, with the Remove tool still in hand: the key
+		-- must still get you back to placing, though there is nothing left to remove
+		if keyCode == keys.Remove and (building or tool.kind == "remove") then
+			toggleRemove()
+			return
+		elseif keyCode == keys.Pick and vehicle and building then
+			pickPart(vehicle)
+			return
 		end
 
 		for name, key in keys.States do
