@@ -15,6 +15,8 @@ local Shared = ReplicatedStorage:WaitForChild("Vehicles")
 local Config = require(Shared.Config)
 local Drivetrain = require(Shared.Drivetrain)
 local Grid = require(Shared.Grid)
+local Shapes = require(Shared.Shapes)
+local Catalog = require(Shared.Catalog)
 local ModuleFactory = require(Shared.ModuleFactory)
 local Placement = require(Shared.Placement)
 
@@ -166,7 +168,14 @@ function Assembly.restore(
 	local part = ModuleFactory.create(itemId, false, attributes.MaterialId)
 	part.CFrame = cframe
 	local kind = part:GetAttribute("Kind")
-	if size and kind == "block" then
+	local def = Catalog.Items[itemId]
+	if size and def.Stretch then
+		local axis = Shapes.longAxis(size)
+		local length = Shapes.stretched(def.Stretch, (size :: any)[axis])
+		part.Size = if axis == "X" then Vector3.new(length, 2, 2)
+			elseif axis == "Y" then Vector3.new(2, length, 2)
+			else Vector3.new(2, 2, length)
+	elseif size and kind == "block" then
 		part.Size = size
 	end
 	-- before the part exists on the vehicle, so a joint is built from the saved limits and friction

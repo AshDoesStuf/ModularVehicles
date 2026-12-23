@@ -277,6 +277,12 @@ function Garage.init()
 
 	listLayout(body)
 
+	local workshopButton = makeButton(body, "Teleport to workshop", ACTION, function()
+		Remotes.ToWorkshop:FireServer()
+		setOpen(false)
+	end)
+	workshopButton.LayoutOrder = 0
+
 	-- your vehicles
 	vehicleHeader = makeHeader(body, "YOUR VEHICLES", 1)
 	vehicleList = Instance.new("Frame")

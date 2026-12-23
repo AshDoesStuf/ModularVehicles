@@ -30,6 +30,8 @@ local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Vehicles")
 local Config = require(Shared.Config)
 local Grid = require(Shared.Grid)
+local Catalog = require(Shared.Catalog)
+local Shapes = require(Shared.Shapes)
 local GridState = require(script.Parent.GridState)
 local Remotes = require(Shared.Remotes)
 
@@ -112,9 +114,29 @@ local function stepOf(snap): number
 	return if snap.cell > 0 then snap.cell else FREE_STEP
 end
 
+-- The Stretch rules of an item whose length alone can change (the truss), else nil
+local function stretchOf(part: BasePart?): any
+	local def = part and Catalog.Items[part:GetAttribute("ItemId")]
+	return def and def.Stretch
+end
+
+local FACES = {
+	X = Faces.new(Enum.NormalId.Right, Enum.NormalId.Left),
+	Y = Faces.new(Enum.NormalId.Top, Enum.NormalId.Bottom),
+	Z = Faces.new(Enum.NormalId.Front, Enum.NormalId.Back),
+}
+local ALL_FACES = Faces.new(
+	Enum.NormalId.Right, Enum.NormalId.Left, Enum.NormalId.Top,
+	Enum.NormalId.Bottom, Enum.NormalId.Front, Enum.NormalId.Back
+)
+
 local function targetFor(distance: number): number
 	local build = Config.Build
 	local step = stepOf(GridState.snap())
+	local stretch = stretchOf(current)
+	if stretch then
+		return Shapes.stretched(stretch, dragStart + distance)
+	end
 	local grown = dragStart + math.round(distance / step) * step
 	return math.clamp(grown, build.MinBlockSize, build.MaxBlockSize)
 end
@@ -134,10 +156,13 @@ local function applyVisibility()
 	local vehicle = myVehicle()
 	local canResize = current ~= nil
 		and vehicle ~= nil
-		and current:GetAttribute("Kind") == "block"
+		and (current:GetAttribute("Kind") == "block" or stretchOf(current) ~= nil)
 		and Grid.isAligned(vehicle.PrimaryPart.CFrame, current.CFrame)
 	if handles then
 		handles.Visible = canResize and mode == "resize"
+		if current then
+			handles.Faces = if stretchOf(current) then FACES[Shapes.longAxis(current.Size)] else ALL_FACES
+		end
 	end
 	if arcs then
 		arcs.Visible = current ~= nil and mode == "rotate"

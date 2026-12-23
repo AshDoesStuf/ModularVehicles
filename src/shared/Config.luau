@@ -123,7 +123,7 @@ Config.Sprint = {
 
 Config.Build = {
     ReachDistance = 120, -- max distance from the player's character to a placement (server-checked)
-    MaxPartsPerVehicle = 200, -- blocks + modules (the core and seat don't count)
+    MaxPartsPerVehicle = 1000, -- blocks + modules (the core and seat don't count)
     Density = 0.7, -- every part uses this density so vehicle mass is predictable
     AngleSteps = {5, 15, 30, 45, 90}, -- degrees the Edit tool's rotate snapping cycles through (the server only accepts multiples of the first)
     AngleDefault = 15,

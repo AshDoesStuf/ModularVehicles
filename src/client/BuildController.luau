@@ -33,6 +33,7 @@ local Markers = require(script.Parent.Markers)
 local PartInfo = require(script.Parent.PartInfo)
 local PropertiesPanel = require(script.Parent.PropertiesPanel)
 local RemoveTool = require(script.Parent.RemoveTool)
+local BoxSelect = require(script.Parent.BoxSelect)
 local VehicleDrag = require(script.Parent.VehicleDrag)
 local ZoneOutline = require(script.Parent.ZoneOutline)
 
@@ -58,11 +59,20 @@ local toolKeys = { -- the tool each state remembers
 	props = "props",
 }
 local noticeUntil = 0
+local paintSelect -- the Paint tool's click / box picker (see BoxSelect), made in init
 local lastItem = "item:block" -- what the Remove key goes back to
 -- the active vehicle is out of the zone and the player pressed Build: they are starting another
 local startingFresh = false
 local insideZone = true -- was the character in their own build zone on the last frame
 local menuHidden = false -- the builder was closed by walking out of the zone
+
+-- What the Paint tool may pick: blocks and shapes, and a core that is a block
+local function paintable(vehicle: Model, part: BasePart): BasePart?
+	local def = if part:GetAttribute("Kind") == "body"
+		then Catalog.bodyDef(vehicle:GetAttribute("BodyId"))
+		else Catalog.Items[part:GetAttribute("ItemId")]
+	return if def and (def.Module == "block" or def.Module == "shape") then part else nil
+end
 
 local function parseTool(key: string)
 	local kind, value = string.match(key, "^(%w+):?(.*)$")
@@ -72,6 +82,8 @@ local function parseTool(key: string)
 		return { kind = "flag", flag = value }
 	elseif kind == "channel" then
 		return { kind = "channel", channel = tonumber(value) or 1 }
+	elseif kind == "paint" then
+		return { kind = "paint" }
 	elseif kind == "move" then
 		return { kind = "move" }
 	elseif kind == "edit" then
@@ -264,6 +276,18 @@ local function updateGhosts(vehicle: Model)
 		return
 	end
 
+	if tool.kind == "paint" then
+		Ghost.hideFrom(1)
+		paintSelect:update(vehicle, aim, mirrorArg())
+		local count = paintSelect:count()
+		setStatus(
+			if count
+				then `Release to paint {count} block{if count == 1 then "" else "s"} {Materials.Items[material].Name}   [right-click] cancel`
+				else `Click a block, or drag a box, to make it {Materials.Items[material].Name}`
+		)
+		return
+	end
+
 	if tool.kind == "channel" then
 		Ghost.hideFrom(1)
 		setStatus(`Click a hinge, motor or piston to put it in group {tool.channel}`)
@@ -272,10 +296,11 @@ local function updateGhosts(vehicle: Model)
 
 	if tool.kind == "props" then
 		Ghost.hideFrom(1)
+		Inspector.update(vehicle, aim)
 		setStatus(
-			if Inspector.selected()
-				then "Change its settings in the panel on the right, or click another part"
-				else "Click a module to see its settings"
+			if #Inspector.selected() > 0
+				then "Change settings on the right   [Shift] add to the selection"
+				else "Click a part, or drag a box over several"
 		)
 		return
 	end
@@ -355,7 +380,10 @@ local function currentHints()
 	end
 
 	if state == "build" then
-		if tool.kind == "remove" then
+		if tool.kind == "paint" then
+			add("LMB", "Paint (drag for a box)")
+			add(keys.Remove, "Remove")
+		elseif tool.kind == "remove" then
 			add("LMB", "Remove (drag for a box)")
 			add(keys.Remove, "Back to placing")
 		else
@@ -378,7 +406,8 @@ local function currentHints()
 		add("LMB", if tool.kind == "channel" then `Put in group {tool.channel}` else "Set group")
 		addMirror()
 	elseif state == "props" then
-		add("LMB", "Select part")
+		add("LMB", "Select (drag for a box)")
+		add(Enum.KeyCode.LeftShift, "Hold: add to selection")
 		addMirror()
 	elseif state == "move" then
 		add("LMB", "Drag vehicle")
@@ -453,6 +482,9 @@ local function onFrame()
 	end
 	if not building or tool.kind ~= "move" then
 		VehicleDrag.clear()
+	end
+	if not building or tool.kind ~= "paint" then
+		paintSelect:cancel()
 	end
 	if not building or tool.kind ~= "props" then
 		Inspector.clear()
@@ -546,14 +578,15 @@ local function onClick()
 		return
 	end
 
-	if tool.kind == "props" then
+	if tool.kind == "props" or tool.kind == "paint" then
 		local picked = aim(vehicle)
-		if picked and (picked.Instance:GetAttribute("Uid") or 0) > 1 then -- any placed part, not the core or seat
-			Inspector.select(picked.Instance)
+		local part = if picked then picked.Instance :: BasePart else nil
+		if tool.kind == "props" then
+			Inspector.begin(vehicle, part)
 		else
-			Inspector.clear()
+			paintSelect:begin(vehicle, part)
 		end
-		return
+		return -- what was picked is decided when the button is let go
 	end
 
 	if tool.kind == "remove" then
@@ -584,6 +617,13 @@ end
 local function onRelease()
 	VehicleDrag.endDrag()
 	EditTool.endDrag()
+	Inspector.finish(
+		UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) or UserInputService:IsKeyDown(Enum.KeyCode.RightShift)
+	)
+	local painted = paintSelect:finish()
+	if painted and #painted > 0 then
+		Remotes.SetMaterial:FireServer(painted, material, mirrorArg())
+	end
 	if RemoveTool.finish() ~= "click" then
 		return
 	end
@@ -614,6 +654,14 @@ local function pickPart(vehicle: Model)
 		local link = part:FindFirstChild("Base")
 		part = link and link:IsA("ObjectValue") and link.Value
 	end
+	local picked = part and part:GetAttribute("MaterialId")
+	if tool.kind == "paint" then
+		if picked and Materials.Items[picked] then
+			material = picked
+			ui:setMaterial(picked)
+		end
+		return
+	end
 	local id = part and part:GetAttribute("ItemId")
 	if not part or not id or not Catalog.Items[id] then
 		return
@@ -621,7 +669,6 @@ local function pickPart(vehicle: Model)
 	setState("build")
 	setTool("item:" .. id)
 	turns = 0
-	local picked = part:GetAttribute("MaterialId")
 	if picked and Materials.Items[picked] then
 		material = picked
 		ui:setMaterial(picked)
@@ -804,6 +851,7 @@ function BuildController.init()
 	EditTool.init(ui.gui, mirrorArg)
 	RemoveTool.init(ui.gui, mirrorArg)
 	Inspector.init(ui.gui, mirrorArg)
+	paintSelect = BoxSelect.new(ui.gui, Color3.fromRGB(80, 200, 230), paintable)
 	PropertiesPanel.init({
 		onSet = Inspector.set,
 		onNudge = Inspector.nudge,
@@ -831,6 +879,8 @@ function BuildController.init()
 			onClick()
 		elseif input.UserInputType == Enum.UserInputType.MouseButton2 then
 			RemoveTool.cancel()
+			Inspector.cancel()
+			paintSelect:cancel()
 			if tool.kind ~= "remove" then
 				rightPress = { time = os.clock(), look = workspace.CurrentCamera.CFrame.LookVector }
 			end

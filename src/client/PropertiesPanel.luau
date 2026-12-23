@@ -1,15 +1,15 @@
 --[[
 	PropertiesPanel
-	The panel on the right of the Properties tab: the selected module's name and one row per setting (see
+	The panel on the right of the Properties tab: what is selected and one row per setting (see
 	shared/Properties). A number row is a text box with - / + beside it; an on / off row is one button. Pure
 	view: Inspector owns the selection and sends the changes, and the values shown are read straight from
 	the part's attributes every frame, so they follow whatever the server has.
 
 	  PropertiesPanel.init({
-	    onSet = fn(part, name, value), onNudge = fn(part, spec, direction),
-	    onToggle = fn(part, spec), onReset = fn(part),
+	    onSet = fn(parts, name, value), onNudge = fn(parts, spec, direction),
+	    onToggle = fn(parts, spec), onReset = fn(parts),
 	  })
-	  PropertiesPanel.update(part)   -- every frame while the tab is open; part = the selected part, or nil
+	  PropertiesPanel.update(parts)  -- every frame while the tab is open; parts = the selection, maybe empty
 	  PropertiesPanel.hide()
 ]]
 
@@ -37,6 +37,7 @@ local EDIT_HOLD = 0.5 -- seconds a typed value stays on screen while the server'
 
 type Row = {
 	spec: Properties.Spec,
+	parts: { BasePart }, -- the selected parts that have this setting
 	holder: Frame,
 	box: TextBox?, -- number rows
 	toggle: TextButton?, -- on / off rows
@@ -51,8 +52,8 @@ local helpLabel: TextLabel
 local resetButton: TextButton
 local programButton: TextButton -- only shown for a Computer
 local rows: { Row } = {}
-local shownPart: BasePart? = nil -- whose rows are on screen
-local shownCount = -1 -- how many rows that is (-1: nothing built yet)
+local shownParts: { BasePart } = {} -- whose rows are on screen
+local shownSignature: string? = nil -- the selection and its rows (nil: nothing built yet)
 
 function PropertiesPanel.init(newHandlers)
 	handlers = newHandlers
@@ -122,8 +123,8 @@ local function build()
 	programButton.LayoutOrder = 800
 	programButton.Size = UDim2.new(1, 0, 0, ROW_HEIGHT)
 	programButton.Activated:Connect(function()
-		if shownPart then
-			ProgramEditor.open(shownPart)
+		if #shownParts == 1 then
+			ProgramEditor.open(shownParts[1])
 		end
 	end)
 
@@ -131,8 +132,8 @@ local function build()
 	resetButton.LayoutOrder = 900
 	resetButton.Size = UDim2.new(1, 0, 0, ROW_HEIGHT)
 	resetButton.Activated:Connect(function()
-		if handlers and shownPart then
-			handlers.onReset(shownPart)
+		if handlers and #shownParts > 0 then
+			handlers.onReset(shownParts)
 		end
 	end)
 end
@@ -149,7 +150,7 @@ local function format(spec: Properties.Spec, value: any): string
 	return tostring(math.round(value * 1000) / 1000)
 end
 
-local function addRow(part: BasePart, spec: Properties.Spec, order: number)
+local function addRow(parts: { BasePart }, spec: Properties.Spec, order: number)
 	local holder = Instance.new("Frame")
 	holder.LayoutOrder = order
 	holder.Size = UDim2.new(1, 0, 0, ROW_HEIGHT)
@@ -167,7 +168,7 @@ local function addRow(part: BasePart, spec: Properties.Spec, order: number)
 	label.Text = if spec.unit then `{spec.label} ({spec.unit})` else spec.label
 	label.Parent = holder
 
-	local row: Row = { spec = spec, holder = holder, holdUntil = 0 }
+	local row: Row = { spec = spec, parts = parts, holder = holder, holdUntil = 0 }
 
 	if spec.type == "boolean" then
 		local toggle = button(holder, "")
@@ -175,7 +176,7 @@ local function addRow(part: BasePart, spec: Properties.Spec, order: number)
 		toggle.Position = UDim2.fromScale(1, 0)
 		toggle.Size = UDim2.new(0.5, -4, 1, 0)
 		toggle.Activated:Connect(function()
-			handlers.onToggle(part, spec)
+			handlers.onToggle(parts, spec)
 		end)
 		row.toggle = toggle
 	else
@@ -183,7 +184,7 @@ local function addRow(part: BasePart, spec: Properties.Spec, order: number)
 		minus.Position = UDim2.new(0.5, 0, 0, 0)
 		minus.Size = UDim2.new(0, BUTTON_WIDTH, 1, 0)
 		minus.Activated:Connect(function()
-			handlers.onNudge(part, spec, -1)
+			handlers.onNudge(parts, spec, -1)
 		end)
 
 		local plus = button(holder, "+")
@@ -191,7 +192,7 @@ local function addRow(part: BasePart, spec: Properties.Spec, order: number)
 		plus.Position = UDim2.fromScale(1, 0)
 		plus.Size = UDim2.new(0, BUTTON_WIDTH, 1, 0)
 		plus.Activated:Connect(function()
-			handlers.onNudge(part, spec, 1)
+			handlers.onNudge(parts, spec, 1)
 		end)
 
 		local box = Instance.new("TextBox")
@@ -211,7 +212,7 @@ local function addRow(part: BasePart, spec: Properties.Spec, order: number)
 			local typed = tonumber(box.Text)
 			if typed ~= nil then
 				row.holdUntil = os.clock() + EDIT_HOLD
-				handlers.onSet(part, spec.name, typed)
+				handlers.onSet(parts, spec.name, typed)
 			end
 		end)
 		row.box = box
@@ -219,66 +220,114 @@ local function addRow(part: BasePart, spec: Properties.Spec, order: number)
 	table.insert(rows, row)
 end
 
--- Starts the panel over for another part (or for none)
-local function rebuild(part: BasePart?, specs: { Properties.Spec })
+type Entry = { spec: Properties.Spec, parts: { BasePart } }
+
+-- Every setting any selected part has. Settings that share a name but not a unit (a hinge's speed and
+-- a piston's) get separate rows.
+local function collect(parts: { BasePart }): { Entry }
+	local entries: { Entry } = {}
+	local byKey: { [string]: Entry } = {}
+	for _, part in parts do
+		for _, spec in Properties.forPart(part) do
+			local key = `{spec.name}|{spec.label}|{spec.unit or ""}`
+			local entry = byKey[key]
+			if not entry then
+				entry = { spec = spec, parts = {} }
+				byKey[key] = entry
+				table.insert(entries, entry)
+			end
+			table.insert(entry.parts, part)
+		end
+	end
+	return entries
+end
+
+local function nameOf(part: BasePart): string
+	local def = Catalog.Items[part:GetAttribute("ItemId")]
+	return if def then def.Name else part.Name
+end
+
+-- Starts the panel over for another selection
+local function rebuild(parts: { BasePart }, entries: { Entry })
 	for _, row in rows do
 		row.holder:Destroy()
 	end
 	rows = {}
-	shownPart = part
-	shownCount = #specs
+	shownParts = table.clone(parts)
 
-	if not part then
+	if #parts == 0 then
 		nameLabel.Text = "Nothing selected"
-		helpLabel.Text = "Click a block or module on your vehicle to see its settings and change them."
+		helpLabel.Text = "Click a part, or drag a box over several. Shift adds to the selection."
 	else
-		local def = Catalog.Items[part:GetAttribute("ItemId")]
-		nameLabel.Text = if def then def.Name else part.Name
-		helpLabel.Text = if #specs == 0
-			then "This part has nothing to adjust."
-			else "Type a value or use - / +. Mirror (M) copies a change to this part's twin."
-		for index, spec in specs do
-			addRow(part, spec, 10 + index)
+		nameLabel.Text = if #parts == 1 then nameOf(parts[1]) else `{#parts} parts selected`
+		helpLabel.Text = if #entries == 0
+			then "Nothing to adjust here."
+			elseif #parts == 1 then "Type a value or use - / +. Mirror (M) copies a change to this part's twin."
+			else "A change only applies to the selected parts that have that setting (count shown)."
+		for index, entry in entries do
+			local spec = entry.spec
+			if #parts > 1 then
+				spec = table.clone(spec)
+				spec.label = `{spec.label} [{#entry.parts}]`
+			end
+			addRow(entry.parts, spec, 10 + index)
 		end
 	end
-	resetButton.Visible = #specs > 0
-	programButton.Visible = part ~= nil and part:GetAttribute("Kind") == "computer"
+	resetButton.Visible = #entries > 0
+	programButton.Visible = #parts == 1 and parts[1]:GetAttribute("Kind") == "computer"
 end
 
--- Shows the part's current values (a box being typed into is left alone)
-local function refresh(part: BasePart)
+-- Shows the current values (a box being typed into is left alone)
+local function refresh()
 	for _, row in rows do
-		local value = Properties.valueOf(part, row.spec)
+		local value, mixed = nil, false
+		for index, part in row.parts do
+			local own = Properties.valueOf(part, row.spec)
+			if index == 1 then
+				value = own
+			elseif own ~= value then
+				mixed = true
+			end
+		end
 		if row.toggle then
-			local on = value == true
-			row.toggle.Text = if on then "ON" else "OFF"
+			local on = not mixed and value == true
+			row.toggle.Text = if mixed then "MIXED" elseif on then "ON" else "OFF"
 			row.toggle.BackgroundColor3 = if on then SELECTED else NORMAL
 		elseif row.box and not row.box:IsFocused() and os.clock() >= row.holdUntil then
-			local text = format(row.spec, value)
+			local text = if mixed then "mixed" else format(row.spec, value)
 			if row.box.Text ~= text then
 				row.box.Text = text
 			end
 			-- a joint's group number is drawn in that group's colour, like its tag over the part
-			local tint = if row.spec.channel and typeof(value) == "number" then Config.Channels.Colors[value] else nil
+			local tint = if not mixed and row.spec.channel and typeof(value) == "number"
+				then Config.Channels.Colors[value]
+				else nil
 			row.box.TextColor3 = tint or Color3.new(1, 1, 1)
 		end
 	end
 end
 
-function PropertiesPanel.update(part: BasePart?)
+function PropertiesPanel.update(parts: { BasePart })
 	if not gui then
 		build()
 	end
 	local screen = gui :: ScreenGui
 	screen.Enabled = true
 
-	local specs = if part then Properties.forPart(part) else {}
-	if part ~= shownPart or #specs ~= shownCount then
-		rebuild(part, specs)
+	local entries = collect(parts)
+	local marks = {}
+	for _, part in parts do
+		table.insert(marks, tostring(part:GetAttribute("Uid")))
 	end
-	if part then
-		refresh(part)
+	for _, entry in entries do
+		table.insert(marks, `{entry.spec.name}:{#entry.parts}`)
 	end
+	local signature = table.concat(marks, ",")
+	if signature ~= shownSignature or parts[1] ~= shownParts[1] then
+		shownSignature = signature
+		rebuild(parts, entries)
+	end
+	refresh()
 	ProgramEditor.check()
 end
 
@@ -288,8 +337,8 @@ function PropertiesPanel.hide()
 		gui.Enabled = false
 	end
 	-- forget what was on screen, so the panel starts clean the next time
-	shownPart = nil
-	shownCount = -1
+	shownParts = {}
+	shownSignature = nil
 end
 
 return PropertiesPanel

@@ -17,9 +17,10 @@ local NAMES = {
 	"EditBlock", -- client -> server ("resize"|"rotate"|"scale"|"move"|"dragto", part, mirror, a, b, c)
 	"SetDrivetrain", -- client -> server (mode)
 	"ToggleFlag", -- client -> server (wheel, "Driven" | "Steers", mirror)
+	"SetMaterial", -- client -> server (blocks and shapes, materialId, mirror) repaints it
 	"SetChannel", -- client -> server (joint, channel, mirror) puts a hinge / motor / piston on a group
-	"SetProperty", -- client -> server (part, name, value, mirror) changes one setting of a module (see Properties)
-	"ResetProperties", -- client -> server (part, mirror) puts every setting of a module back to its Catalog value
+	"SetProperty", -- client -> server (parts, name, value or one per part, mirror) changes a setting (see Properties)
+	"ResetProperties", -- client -> server (parts, mirror) puts every setting of a module back to its Catalog value
 	"SetProgram", -- client -> server (computer, source) stores a Computer module's program (build mode only)
 	"SetBuilding", -- client -> server (bool) anchors the vehicle while building
 	"TransformVehicle", -- client -> server ("to", Vector3) | ("rotate", degrees) | ("lift", studs)
@@ -38,6 +39,7 @@ local NAMES = {
 	"DeleteBlueprint", -- client -> server (name)
 	"StartRemote", -- client -> server (vehicleId?) drive a vehicle without sitting in it
 	"StopRemote", -- client -> server
+	"ToWorkshop", -- client -> server () teleports the player to their build zone
 	"CrewInput", -- client -> server ({ thrusters, hinge, hitch }) what a co-op seat's sitter is pressing
 	"CrewRelay", -- server -> client (seat, input) the same, passed on to the vehicle's owner (see server/CrewRelay)
 	"RequestKeybinds", -- client -> server, once, to get the saved thruster keys (see server/KeybindStore)

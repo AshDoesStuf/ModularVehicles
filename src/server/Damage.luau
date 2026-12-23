@@ -41,6 +41,7 @@ local Shared = ReplicatedStorage:WaitForChild("Vehicles")
 local Config = require(Shared.Config)
 local Drivetrain = require(Shared.Drivetrain)
 local Materials = require(Shared.Materials)
+local Catalog = require(Shared.Catalog)
 
 local Assembly = require(script.Parent.Assembly)
 local Hinges = require(script.Parent.Hinges)
@@ -95,7 +96,9 @@ local function isDamageable(part: Instance): boolean
 end
 
 local function materialToughness(part: BasePart): number
-	return Materials.Items[Materials.sanitize(part:GetAttribute("MaterialId"))].Toughness
+	local item = Catalog.Items[part:GetAttribute("ItemId")] -- a truss is weaker than solid material
+	local toughness = Materials.Items[Materials.sanitize(part:GetAttribute("MaterialId"))].Toughness
+	return toughness * (item and item.Toughness or 1)
 end
 
 local function maxHealthOf(part: BasePart): number

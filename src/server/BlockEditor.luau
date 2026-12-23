@@ -167,6 +167,14 @@ function BlockEditor.resize(
 	end
 	local centre, size = Grid.measure(vehicle.PrimaryPart.CFrame, part)
 	local extent = snapExtent(target, (snap or Grid.default()).cell)
+	local def = Catalog.Items[part:GetAttribute("ItemId")]
+	if def and def.Stretch then
+		-- only the long way: the 2 x 2 cross-section is fixed (the shortest length is still longer than 2)
+		if size[axis] <= 2.5 then
+			return false, "Only its length can change"
+		end
+		extent = Shapes.stretched(def.Stretch, target)
+	end
 	local change = extent - size[axis]
 	if math.abs(change) < 1e-3 then
 		return true
@@ -231,6 +239,9 @@ function BlockEditor.rotate(vehicle: Model, part: BasePart, axis: string, degree
 	local group = Assembly.heldBy(vehicle, part)
 	table.insert(group, 1, part)
 	local def = if part:GetAttribute("Kind") == "shape" then Catalog.Items[part:GetAttribute("ItemId")] else nil
+	if def and def.Stretch then
+		def = nil -- a plain box, and no longer the Catalog's size once stretched
+	end
 	-- how far the part, turned like `rotation`, really goes from its centre along a core axis
 	local function reachOf(rotation: CFrame, along: string, sign: number): number
 		local relative = core:ToObjectSpace(rotation)

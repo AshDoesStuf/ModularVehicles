@@ -59,7 +59,7 @@ function JointPreview.draw(part: BasePart, itemId: string, parent: Instance, wit
 	if not joint then
 		return list
 	end
-	local pivot = head.Offset.Position
+	local pivot = head.Pivot or head.Offset.Position
 	local axis = if joint.Axis == "Y" then Vector3.yAxis else Vector3.xAxis
 
 	if withHead then
@@ -84,7 +84,20 @@ function JointPreview.draw(part: BasePart, itemId: string, parent: Instance, wit
 		return part:GetAttribute(name) or attributes[name] or default
 	end
 
-	if joint.Type == "Hinge" then
+	if def.Module == "door" then
+		if joint.Type == "Hinge" then
+			local open = value("OpenAngle", 100)
+			local arm = head.Offset.Position - pivot
+			arm = Vector3.new(arm.X, 0, arm.Z) * 2
+			for i = 0, 12 do
+				dot(pivot + CFrame.fromAxisAngle(axis, math.rad(open * i / 12)) * arm, PATH_COLOR, 0.14)
+			end
+		else
+			local to = pivot + axis * value("OpenTravel", 4)
+			line(pivot, to, PATH_COLOR)
+			dot(to, PATH_COLOR, 0.25)
+		end
+	elseif joint.Type == "Hinge" then
 		line(pivot - axis * 1.6, pivot + axis * 1.6, AXIS_COLOR)
 		-- the arc a point sticking out of the head sweeps through (a full ring for a motor)
 		local motor = joint.Actuator == "Motor"

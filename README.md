@@ -24,6 +24,7 @@ Rojo maps `src/shared` -> `ReplicatedStorage.Vehicles`, `src/server` -> `ServerS
 | G            | **Build mode:** cycle the part you are about to place through every way round (blocks can stand on end) |
 | X            | **Build mode:** Remove tool; X again goes back to the part you were placing |
 | Drag         | **Build mode, Remove tool:** draw a box; everything inside is removed when you let go (right-click cancels) |
+| (button)     | **Build mode:** **Paint placed blocks**, then click a block or shape (or drag a box over several) to give it the material picked above it. Follows Mirror; V picks up a part's material |
 | V            | **Build mode:** pick the part under the cursor (and its material) to place more of it |
 | M            | **Build mode:** mirror on / off. Placing, removing, editing and the wheel flags all follow it |
 | Shift + M    | **Build mode:** switch the mirror plane: left / right, front / back, up / down, 4-way |
@@ -48,7 +49,7 @@ Rojo maps `src/shared` -> `ReplicatedStorage.Vehicles`, `src/server` -> `ServerS
 | M            | **Driving:** group mode on / off. On: only the selected group moves (with R / T) |
 | [ / ]        | **Driving, group mode:** select the previous / next group |
 | 5            | **Build mode:** Groups tab. Pick a group number, then click hinges, motors and pistons to put them in it |
-| 6            | **Build mode:** Properties tab. Click a module, then view and change its settings in the panel on the right |
+| 6            | **Build mode:** Properties tab. Click a part or drag a box over several (Shift adds), then change settings in the panel on the right. A setting only applies to the parts that have it |
 | Y            | Flip the vehicle upright                                            |
 | ,            | Open / close the Settings menu (the button next to Garage)          |
 | (all keys)   | Driving and build keys can be changed in Settings; this table shows the defaults |
@@ -77,6 +78,8 @@ opens it from outside. A vehicle in build mode stays in build mode while you are
 
 Press **U** (or the Garage button, top right) to open the Garage.
 
+- **Teleport to workshop.** The button at the top of the Garage puts you back in your build zone, getting you out
+of your seat first. Only you move; your vehicle stays where it is.
 - **Several vehicles.** You can have `Config.Vehicles.MaxPerPlayer` (5) vehicles at once. One is the
   *active* one: the build tools, F, Y and Destroy all work on it. Click a vehicle in the Garage to make
   it active. The core buttons in the build palette still replace the active vehicle.
@@ -126,6 +129,7 @@ The **Material** button above the Blocks list picks what the next blocks and slo
 | RC Receiver | Lets you drive the vehicle without sitting in it (`P`, or the Garage's RC button). Remote control is a module: no receiver, no remote. It works with or without a driver seat, so a vehicle can have both. `Range` (studs, 0 = no limit) is how far away you can stand; several receivers use the longest. |
 | Camera | Looks out of the face it is mounted on (front face = forward view, back face = rear view). `Home` while driving cycles through your cameras and the normal view, from the seat or by remote control. `FieldOfView` is editable. |
 | Steering Servo          | Wider steering angle (even at speed) and faster response. Stacks.                                                                                                                                |
+| Swing Door / Sliding Door | A small base with a door panel on it. Walk up and press **E** to open or close it; it stays that way after you get out, and building closes it. **Open angle** / **Slide distance** and **Owner only** are in Properties. You can build onto the panel. |
 | Tow Hitch               | A towing ball on a neck, pointing out of the face it is mounted on (back of a car, front of a trailer). Press **K** while driving: the nearest free hitch of your *other* vehicles is coupled to yours, and K again lets go. By default (the hitch's **Rope** property) it ties a slack rope: it reaches `Config.Hitch.RopeRange` (30 studs), needs no lining up, only pulls when tight (the **Slack** property adds length) and adds no stiffness, so a copter can hover with a car hanging from it. Untick Rope for a rigid drawbar and ball joint within `Config.Hitch.Range` (8 studs, balls must line up); the trailer then swings up to `SwingAngle` (80 degrees) and rolls up to `TwistLimit`, but the bar is stiff and acts as a lever on the tow vehicle. A trailer still in build mode is let go of its anchor when coupled. Entering build mode, flipping upright (Y) or removing a hitch releases it. A hitch can be fitted at both ends of a trailer to tow a chain. |
 | Stabilizer              | A weightless gyro for any vehicle: pulls it level (toward the horizon in the air, toward the ground under the wheels when driving, so it doesn't fight slopes) and damps its spin. Keys you hold take their axis back: Z / X for pitch, A / D for roll in the air, Q / E or steering for yaw. Eases off to half strength with every wheel down. `Strength` and `Damping` are editable in the Properties tab. Several add up, up to `Config.Stabilizer`. |
 

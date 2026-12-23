@@ -166,6 +166,11 @@ local BY_KIND: { [string]: { Spec } } = {
 		flag("Rope", "Rope (off = rigid bar)"),
 		number("Slack", "Rope slack", 0, 10, 0.5, "studs"),
 	},
+	door = { -- only the settings the part has are shown: a swing door has no OpenTravel
+		number("OpenAngle", "Open angle", -150, 150, 5, "deg"),
+		number("OpenTravel", "Slide distance", -8, 8, 0.5, "studs"),
+		{ name = "OwnerOnly", label = "Owner only", type = "boolean" },
+	},
 	hinge = {
 		GROUP,
 		MIN_ANGLE,

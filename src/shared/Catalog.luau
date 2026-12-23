@@ -130,6 +130,22 @@ local blocks = {
 		Size = Vector3.new(8, 1, 8),
 		Color = Color3.fromRGB(170, 120, 100),
 	},
+	-- an open lattice: much lighter than a solid block of the same size, but weaker. A "shape" with no
+	-- slopes (a TrussPart is always 2 x 2 across, so only its length can change)
+	truss = {
+		Module = "shape",
+		Name = "Truss",
+		Mirrorable = true,
+		Class = "TrussPart",
+		NoBrace = true,
+		Size = Vector3.new(2, 2, 8),
+		Slopes = {},
+		-- the Edit tool can change its length only, in Step studs
+		Stretch = { Min = 4, Max = 32, Step = 2 },
+		Density = 0.35, -- times the material's
+		Toughness = 0.7,
+		Color = Color3.fromRGB(150, 156, 168),
+	},
 	-- sloped pieces (see Shapes). They come in fixed sizes: G turns them, the Edit tool only moves them
 	wedge = {
 		Module = "shape",
@@ -596,6 +612,39 @@ local modules = {
 		Head = BLOCK_HEAD,
 		Joint = { Type = "Prismatic", Actuator = "Spring", Axis = "Y" },
 	},
+	-- Doors: the panel is the joint's head. Players open it with a prompt (see server/Doors).
+	door = {
+		Module = "door",
+		Name = "Swing Door",
+		Size = Vector3.new(1, 0.5, 1),
+		Axis = "Y",
+		Color = Color3.fromRGB(70, 74, 86),
+		Material = Enum.Material.Metal,
+		Attributes = { OpenAngle = 100, OwnerOnly = false },
+		-- the panel stands on the base and turns about its edge (Pivot), not its middle
+		Head = {
+			Size = Vector3.new(4, 6, 0.5),
+			Offset = CFrame.new(1.5, 3.25, 0),
+			Pivot = Vector3.new(-0.5, 3.25, 0),
+			Color = Color3.fromRGB(150, 110, 75),
+		},
+		Joint = { Type = "Hinge", Actuator = "Servo", Axis = "Y" },
+	},
+	sliding_door = {
+		Module = "door",
+		Name = "Sliding Door",
+		Size = Vector3.new(1, 0.5, 1),
+		Axis = "Y",
+		Color = Color3.fromRGB(70, 74, 86),
+		Material = Enum.Material.Metal,
+		Attributes = { OpenTravel = 4, OwnerOnly = false },
+		Head = {
+			Size = Vector3.new(4, 6, 0.5),
+			Offset = CFrame.new(0, 3.25, 0),
+			Color = Color3.fromRGB(150, 156, 168),
+		},
+		Joint = { Type = "Prismatic", Actuator = "Servo", Axis = "X" },
+	},
 	driver_seat = {
 		Module = "seat",
 		Name = "Driver Seat", -- the part is named "DriverSeat", which is what the rest of the game looks for
@@ -789,7 +838,7 @@ local modules = {
 -- Order shown in the build palette
 local blockOrder = {
 	"block", "small_cube", "slab", "plate", "big_plate", "panel", "big_panel", "wall",
-	"rod", "beam", "long_beam", "post", "plank", "girder",
+	"rod", "beam", "long_beam", "post", "plank", "girder", "truss",
 	"wedge", "small_wedge", "big_wedge", "long_wedge", "low_wedge", "steep_wedge",
 	"corner_wedge", "small_corner", "long_corner", "inner_corner",
 	"wedge_beam", "long_wedge_beam", "quarter_round", "half_round",
@@ -802,6 +851,7 @@ local moduleOrder = {
 	"hinge", "motor", "pivot", "piston", "screw_piston", "slider",
 	"driver_seat", "passenger_seat", "rc_receiver", "camera", "hitch", "track", "hoverpad",
 	"bolt", "booster", "warhead", "respawner", "turntable", "cannon",
+	"door", "sliding_door",
 	"computer", "altimeter", "speed_sensor", "gyro_sensor", "gps", "range_finder", "radar",
 }
 

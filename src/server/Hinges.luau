@@ -39,6 +39,8 @@ local Shared = ReplicatedStorage:WaitForChild("Vehicles")
 local Catalog = require(Shared.Catalog)
 local Config = require(Shared.Config)
 
+local Doors = require(script.Parent.Doors)
+
 local Hinges = {}
 
 -- Does this catalog item come with a moving head?
@@ -224,7 +226,7 @@ function Hinges.create(vehicle: Model, base: BasePart, uid: number): BasePart
 	-- starts at rest. Constraints turn / slide along their attachments' X axis; for an "Y" joint
 	-- that axis is tipped to point out of the base.
 	local axisFrame = if joint.Axis == "Y" then CFrame.Angles(0, 0, math.pi / 2) else CFrame.new()
-	local pivot = CFrame.new(spec.Offset.Position) * axisFrame
+	local pivot = CFrame.new(spec.Pivot or spec.Offset.Position) * axisFrame
 
 	local baseAttachment = Instance.new("Attachment")
 	baseAttachment.Name = "JointBase"
@@ -258,6 +260,10 @@ function Hinges.create(vehicle: Model, base: BasePart, uid: number): BasePart
 		addSpring(base, head, spec, axisFrame)
 	end
 
+	if def.Module == "door" then
+		Doors.attach(vehicle, base, head)
+	end
+
 	head.Parent = vehicle
 	CollectionService:AddTag(head, Config.Tags.Module)
 	return head
@@ -289,6 +295,9 @@ function Hinges.refresh(base: BasePart)
 	elseif constraint:IsA("CylindricalConstraint") then
 		applyTravelLimits(constraint, base)
 	end
+	if def.Module == "door" then
+		Doors.apply(base)
+	end
 end
 
 -- Every head of the vehicle, parents before the heads built on them
@@ -314,6 +323,9 @@ function Hinges.freeze(vehicle: Model)
 			head.CFrame = base.CFrame * head:GetAttribute("Rest")
 		end
 		head.Anchored = true
+		if base and base:GetAttribute("Kind") == "door" then
+			Doors.setUsable(base, false)
+		end
 	end
 end
 
@@ -382,6 +394,10 @@ function Hinges.release(vehicle: Model)
 	tuneStruts(vehicle)
 	for _, head in heads(vehicle) do
 		head.Anchored = false
+		local base = Hinges.baseOf(head)
+		if base and base:GetAttribute("Kind") == "door" then
+			Doors.setUsable(base, true)
+		end
 	end
 end
 

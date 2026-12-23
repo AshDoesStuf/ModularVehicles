@@ -21,6 +21,7 @@ local Assembly = require(script.Parent.Assembly)
 local Blueprint = require(script.Parent.Blueprint)
 local BlueprintStore = require(script.Parent.BlueprintStore)
 local VehicleService = require(script.Parent.VehicleService)
+local ZoneService = require(script.Parent.ZoneService)
 
 local GarageService = {}
 
@@ -191,6 +192,17 @@ local function onStartRemote(player: Player, idArg: any)
 	end
 end
 
+local function onToWorkshop(player: Player)
+	if limited(player, "workshop", 2) then
+		return
+	end
+	VehicleService.stopRemote(player) -- you are leaving, so let go of anything you are driving by remote
+	local ok, reason = ZoneService.teleport(player)
+	if not ok then
+		notify(player, reason or "Can't teleport")
+	end
+end
+
 function GarageService.init()
 	Remotes.RequestVehicleList.OnServerEvent:Connect(pushState)
 	Remotes.SelectVehicle.OnServerEvent:Connect(onSelect)
@@ -198,6 +210,7 @@ function GarageService.init()
 	Remotes.SpawnBlueprint.OnServerEvent:Connect(onSpawnBlueprint)
 	Remotes.DeleteBlueprint.OnServerEvent:Connect(onDelete)
 	Remotes.StartRemote.OnServerEvent:Connect(onStartRemote)
+	Remotes.ToWorkshop.OnServerEvent:Connect(onToWorkshop)
 	Remotes.StopRemote.OnServerEvent:Connect(VehicleService.stopRemote)
 
 	VehicleService.onChanged(pushState)

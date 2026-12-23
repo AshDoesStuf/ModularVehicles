@@ -128,4 +128,13 @@ function Shapes.poses(def: any): { CFrame }
 	return list
 end
 
+-- For items with `Stretch`: the local axis the part is long along, and a length it is allowed to have
+function Shapes.longAxis(size: Vector3): string
+	return if size.X >= size.Y and size.X >= size.Z then "X" elseif size.Y >= size.Z then "Y" else "Z"
+end
+
+function Shapes.stretched(stretch: { Min: number, Max: number, Step: number }, length: number): number
+	return math.clamp(math.round(length / stretch.Step) * stretch.Step, stretch.Min, stretch.Max)
+end
+
 return Shapes

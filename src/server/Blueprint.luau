@@ -11,7 +11,7 @@
 	  uid     the part's Uid on the vehicle it was saved from
 	  group   0 for the main body, otherwise the Uid of the joint head whose arm the part is on
 	  cf      the part's CFrame relative to the core, as CFrame:GetComponents()
-	  size    only read back for blocks (the only parts that can be resized)
+	  size    only read back for blocks and stretchable items (the only parts that can be resized)
 	  attrs   the part's settings: every plain attribute except the ones the vehicle works out itself
 	  head    for a joint: the Uid of the head it was given, so the parts on its arm can find it again
 

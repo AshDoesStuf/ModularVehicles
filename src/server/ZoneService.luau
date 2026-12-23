@@ -68,6 +68,30 @@ local function moveToZone(player: Player, character: Model)
 	character:PivotTo(CFrame.new(position + Vector3.new(0, 4, 0)) * zone.CFrame.Rotation)
 end
 
+-- Puts the player back in their workshop. False, plus a reason to show them, when that can't be done.
+function ZoneService.teleport(player: Player): (boolean, string?)
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not Zones.owned(player.UserId) then
+		return false, "You don't have a workshop in this server"
+	end
+	if not character or not humanoid or humanoid.Health <= 0 then
+		return false, "You can't teleport right now"
+	end
+	local seat = humanoid.SeatPart
+	if seat then
+		-- get out first, or the seat's weld would bring the vehicle along
+		local weld = seat:FindFirstChild("SeatWeld")
+		if weld then
+			weld:Destroy()
+		end
+		humanoid.Sit = false
+		task.wait(0.1)
+	end
+	moveToZone(player, character)
+	return true
+end
+
 local function join(player: Player)
 	assign(player)
 	if Config.Zones.SpawnPlayers then

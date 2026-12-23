@@ -376,7 +376,9 @@ local function onEditBlock(player: Player, kind: any, target: any, mirror: any, 
 		return
 	end
 
-	if (kind == "resize" or kind == "scale") and part:GetAttribute("Kind") ~= "block" then
+	local item = Catalog.Items[part:GetAttribute("ItemId")]
+	local stretches = kind == "resize" and item ~= nil and item.Stretch ~= nil
+	if (kind == "resize" or kind == "scale") and part:GetAttribute("Kind") ~= "block" and not stretches then
 		notify(player, "Only blocks can be resized or scaled")
 		return
 	end
@@ -423,6 +425,45 @@ local function onToggleFlag(player: Player, target: any, flag: any, mirror: any)
 		for _, twin in Mirror.twins(vehicle, wheel, Mirror.normalize(mirror), true) do
 			twin.part:SetAttribute(flag, value)
 			twin.part:SetAttribute("Manual", true)
+		end
+	end
+end
+
+-- Changes what one block or shape is made of. False for anything else (modules have no material).
+local function repaint(vehicle: Model, part: BasePart, materialId: string): boolean
+	-- the core of a vehicle has no ItemId: its type is on the model
+	local def = if part:GetAttribute("Kind") == "body"
+		then Catalog.bodyDef(vehicle:GetAttribute("BodyId"))
+		else Catalog.Items[part:GetAttribute("ItemId")]
+	if not def or (def.Module ~= "block" and def.Module ~= "shape") then
+		return false
+	end
+
+	local old = Materials.Items[Materials.sanitize(part:GetAttribute("MaterialId"))]
+	Materials.apply(part, def, materialId)
+
+	-- health follows the new toughness, so a damaged part stays just as damaged
+	local ratio = Materials.Items[materialId].Toughness / old.Toughness
+	local health, max = part:GetAttribute("Health"), part:GetAttribute("MaxHealth")
+	if health and max then
+		part:SetAttribute("MaxHealth", max * ratio)
+		part:SetAttribute("Health", health * ratio)
+	end
+	return true
+end
+
+local function onSetMaterial(player: Player, list: any, materialArg: any, mirror: any)
+	local vehicle = buildingVehicle(player)
+	if not vehicle or typeof(list) ~= "table" then
+		return
+	end
+	local materialId = Materials.sanitize(materialArg)
+	for index = 1, math.min(#list, 1000) do
+		local part = ownPart(vehicle, list[index])
+		if part and repaint(vehicle, part, materialId) then
+			for _, twin in Mirror.twins(vehicle, part, Mirror.normalize(mirror), true) do
+				repaint(vehicle, twin.part, materialId)
+			end
 		end
 	end
 end
@@ -474,35 +515,54 @@ local function settingsTarget(player: Player, vehicle: Model, value: any): BaseP
 	return part
 end
 
--- Changes one setting of a module (see Properties), and of its mirror twins. `mirror` is false or a plane.
-local function onSetProperty(player: Player, target: any, name: any, value: any, mirror: any)
+local MAX_SELECTION = 1000
+
+-- The parts a request is about (a list, so a whole selection counts as one edit)
+local function settingsTargets(player: Player, vehicle: Model, list: any): { { part: BasePart, index: number } }
+	local targets = {}
+	if typeof(list) ~= "table" then
+		return targets
+	end
+	for index = 1, math.min(#list, MAX_SELECTION) do
+		local part = settingsTarget(player, vehicle, list[index])
+		if part then
+			table.insert(targets, { part = part, index = index })
+		end
+	end
+	return targets
+end
+
+-- Changes one setting on the given parts and their mirror twins. `value` is one value for all of them,
+-- or a list with one for each. A part without that setting is left alone.
+local function onSetProperty(player: Player, list: any, name: any, value: any, mirror: any)
 	local vehicle = buildingVehicle(player)
 	if not vehicle or editThrottled(player) then
 		return
 	end
-	local part = settingsTarget(player, vehicle, target)
-	if not part then
-		return
+	local failed
+	for _, target in settingsTargets(player, vehicle, list) do
+		local own = value
+		if typeof(value) == "table" then
+			own = value[target.index]
+		end
+		local ok, reason = PropertyEditor.set(vehicle, target.part, name, own, Mirror.normalize(mirror))
+		if not ok then
+			failed = reason or "Can't change that"
+		end
 	end
-	local ok, reason = PropertyEditor.set(vehicle, part, name, value, Mirror.normalize(mirror))
-	if not ok then
-		notify(player, reason or "Can't change that")
+	if failed then
+		notify(player, failed)
 	end
 end
 
--- Puts every setting of a module (and its mirror twins) back to what the Catalog says
-local function onResetProperties(player: Player, target: any, mirror: any)
+-- Puts every setting of the parts (and their mirror twins) back to what the Catalog says
+local function onResetProperties(player: Player, list: any, mirror: any)
 	local vehicle = buildingVehicle(player)
 	if not vehicle or editThrottled(player) then
 		return
 	end
-	local part = settingsTarget(player, vehicle, target)
-	if not part then
-		return
-	end
-	local ok, reason = PropertyEditor.reset(vehicle, part, Mirror.normalize(mirror))
-	if not ok then
-		notify(player, reason or "Can't reset that")
+	for _, target in settingsTargets(player, vehicle, list) do
+		PropertyEditor.reset(vehicle, target.part, Mirror.normalize(mirror))
 	end
 end
 
@@ -571,6 +631,7 @@ function BuildService.init()
 	Remotes.EditBlock.OnServerEvent:Connect(onEditBlock)
 	Remotes.SetDrivetrain.OnServerEvent:Connect(onSetDrivetrain)
 	Remotes.ToggleFlag.OnServerEvent:Connect(onToggleFlag)
+	Remotes.SetMaterial.OnServerEvent:Connect(onSetMaterial)
 	Remotes.SetChannel.OnServerEvent:Connect(onSetChannel)
 	Remotes.SetProperty.OnServerEvent:Connect(onSetProperty)
 	Remotes.ResetProperties.OnServerEvent:Connect(onResetProperties)

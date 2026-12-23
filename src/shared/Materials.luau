@@ -53,7 +53,7 @@ function Materials.apply(part: BasePart, itemDef: any, id: any)
 	-- a heavier friction / elasticity weight so ice and rubber feel like themselves on any ground
 	local weight = if key == "standard" then 1 else 2
 	part.CustomPhysicalProperties = PhysicalProperties.new(
-		Config.Build.Density * material.Density,
+		Config.Build.Density * material.Density * (itemDef.Density or 1),
 		material.Friction,
 		material.Elasticity,
 		weight,
