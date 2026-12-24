@@ -7,7 +7,8 @@
 Config.Tags = {
     Vehicle = "Vehicle",
     Module = "VehicleModule", -- every placed part, blocks included
-    Zone = "BuildZone" -- put this tag on a Part in Studio to make it a build zone (see shared/Zones)
+    Zone = "BuildZone", -- put this tag on a Part in Studio to make it a build zone (see shared/Zones)
+    Road = "road" -- put this tag on a part or model and tyres grip harder on it (Config.Tyre.RoadGrip)
 }
 
 Config.Zones = {
@@ -178,7 +179,7 @@ Config.Drive = {
     Friction = 1.4, -- tyre grip coefficient (traction limit = Friction * suspension load)
     DiffBias = 0.6, -- 0 = drive force split evenly between driven wheels, 1 = split by how loaded each is
     RollingResistance = 0.03, -- always-on drag (1/s)
-    CoastBrake = 0.08, -- extra drag when no throttle (1/s)
+    CoastBrake = 0.1, -- extra drag when no throttle (1/s)
     BrakeAccel = 45, -- braking deceleration (studs/s^2) when throttle opposes motion
     MaxSteerAngle = math.rad(32),
     MinSteerAngle = math.rad(7), -- steering angle at SteerFadeSpeed and above
@@ -196,7 +197,8 @@ Config.Tyre = {
     MaxLateralRate = 20, -- 1/s: stability cap on how hard sideways velocity can be cancelled per step
     LoadSensitivity = 0.15, -- grip per unit load falls as a wheel gets heavier (0 = off)
     SlideLoss = 0.1, -- fraction of grip lost once a tyre is fully sliding
-    AntiRoll = 0.5 -- anti-roll bar stiffness as a fraction of the spring stiffness (0 = off)
+    AntiRoll = 0.5, -- anti-roll bar stiffness as a fraction of the spring stiffness (0 = off)
+    RoadGrip = 1.3 -- grip multiplier on anything tagged Config.Tags.Road (1 = no bonus)
 }
 
 -- Joints (see server/Hinges): hinge, motor, pivot, piston, slider. Each is a fixed base plus a moving
@@ -386,7 +388,6 @@ Config.Effects = {
         Rotor = "rbxassetid://112802001887054", -- propellers and jets: a loop pitched by the throttle level
         Thruster = "rbxassetid://77246158727159", -- thrusters: a loop that gets louder the harder they fire
         Skid = "rbxassetid://88741859649592", -- tyres sliding: a loop that gets louder the more they slide
-        -- one-off sounds (files that ship with Roblox: swap in your own ids, or "" for none)
         Place = "rbxasset://sounds/woodplastic.mp3",
         -- Remove = "rbxasset://sounds/snap.mp3",
         Paint = "rbxasset://sounds/splat.mp3",

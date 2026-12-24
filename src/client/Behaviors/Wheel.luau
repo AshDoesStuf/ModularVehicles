@@ -32,6 +32,7 @@
 	is then only the sideways / drive / brake part. Anti-roll bars leave strut wheels alone.
 ]]
 
+local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Vehicles")
@@ -47,6 +48,18 @@ local DEFAULT_RADIUS = 1.6
 local CENTRE_BAND = 0.5 -- wheels this close to the centre line don't take part in anti-roll bars
 local MIN_ROLL = 0.2 -- an arm wheel whose axle is this close to pointing at the ground has no rolling direction (it only carries load)
 local MAX_JOINT_DEPTH = 8 -- how many joints up from a wheel to look for a strut
+
+-- Is this ground part, or any model / folder it sits in, tagged as road?
+local function onRoad(ground: Instance): boolean
+	local instance: Instance? = ground
+	while instance and instance ~= workspace do
+		if CollectionService:HasTag(instance, Config.Tags.Road) then
+			return true
+		end
+		instance = instance.Parent
+	end
+	return false
+end
 
 -- Is this wheel on an arm rather than on the main body?
 local function onArm(wheel: BasePart): boolean
@@ -383,7 +396,8 @@ function Wheel.step(ctx, wheel: BasePart, dt: number)
 
 	-- grip available: friction coefficient falls a little as the wheel gets heavier
 	local loadRatio = math.clamp((state.restLoad / math.max(load, 1)) ^ tyre.LoadSensitivity, 0.7, 1.4)
-	local limit = drive.Friction * (wheel:GetAttribute("Grip") or 1) * loadRatio * load * gripScale
+	local surfaceGrip = if onRoad(hit.Instance) then tyre.RoadGrip else 1
+	local limit = drive.Friction * (wheel:GetAttribute("Grip") or 1) * surfaceGrip * loadRatio * load * gripScale
 	if limit < 1e-3 then
 		force.Force = support
 		return
