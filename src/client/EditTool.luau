@@ -7,6 +7,10 @@
 	  EditTool.init(gui, getMirror)   gui = BuildUI's ScreenGui (handles live there); getMirror returns
 	                                  false, or the plane edits are mirrored across (see Mirror)
 	  EditTool.select(part) / .clear() / .selected()
+	  EditTool.add(parts, toggle)     add to the selection (toggle: a selected part is dropped instead).
+	                                  A selection of several parts can only be moved
+	  EditTool.grab(part)             true if `part` is selected; it becomes the one being dragged
+	  EditTool.count()                how many parts are selected
 	  EditTool.rotate(axis, degrees?) turn around a core axis ("X" | "Y" | "Z"), by one snap step if not given
 	  EditTool.angleStep() / .cycleAngleStep()  rotate snapping, in degrees
 	  EditTool.scale(factor)          2 or 0.5
@@ -46,6 +50,9 @@ local arcs: ArcHandles
 local mode = "resize" -- which block handles show: "resize" | "rotate"
 local outline: Highlight
 local current: BasePart? = nil
+local extras: { BasePart } = {} -- the rest of a multi-part selection
+local extraBoxes: { SelectionBox } = {}
+local boxFolder: Folder
 
 -- the drag in progress
 local dragAxis: string? = nil
@@ -153,6 +160,13 @@ local AXES = { "X", "Y", "Z" }
 
 -- Resize cubes only make sense on square blocks; rings work on any part. Only one set shows at a time
 local function applyVisibility()
+	if #extras > 0 then -- a selection only moves: no resize cubes or rings
+		if handles then
+			handles.Visible = false
+			arcs.Visible = false
+		end
+		return
+	end
 	local vehicle = myVehicle()
 	local canResize = current ~= nil
 		and vehicle ~= nil
@@ -194,8 +208,32 @@ local function sendArc()
 	end
 end
 
+-- One outline per extra selected part (the main one has the Highlight)
+local function showExtras()
+	for index, part in extras do
+		local box = extraBoxes[index]
+		if not box then
+			box = Instance.new("SelectionBox")
+			box.Color3 = Color3.fromRGB(70, 130, 220)
+			box.SurfaceColor3 = box.Color3
+			box.SurfaceTransparency = 0.8
+			box.LineThickness = 0.06
+			box.Parent = boxFolder
+			extraBoxes[index] = box
+		end
+		box.Adornee = part
+	end
+	for index = #extras + 1, #extraBoxes do
+		extraBoxes[index].Adornee = nil
+	end
+end
+
 function EditTool.init(gui: ScreenGui, mirrorGetter: () -> any)
 	getMirror = mirrorGetter
+
+	boxFolder = Instance.new("Folder")
+	boxFolder.Name = "EditSelection"
+	boxFolder.Parent = gui
 
 	outline = Instance.new("Highlight")
 	outline.Name = "EditOutline"
@@ -309,6 +347,8 @@ end
 
 function EditTool.select(part: BasePart)
 	current = part
+	table.clear(extras)
+	showExtras()
 	outline.Adornee = part
 	outline.Enabled = true
 	handles.Adornee = part
@@ -319,6 +359,8 @@ end
 
 function EditTool.clear()
 	current = nil
+	table.clear(extras)
+	showExtras()
 	dragAxis, arcAxis, bodyAxis = nil, nil, nil
 	hovering = false
 	if outline then
@@ -330,6 +372,63 @@ function EditTool.clear()
 		arcs.Visible = false
 		pivot.Parent = nil
 	end
+end
+
+-- Makes `part` the main one of the selection (outline, drag anchor), keeping the rest
+local function focus(part: BasePart)
+	current = part
+	outline.Adornee = part
+	outline.Enabled = true
+	handles.Adornee = part
+	dragAxis, arcAxis, bodyAxis = nil, nil, nil
+	placePivot()
+	showExtras()
+	applyVisibility()
+end
+
+function EditTool.add(parts: { BasePart }, toggle: boolean)
+	for _, part in parts do
+		local index = table.find(extras, part)
+		if not current then
+			focus(part)
+		elseif part == current then
+			if toggle then
+				local nextPart = table.remove(extras)
+				if nextPart then
+					focus(nextPart)
+				else
+					EditTool.clear()
+				end
+			end
+		elseif index then
+			if toggle then
+				table.remove(extras, index)
+			end
+		else
+			table.insert(extras, part)
+		end
+	end
+	showExtras()
+	if current then
+		applyVisibility()
+	end
+end
+
+function EditTool.grab(part: BasePart): boolean
+	if part == current then
+		return true
+	end
+	local index = table.find(extras, part)
+	if not index or not current then
+		return false
+	end
+	extras[index] = current
+	focus(part)
+	return true
+end
+
+function EditTool.count(): number
+	return if current then 1 + #extras else 0
 end
 
 function EditTool.setMode(newMode: string)
@@ -388,6 +487,14 @@ function EditTool.update()
 	end
 	local core = vehicle.PrimaryPart.CFrame
 
+	-- drop selected parts that have since been removed
+	for index = #extras, 1, -1 do
+		if not extras[index]:IsDescendantOf(vehicle) then
+			table.remove(extras, index)
+			showExtras()
+		end
+	end
+
 	applyVisibility() -- a turn can make a block square or tilted
 	if not arcAxis then
 		placePivot() -- held still while a ring is being dragged
@@ -417,7 +524,7 @@ function EditTool.update()
 					bodySent[axis] = cells
 					bodyLastSend = os.clock()
 					-- one axis per tick: the server limits how often a player can edit
-					Remotes.EditBlock:FireServer("dragto", current, mirrorOn(), axis, bodyStartCentre[axis] + cells * grid, false, snap)
+					Remotes.EditBlock:FireServer("dragto", current, mirrorOn(), axis, bodyStartCentre[axis] + cells * grid, extras, snap)
 					return
 				end
 			end
@@ -426,13 +533,13 @@ function EditTool.update()
 end
 
 function EditTool.rotate(axis: string, degrees: number?)
-	if current then
+	if current and #extras == 0 then
 		Remotes.EditBlock:FireServer("rotate", current, mirrorOn(), axis, degrees or angleStep, false, GridState.snap())
 	end
 end
 
 function EditTool.scale(factor: number)
-	if current then
+	if current and #extras == 0 then
 		Remotes.EditBlock:FireServer("scale", current, mirrorOn(), factor, false, false, GridState.snap())
 	end
 end
@@ -466,7 +573,7 @@ function EditTool.nudge(direction: string)
 	end
 
 	local axis, unit = Grid.dominant(vehicle.PrimaryPart.CFrame:VectorToObjectSpace(world))
-	Remotes.EditBlock:FireServer("move", part, mirrorOn(), axis, unit[axis], false, GridState.snap())
+	Remotes.EditBlock:FireServer("move", part, mirrorOn(), axis, unit[axis], extras, GridState.snap())
 end
 
 function EditTool.describe(): string?

@@ -75,6 +75,8 @@ local function transformThrottled(player: Player, kind: string): boolean
 	return false
 end
 
+local MAX_SELECTION = 500 -- parts one move message may name
+
 local function isFiniteNumber(value: any): boolean
 	return typeof(value) == "number" and value == value and math.abs(value) < 1e5
 end
@@ -331,7 +333,50 @@ end
 --   scale:  factor (2 or 0.5)
 --   move:   axis, sign (+1 or -1): one grid cell; the part carries whatever hangs off it
 --   dragto: axis, target (centre position along that axis, in the core's space)
+--   move and dragto take a list of further selected parts as `c`
 -- `snapArg` (last) is the grid in use, as for placing: a size (or 0 = free) and where it starts.
+-- Mirrors a selection's move: the twins of everything selected shift by the same distance, reflected.
+-- Twins that are themselves selected have already moved. Returns why one of them couldn't, if so.
+local function shiftTwins(
+	vehicle: Model,
+	part: BasePart,
+	others: { BasePart },
+	plane: any,
+	axis: string,
+	distance: number
+): string?
+	if math.abs(distance) < 1e-3 then
+		return nil
+	end
+	local selection = table.clone(others)
+	table.insert(selection, part)
+	local taken = {}
+	for _, member in selection do
+		taken[member] = true
+	end
+	-- one batch per direction: along the axis as it is, or reversed
+	local same, reversed = {}, {}
+	for _, member in selection do
+		for _, twin in Mirror.twins(vehicle, member, plane, false) do
+			if not taken[twin.part] then
+				taken[twin.part] = true
+				table.insert(if twin.axes[axis] then reversed else same, twin.part)
+			end
+		end
+	end
+	local failure
+	for sign, batch in { [1] = same, [-1] = reversed } do
+		local first = table.remove(batch)
+		if first then
+			local ok, reason = BlockEditor.shift(vehicle, first, axis, sign * distance, batch)
+			if not ok then
+				failure = reason or "can't move"
+			end
+		end
+	end
+	return failure
+end
+
 local function onEditBlock(player: Player, kind: any, target: any, mirror: any, a: any, b: any, c: any, snapArg: any)
 	local vehicle = buildingVehicle(player)
 	if not vehicle or editThrottled(player) then
@@ -346,6 +391,22 @@ local function onEditBlock(player: Player, kind: any, target: any, mirror: any, 
 		return
 	end
 
+	-- move / dragto can bring a selection along: `c` lists the other selected parts
+	local others: { BasePart } = {}
+	if (kind == "move" or kind == "dragto") and type(c) == "table" then
+		local seen = { [part] = true }
+		for index = 1, math.min(#c, MAX_SELECTION) do
+			local other = ownPart(vehicle, c[index])
+			if other and other:GetAttribute("Kind") == "hingehead" then
+				other = Hinges.baseOf(other)
+			end
+			if other and not seen[other] and (other:GetAttribute("Uid") or 0) > 1 then
+				seen[other] = true
+				table.insert(others, other)
+			end
+		end
+	end
+
 	-- `flips` is nil for the part itself. For a mirror twin it holds the axes the twin is reflected
 	-- across, and a direction along one of them is reversed
 	local edit: (BasePart, Mirror.Axes?) -> (boolean, string?)
@@ -354,14 +415,14 @@ local function onEditBlock(player: Player, kind: any, target: any, mirror: any, 
 			return
 		end
 		edit = function(block, flips)
-			return BlockEditor.move(vehicle, block, a, if flips and flips[a] then -b else b, 1, snap)
+			return BlockEditor.move(vehicle, block, a, if flips and flips[a] then -b else b, 1, snap, others)
 		end
 	elseif kind == "dragto" then
 		if not isAxis(a) or not isFiniteNumber(b) or (part:GetAttribute("Uid") or 0) <= 1 then
 			return
 		end
 		edit = function(block, flips)
-			return BlockEditor.moveTo(vehicle, block, a, if flips and flips[a] then -b else b, snap)
+			return BlockEditor.moveTo(vehicle, block, a, if flips and flips[a] then -b else b, snap, others)
 		end
 	elseif kind == "resize" then
 		if not isAxis(a) or (b ~= 1 and b ~= -1) or not isFiniteNumber(c) then
@@ -408,6 +469,21 @@ local function onEditBlock(player: Player, kind: any, target: any, mirror: any, 
 
 	if not inReach(player, part.Position) then
 		notify(player, "Too far away")
+		return
+	end
+
+	if #others > 0 then
+		local before = Grid.measure(vehicle.PrimaryPart.CFrame, part)
+		local ok, reason = edit(part, nil)
+		if not ok then
+			notify(player, reason or "Can't edit that")
+			return
+		end
+		local moved = Grid.measure(vehicle.PrimaryPart.CFrame, part)[a] - before[a]
+		local twinReason = shiftTwins(vehicle, part, others, Mirror.normalize(mirror), a, moved)
+		if twinReason then
+			notify(player, "Mirror: " .. twinReason)
+		end
 		return
 	end
 

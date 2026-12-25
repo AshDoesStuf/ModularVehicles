@@ -60,6 +60,7 @@ local toolKeys = { -- the tool each state remembers
 }
 local noticeUntil = 0
 local paintSelect -- the Paint tool's click / box picker (see BoxSelect), made in init
+local editSelect -- the Edit tool's Shift picker, made in init
 local lastItem = "item:block" -- what the Remove key goes back to
 -- the active vehicle is out of the zone and the player pressed Build: they are starting another
 local startingFresh = false
@@ -260,6 +261,16 @@ local function updateGhosts(vehicle: Model, deltaTime: number)
 
 	if tool.kind == "edit" then
 		Ghost.hideFrom(1)
+		local shift = UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) or UserInputService:IsKeyDown(Enum.KeyCode.RightShift)
+		if shift or editSelect.vehicle then
+			editSelect:update(vehicle, aim, false)
+		else
+			editSelect:cancel()
+		end
+		if EditTool.count() > 1 then
+			setStatus(`Selected {EditTool.count()} parts: drag one of them to move them all`)
+			return
+		end
 		local size = EditTool.describe()
 		local how = if EditTool.mode() == "resize" then "a cube to resize" else "a ring to rotate"
 		setStatus(if size then `Selected {size}: drag the part to move, {how}` else "Click a part to edit it")
@@ -387,6 +398,7 @@ local function currentHints()
 	elseif state == "edit" then
 		local grab = if EditTool.mode() == "resize" then "Drag to move / resize" else "Drag to move / rotate"
 		add("LMB", if EditTool.selected() then grab else "Select part")
+		add(Enum.KeyCode.LeftShift, "Hold: click or box-select several")
 		addMirror()
 		addGrid()
 	elseif state == "wheels" then
@@ -466,6 +478,7 @@ local function onFrame(deltaTime: number)
 
 	if not building or tool.kind ~= "edit" then
 		EditTool.clear()
+		editSelect:cancel()
 	end
 	if not building or tool.kind ~= "remove" then
 		RemoveTool.clear()
@@ -557,8 +570,12 @@ local function onClick()
 			return -- the click belongs to a handle
 		end
 		local picked = aim(vehicle)
+		if UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) or UserInputService:IsKeyDown(Enum.KeyCode.RightShift) then
+			editSelect:begin(vehicle, if picked then picked.Instance :: BasePart else nil)
+			return -- added to the selection when the button is let go
+		end
 		if picked and (picked.Instance:GetAttribute("Uid") or 0) > 1 then -- any placed part, not the core or seat
-			if picked.Instance ~= EditTool.selected() then
+			if not EditTool.grab(picked.Instance) then
 				EditTool.select(picked.Instance)
 			end
 			EditTool.beginDrag(picked) -- hold and drag to move it
@@ -607,6 +624,10 @@ end
 local function onRelease()
 	VehicleDrag.endDrag()
 	EditTool.endDrag()
+	local added, boxed = editSelect:finish()
+	if added then
+		EditTool.add(added, not boxed)
+	end
 	Inspector.finish(
 		UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) or UserInputService:IsKeyDown(Enum.KeyCode.RightShift)
 	)
@@ -854,6 +875,13 @@ function BuildController.init()
 	RemoveTool.init(ui.gui, mirrorArg)
 	Inspector.init(ui.gui, mirrorArg)
 	paintSelect = BoxSelect.new(ui.gui, Color3.fromRGB(80, 200, 230), paintable)
+	editSelect = BoxSelect.new(ui.gui, Color3.fromRGB(70, 130, 220), function(_vehicle: Model, part: BasePart): BasePart?
+		if (part:GetAttribute("Uid") or 0) <= 1 then
+			return nil -- the core and seat stay put
+		end
+		local link = part:GetAttribute("Kind") == "hingehead" and part:FindFirstChild("Base")
+		return if link and link:IsA("ObjectValue") then link.Value :: BasePart? else part
+	end)
 	PropertiesPanel.init({
 		onSet = Inspector.set,
 		onNudge = Inspector.nudge,

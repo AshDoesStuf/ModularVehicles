@@ -12,6 +12,7 @@ local WheelVisuals = require(script.Parent.WheelVisuals)
 local PropellerVisuals = require(script.Parent.PropellerVisuals)
 local DamageVisuals = require(script.Parent.DamageVisuals)
 local TrackVisuals = require(script.Parent.TrackVisuals)
+local PistonVisuals = require(script.Parent.PistonVisuals)
 
 -- Every init below may put UI on screen, so hold them until the player's character is in the world.
 -- Once is enough: the ScreenGuis have ResetOnSpawn off, so they stay through later respawns.
@@ -32,5 +33,6 @@ WheelVisuals.init()
 PropellerVisuals.init()
 DamageVisuals.init()
 TrackVisuals.init()
+PistonVisuals.init()
 require(script.Parent.Gunner).init()
 require(script.Parent.Feedback).init()

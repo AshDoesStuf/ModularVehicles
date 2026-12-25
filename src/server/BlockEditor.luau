@@ -361,10 +361,35 @@ end
 
 -- Slides a part `distance` studs along a core axis. Everything that is only attached through it goes
 -- along. Put back exactly as it was if the move is blocked or would cut parts off.
-function BlockEditor.shift(vehicle: Model, part: BasePart, axis: string, distance: number): (boolean, string?)
+-- `others` are more parts to take along (a selection moves as one).
+function BlockEditor.shift(
+	vehicle: Model,
+	part: BasePart,
+	axis: string,
+	distance: number,
+	others: { BasePart }?
+): (boolean, string?)
 	local core = vehicle.PrimaryPart.CFrame
-	local group = Assembly.heldBy(vehicle, part)
-	table.insert(group, 1, part)
+	local group, inGroup = {}, {}
+	local function add(member: BasePart)
+		if not inGroup[member] then
+			inGroup[member] = true
+			table.insert(group, member)
+		end
+	end
+	local roots = { part }
+	for _, other in others or {} do
+		table.insert(roots, other)
+	end
+	for _, root in roots do
+		-- a part already in the group was held by an earlier one, and so is everything it holds
+		if not inGroup[root] then
+			add(root)
+			for _, held in Assembly.heldBy(vehicle, root) do
+				add(held)
+			end
+		end
+	end
 
 	local delta = core:VectorToWorldSpace(Grid.with(Vector3.zero, axis, distance))
 	local old = {}
@@ -413,9 +438,10 @@ function BlockEditor.move(
 	axis: string,
 	sign: number,
 	steps: number?,
-	snap: Grid.Snap?
+	snap: Grid.Snap?,
+	others: { BasePart }?
 ): (boolean, string?)
-	return BlockEditor.shift(vehicle, part, axis, sign * (steps or 1) * Grid.step(snap))
+	return BlockEditor.shift(vehicle, part, axis, sign * (steps or 1) * Grid.step(snap), others)
 end
 
 -- Moves a part so its centre ends up on `target` (core space, studs) along one axis, snapped to the
@@ -426,7 +452,8 @@ function BlockEditor.moveTo(
 	part: BasePart,
 	axis: string,
 	target: number,
-	snap: Grid.Snap?
+	snap: Grid.Snap?,
+	others: { BasePart }?
 ): (boolean, string?)
 	local settings = snap or Grid.default()
 	local centre = Grid.measure(vehicle.PrimaryPart.CFrame, part)
@@ -435,7 +462,7 @@ function BlockEditor.moveTo(
 		if math.abs(distance) < 1e-3 then
 			return true
 		end
-		return BlockEditor.shift(vehicle, part, axis, distance)
+		return BlockEditor.shift(vehicle, part, axis, distance, others)
 	end
 	local steps = math.clamp(math.round((target - centre[axis]) / settings.cell), -MAX_MOVE / settings.cell, MAX_MOVE / settings.cell)
 	if steps == 0 then
@@ -446,7 +473,7 @@ function BlockEditor.moveTo(
 	-- halve the distance on each failure: a handful of tries, and the next drag message carries on
 	local n = math.floor(math.abs(steps))
 	while n >= 1 do
-		local ok, reason = BlockEditor.move(vehicle, part, axis, sign, n, settings)
+		local ok, reason = BlockEditor.move(vehicle, part, axis, sign, n, settings, others)
 		if ok then
 			return true
 		end

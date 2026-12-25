@@ -202,7 +202,7 @@ Config.Tyre = {
 }
 
 -- Joints (see server/Hinges): hinge, motor, pivot, piston, slider. Each is a fixed base plus a moving
--- "head"; everything built onto the head moves with it. What the head looks like, which way it moves
+-- "head"; everything built onto thke head moves with it. What the head looks like, which way it moves
 -- and how it is driven is in the Catalog entry (`Head`, `Joint`); the per-joint numbers (Channel,
 -- limits, Speed, ...) are attributes there too. These are the strengths shared by all of them.
 -- Angles are degrees, like HingeConstraint's; lengths are studs.
