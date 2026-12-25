@@ -365,6 +365,7 @@ function Computer:step(ctx, input, dt: number): number?
 	}
 
 	local lift = nil
+	local wanted = {} -- light switches the programs set this frame
 	local cache = {}
 	local report = { paused = self.paused, units = {} }
 	for index, part in parts do
@@ -375,6 +376,11 @@ function Computer:step(ctx, input, dt: number): number?
 			local out = run(unit, ctx, player, cache, dt)
 			if out then
 				apply(input, out)
+				for name, attribute in { lights = "LightsOn", beacon = "BeaconOn" } do
+					if out.values[name] ~= nil then
+						wanted[attribute] = on(out.values[name])
+					end
+				end
 				local value = out.values.lift
 				if typeof(value) == "number" then
 					lift = math.clamp(value, 0, 1)
@@ -397,6 +403,14 @@ function Computer:step(ctx, input, dt: number): number?
 			order = unit.order,
 			lines = unit.lines,
 		})
+	end
+	-- only tell the server about changes, and not more than 5 times a second per switch
+	for attribute, value in wanted do
+		local now = os.clock()
+		if ctx.vehicle:GetAttribute(attribute) ~= value and now - (self.fired[attribute] or 0) >= 0.2 then
+			self.fired[attribute] = now
+			Remotes.SetLight:FireServer(ctx.vehicle, attribute, value)
+		end
 	end
 	self.report = report
 	return lift

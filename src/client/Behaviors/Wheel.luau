@@ -164,10 +164,10 @@ function Wheel.prepare(ctx, wheels)
 	end
 	local shares = LoadShare.solve(offsets)
 
-	-- Suspension sized so each wheel's share of the weight compresses the spring to
-	-- (travel - gap), which leaves the wheel just above the ground at rest.
+	-- Suspension sized so each wheel's share of the weight compresses the spring by its full
+	-- travel (the droop) at rest, with the wheel RideGap above the ground (the bump travel).
 	local gravity = workspace.Gravity
-	local restCompression = math.max(ctx.springTravel - drive.RideGap, 0.05)
+	local restCompression = math.max(ctx.springTravel, 0.05)
 	local stiffnessTotal, springWheels = 0, 0
 	for i, wheel in wheels do
 		local state = ctx.state[wheel]
@@ -198,7 +198,7 @@ function Wheel.prepare(ctx, wheels)
 		local radius = wheel:GetAttribute("Radius") or DEFAULT_RADIUS
 		local strut = state.strut
 		-- a strut wheel rests on the ground, so its ray only has to find the ground just under the tyre
-		state.length = radius + (if strut then Config.Strut.GroundReach else ctx.springTravel)
+		state.length = radius + (if strut then Config.Strut.GroundReach else ctx.springTravel + Config.Drive.RideGap)
 		local lift = ctx.up * radius -- start higher so the sphere doesn't begin inside the ground
 		local hit = workspace:Spherecast(wheel.Position + lift, radius, -ctx.up * state.length, ctx.groundParams)
 		if hit and hit.Normal:Dot(ctx.up) < 0.2 then

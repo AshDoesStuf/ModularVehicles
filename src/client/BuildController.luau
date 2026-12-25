@@ -783,6 +783,12 @@ local function onKey(keyCode: Enum.KeyCode)
 			return
 		end
 
+		if keyCode == keys.Parts then
+			setState("build")
+			ui:togglePicker()
+			return
+		end
+
 		for name, key in keys.States do
 			if keyCode == key then
 				setState(name)
@@ -832,6 +838,10 @@ function BuildController.init()
 	Hints.init()
 	ui = BuildUI.new({
 		onTool = setTool,
+		onPart = function(id: string)
+			setState("build")
+			setTool("item:" .. id)
+		end,
 		onState = setState,
 		onMirror = setMirror,
 		onMirrorPlane = nextMirrorPlane,

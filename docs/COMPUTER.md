@@ -262,3 +262,8 @@ else
   group(1, -1)
 end
 ```
+
+## Lights
+
+- `lights`: true or false. Headlights, tail lights, underglow and beacons.
+- `beacon`: true or false. Flashes the Beacon on its own.

@@ -151,11 +151,23 @@ local function wheelbaseOf(body: BasePart, wheels: { BasePart }): number
 	return math.max(zMax - zMin, 6)
 end
 
+-- Same sum as Behaviors/Spring, so the drawn wheels match the vehicle's spring modules
+local function travelOf(vehicle: Model): number
+	local travel = Config.Drive.SpringTravel
+	for _, child in vehicle:GetChildren() do
+		if child:GetAttribute("Kind") == "spring" then
+			travel += child:GetAttribute("TravelBonus") or 0
+		end
+	end
+	return math.clamp(travel, Config.Drive.MinTravel, Config.Drive.MaxTravel)
+end
+
 local function updateWheel(vehicle: Model, body: BasePart, wheel: BasePart, estimatedAngle: number, dt: number)
 	local entry = getEntry(wheel)
 	local radius = wheel:GetAttribute("Radius") or DEFAULT_RADIUS
 	local up = body.CFrame.UpVector
-	local travel = Config.Drive.SpringTravel
+	local travel = travelOf(vehicle)
+	local reach = travel + Config.Drive.RideGap
 
 	-- steering: the physics' own angle if the local driver is simulating this wheel
 	local steerTarget = 0
@@ -183,10 +195,10 @@ local function updateWheel(vehicle: Model, body: BasePart, wheel: BasePart, esti
 
 	-- droop: where is the ground relative to where the wheel rests?
 	rayParams.FilterDescendantsInstances = { vehicle, Players.LocalPlayer.Character }
-	local hit = workspace:Raycast(wheel.Position, -up * (radius + travel), rayParams)
-	local droopTarget = travel * NO_GROUND_DROOP
+	local hit = workspace:Raycast(wheel.Position, -up * (radius + reach), rayParams)
+	local droopTarget = reach * NO_GROUND_DROOP
 	if hit then
-		droopTarget = math.clamp(hit.Distance - (radius + Config.Drive.RideGap), -travel * 0.5, travel)
+		droopTarget = math.clamp(hit.Distance - radius, -travel * 0.5, reach)
 	end
 	entry.droop += (droopTarget - entry.droop) * math.min(1, dt * 12)
 

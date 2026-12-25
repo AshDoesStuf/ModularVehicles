@@ -50,6 +50,7 @@ Program.INPUTS = {
 Program.OUTPUTS = {
 	throttle = true, steer = true, elevator = true, rudder = true, lift = true,
 	brake = true, boost = true,
+	lights = true, beacon = true,
 }
 
 -- Functions the game provides: name -> { fewest, most } arguments

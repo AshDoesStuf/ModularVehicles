@@ -115,6 +115,7 @@ local function resetModifiers(ctx)
 	ctx.handbrake, ctx.handbrakeGrip = false, 1
 	ctx.boost, ctx.boosting, ctx.boostEnergy = 1, false, nil
 	ctx.stabilizerAccel = Vector3.zero
+	ctx.maxTilt = nil
 	ctx.groundNormal = Vector3.zero
 end
 

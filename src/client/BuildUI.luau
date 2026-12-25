@@ -22,6 +22,7 @@ local Materials = require(Shared.Materials)
 local Mirror = require(Shared.Mirror)
 
 local PartInfo = require(script.Parent.PartInfo)
+local PartPicker = require(script.Parent.PartPicker)
 
 local BuildUI = {}
 BuildUI.__index = BuildUI
@@ -113,19 +114,19 @@ function BuildUI.new(handlers)
 	self:_begin("build")
 	self:_header("1. START ANYWHERE IN YOUR ZONE")
 	self:_label("Put any part on the floor. Touching parts join up. Add a Driver Seat or RC Receiver to make a vehicle.", HINT)
-	self:_header("2. BLOCKS")
-	local materials = self:_grid(1)
-	self:_materialPicker(materials, handlers.onMaterial)
-	self:_toolButton(materials, "paint", "Paint placed blocks", handlers.onTool)
-	local blocks = self:_grid(2)
-	for _, id in Catalog.Palette.Blocks do
-		self:_toolButton(blocks, "item:" .. id, Catalog.Items[id].Name, handlers.onTool)
-	end
-	self:_header("3. MODULES")
-	local modules = self:_grid(2)
-	for _, id in Catalog.Palette.Modules do
-		self:_toolButton(modules, "item:" .. id, Catalog.Items[id].Name, handlers.onTool)
-	end
+	self:_header("2. PARTS")
+	local parts = self:_grid(1)
+	self:_button(parts, "All parts  [N]", ACTION, function()
+		self:togglePicker()
+	end)
+	self:_materialPicker(parts, handlers.onMaterial)
+	self:_toolButton(parts, "paint", "Paint placed blocks", handlers.onTool)
+	self:_header("RECENT")
+	self.recentFrame = self:_grid(2)
+	self.recent = {}
+	self.recentButtons = {}
+	self.onPart = handlers.onPart
+	self.picker = PartPicker.new(gui, handlers.onPart)
 	self:_header("TOOLS")
 	local tools = self:_grid(2)
 	self:_toolButton(tools, "remove", "Remove  [X]", handlers.onTool)
@@ -245,6 +246,33 @@ function BuildUI.new(handlers)
 	return self
 end
 
+function BuildUI:togglePicker()
+	self.picker:setOpen(not self.picker:isOpen())
+end
+
+-- Keeps the last few parts used. A part already there stays put, so buttons don't jump around
+function BuildUI:_remember(id: string)
+	if table.find(self.recent, id) then
+		return
+	end
+	table.insert(self.recent, 1, id)
+	local dropped = self.recent[7]
+	if dropped then
+		self.recent[7] = nil
+		self.recentButtons[dropped]:Destroy()
+		self.recentButtons[dropped] = nil
+		PartInfo.hideTooltip()
+	end
+	local button = self:_button(self.recentFrame, Catalog.Items[id].Name, NORMAL, function()
+		self.onPart(id)
+	end)
+	PartInfo.bind(button, id)
+	self.recentButtons[id] = button
+	for index, other in self.recent do
+		self.recentButtons[other].LayoutOrder = index
+	end
+end
+
 function BuildUI:setAngleStep(degrees: number)
 	self.angleButton.Text = `Snap: {degrees}°`
 end
@@ -311,6 +339,9 @@ end
 
 function BuildUI:setState(state: string)
 	self.materialWindow.Visible = false
+	if state ~= "build" then
+		self.picker:setOpen(false)
+	end
 	for name, objects in self.sections do
 		for _, object in objects do
 			object.Visible = name == state
@@ -403,6 +434,9 @@ end
 
 function BuildUI:setVisible(visible: boolean)
 	self.gui.Enabled = visible
+	if not visible then
+		self.picker:setOpen(false)
+	end
 end
 
 function BuildUI:setStatus(text: string, isError: boolean?)
@@ -411,6 +445,14 @@ function BuildUI:setStatus(text: string, isError: boolean?)
 end
 
 function BuildUI:setSelected(toolKey: string?)
+	local id = toolKey and toolKey:match("^item:(.+)$")
+	if id then
+		self:_remember(id)
+	end
+	self.picker:setSelected(id)
+	for other, button in self.recentButtons do
+		button.BackgroundColor3 = if other == id then SELECTED else NORMAL
+	end
 	for key, button in self.toolButtons do
 		button.BackgroundColor3 = if key == toolKey then SELECTED else NORMAL
 	end

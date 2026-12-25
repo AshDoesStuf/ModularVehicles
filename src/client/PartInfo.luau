@@ -41,6 +41,11 @@ local TEXT = {
 	spring_sport = { "Stiffer suspension.", "Shorter, stiffer travel for the whole vehicle. Stacks.", "Fit it anywhere." },
 	strut = { "Sprung mount.", "A head that slides out on its own spring.", "Build a wheel or other part onto the head." },
 	servo = { "Sharper steering.", "More steering angle and quicker response. Stacks.", "Fit it anywhere." },
+	tilt_limiter = { "Stops you flipping.", "Caps pitch and roll in the air and levels out when you let go. Weightless.", "Needs a propeller, jet or wing." },
+	headlight = { "Lights the way.", "Shines out of the face it is mounted on. Weightless.", "{Lights} switches the lights." },
+	tail_light = { "Brake light.", "Glows with the lights and brightens when you slow down. Weightless.", "{Lights} switches the lights." },
+	underglow = { "Coloured glow.", "Lights up the ground around it. Weightless.", "{Lights} switches the lights." },
+	beacon = { "Flashing light.", "Flashes while the lights are on. Weightless.", "{Lights} switches the lights." },
 	stabilizer = { "Keeps you level.", "Levels the vehicle and damps spin. Weightless.", "Works while driving. Held pitch, roll or yaw keys override it." },
 	hinge = { "Powered swinging joint.", "Swings its head and holds the angle. For flaps, doors and arms.", JOINT_USE },
 	turntable = { "Turns left and right.", "Rotates its head and holds the angle.", JOINT_USE },
@@ -189,6 +194,8 @@ local function init()
 	tooltip.Visible = false
 	pad(tooltip)
 end
+
+PartInfo.hideTooltip = hideTooltip
 
 function PartInfo.bind(button: GuiButton, itemId: string)
 	init()

@@ -27,6 +27,8 @@ Config.Vehicles = {
 
 Config.Keys = {
     Build = Enum.KeyCode.B,
+    Lights = Enum.KeyCode.Minus, -- switch your active vehicle's lights on / off
+    Parts = Enum.KeyCode.N, -- build mode: open / close the part picker window
     Enter = Enum.KeyCode.F,
     Reset = Enum.KeyCode.Y, -- flip the vehicle upright where it stands
     Computer = Enum.KeyCode.Period, -- driving: pause / resume the programs on Computer modules
@@ -164,10 +166,10 @@ Config.Move = {
 
 -- Ground handling (raycast suspension + simple tyre model)
 Config.Drive = {
-    -- The wheel itself is a real, colliding part. The spring is sized so that at rest the wheel
-    -- sits RideGap above the ground; the physical wheel acts as the bump stop.
-    SpringTravel = 1.0, -- studs of spring range (more = softer); springs modules add to this
-    RideGap = 0.08,
+    -- The wheel itself is a real, colliding part. At rest the spring holds it RideGap above the ground,
+    -- so that is how far the body can compress before the wheel (the bump stop) hits.
+    SpringTravel = 1.0, -- studs of droop: compression at rest (more = softer); springs modules add to this
+    RideGap = 0.5, -- studs of bump travel
     MinTravel = 0.4,
     MaxTravel = 4,
     -- no transmission: the engine drives the wheels directly, with these fractions of its output

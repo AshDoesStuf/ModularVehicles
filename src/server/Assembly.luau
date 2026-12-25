@@ -240,6 +240,9 @@ end
 -- The first part of a free build: it goes exactly where Placement.resolveStart put it
 function Assembly.first(vehicle: Model, itemId: string, cframe: CFrame, materialId: string?)
 	attach(vehicle, itemId, cframe, nil, materialId)
+	if itemId == "driver_seat" then
+		Structure.face(vehicle, true)
+	end
 	Drivetrain.refresh(vehicle)
 end
 
@@ -267,6 +270,9 @@ function Assembly.place(
 	end
 
 	attach(vehicle, itemId, result.cframe, result.host, materialId)
+	if itemId == "driver_seat" then
+		Structure.face(vehicle, true) -- the seat sets forward and the mirror planes as soon as it is placed
+	end
 	Drivetrain.refresh(vehicle)
 	return true
 end

@@ -50,3 +50,20 @@ Damage.init()
 PvP.init()
 Weapons.init()
 Respawn.init()
+
+require(ReplicatedStorage.Vehicles.Remotes).ToggleLights.OnServerEvent:Connect(function(player)
+	local vehicle = VehicleService.get(player)
+	if vehicle then
+		vehicle:SetAttribute("BeaconOn", nil) -- the key takes the beacon back from a program
+		vehicle:SetAttribute("LightsOn", vehicle:GetAttribute("LightsOn") ~= true)
+	end
+end)
+
+require(ReplicatedStorage.Vehicles.Remotes).SetLight.OnServerEvent:Connect(function(player, vehicle, attribute, value)
+	if typeof(vehicle) ~= "Instance" or not vehicle:IsA("Model") or vehicle:GetAttribute("OwnerId") ~= player.UserId then
+		return
+	end
+	if (attribute == "LightsOn" or attribute == "BeaconOn") and typeof(value) == "boolean" then
+		vehicle:SetAttribute(attribute, value)
+	end
+end)

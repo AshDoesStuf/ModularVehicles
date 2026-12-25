@@ -30,6 +30,7 @@ local PitchTrim = require(script.Parent.PitchTrim)
 local AeroStability = require(script.Parent.AeroStability)
 local Propeller = require(script.Parent.Behaviors.Propeller)
 local Stabilizer = require(script.Parent.Behaviors.Stabilizer)
+local Limiter = require(script.Parent.Behaviors.Limiter)
 
 local Flight = {}
 
@@ -114,6 +115,13 @@ function Flight.step(ctx)
 			local tilt = ctx.cf:VectorToObjectSpace(ctx.up:Cross(Vector3.yAxis))
 			accel += Vector3.new(0, 0, tilt.Z) * flight.LevelAssist * authority
 		end
+	end
+
+	-- a Tilt Limiter takes over pitch and roll in the air, from the keys, self-levelling and Stabilizer
+	if airborne and ctx.maxTilt then
+		local pitchAccel, rollAccel = Limiter.accel(ctx, roll, angularVelocity)
+		accel = Vector3.new(pitchAccel, accel.Y, rollAccel)
+		ctx.stabilizerAccel = Vector3.new(0, ctx.stabilizerAccel.Y, 0)
 	end
 
 	-- the wings and engines run before this, so their forces for this frame are already written

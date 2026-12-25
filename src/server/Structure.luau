@@ -167,8 +167,9 @@ function Structure.tie(vehicle: Model)
 end
 
 -- The driver seat decides which way is forward: turns the origin (by quarter turns) to face with it.
--- Only for an anchored build, before it is let go.
-function Structure.face(vehicle: Model)
+-- With `centre` the origin also moves onto the seat (left / right and front / back, not up / down), so
+-- the mirror planes run through it. Only for an anchored build.
+function Structure.face(vehicle: Model, centre: boolean?)
 	local origin = vehicle.PrimaryPart
 	local seat = vehicle:FindFirstChild("DriverSeat") :: BasePart?
 	if not Structure.isVirtual(vehicle) or not origin or not origin.Anchored or not seat then
@@ -176,7 +177,7 @@ function Structure.face(vehicle: Model)
 	end
 	local look = origin.CFrame:VectorToObjectSpace(seat.CFrame.LookVector)
 	local quarters = math.round(math.atan2(-look.X, -look.Z) / (math.pi / 2)) % 4
-	if quarters == 0 then
+	if quarters == 0 and not centre then
 		return
 	end
 	local weld = origin:FindFirstChild(ORIGIN_WELD)
@@ -187,6 +188,12 @@ function Structure.face(vehicle: Model)
 	local box = origin:GetAttribute("GridBox")
 	if box and quarters % 2 == 1 then
 		origin:SetAttribute("GridBox", Vector3.new(box.Z, box.Y, box.X))
+	end
+	if centre then
+		local position, size = Grid.measure(origin.CFrame, seat)
+		origin.CFrame *= CFrame.new(position.X, 0, position.Z)
+		local current = origin:GetAttribute("GridBox") or size
+		origin:SetAttribute("GridBox", Vector3.new(size.X, current.Y, size.Z)) -- keeps the grid lined up with the seat
 	end
 
 	-- blocks keep their own axes lined up with the build's (for resizing). Their welds come off while

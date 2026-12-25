@@ -157,6 +157,13 @@ local BY_KIND: { [string]: { Spec } } = {
 		number("AngleBonus", "Angle bonus", 0, 1.5, 0.05),
 		number("ResponseBonus", "Response bonus", 0, 3, 0.1),
 	},
+	limiter = {
+		number("MaxTilt", "Max tilt", 5, 60, 5, "deg"),
+	},
+	light = {
+		number("Range", "Range", 4, 60, 2, "studs"),
+		number("Brightness", "Brightness", 0.5, 8, 0.5),
+	},
 	stabilizer = {
 		number("Strength", "Strength", 0, Config.Stabilizer.MaxStrength, 0.5, "rad/s^2"),
 		number("Damping", "Damping", 0, Config.Stabilizer.MaxDamping, 0.5, "1/s"),

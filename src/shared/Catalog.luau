@@ -821,6 +821,57 @@ local modules = {
 		-- runs a program (its Code attribute, written in the Properties tab) while the vehicle is driven
 		Attributes = { Enabled = true, Weightless = true },
 	},
+	tilt_limiter = {
+		Module = "limiter",
+		Name = "Tilt Limiter",
+		Size = Vector3.new(1, 1, 1),
+		Axis = "Y",
+		Color = Color3.fromRGB(80, 180, 170),
+		Material = Enum.Material.Metal,
+		-- "Angle mode" for flying: in the air, pitch and roll keys ask for a tilt of at most MaxTilt
+		-- degrees, and letting go levels out. See client/Behaviors/Limiter.
+		Attributes = { MaxTilt = 25, Weightless = true },
+	},
+	headlight = {
+		Module = "light",
+		Name = "Headlight",
+		Size = Vector3.new(1, 0.5, 1),
+		Axis = "Y",
+		Color = Color3.fromRGB(255, 245, 220),
+		Material = Enum.Material.Glass,
+		Mirrorable = true,
+		Attributes = { Range = 60, Brightness = 4, Weightless = true },
+	},
+	tail_light = {
+		Module = "light",
+		Name = "Tail Light",
+		Size = Vector3.new(1, 0.4, 0.6),
+		Axis = "Y",
+		Color = Color3.fromRGB(255, 40, 40),
+		Material = Enum.Material.Glass,
+		Mirrorable = true,
+		Attributes = { Range = 12, Brightness = 2, Weightless = true },
+	},
+	underglow = {
+		Module = "light",
+		Name = "Underglow",
+		Size = Vector3.new(2, 0.4, 0.4),
+		Axis = "Y",
+		Color = Color3.fromRGB(60, 200, 255),
+		Material = Enum.Material.Glass,
+		Mirrorable = true,
+		Attributes = { Range = 14, Brightness = 2, Weightless = true },
+	},
+	beacon = {
+		Module = "light",
+		Name = "Beacon",
+		Size = Vector3.new(0.8, 0.8, 0.8),
+		Axis = "Y",
+		Color = Color3.fromRGB(255, 170, 20),
+		Material = Enum.Material.Glass,
+		Mirrorable = true,
+		Attributes = { Range = 24, Brightness = 4, Weightless = true },
+	},
 	stabilizer = {
 		Module = "stabilizer",
 		Name = "Stabilizer",
@@ -848,16 +899,47 @@ local moduleOrder = {
 	"wheel", "small_wheel", "offroad_wheel", "slick_wheel", "drift_wheel", "engine", "transmission",
 	"wing", "propeller", "jet", "thruster",
 	"spoiler", "turbo", "handbrake",
-	"spring_soft", "spring_sport", "strut", "servo", "stabilizer",
+	"spring_soft", "spring_sport", "strut", "servo", "stabilizer", "tilt_limiter",
 	"hinge", "motor", "pivot", "piston", "screw_piston", "slider",
 	"driver_seat", "passenger_seat", "rc_receiver", "camera", "hitch", "track", "hoverpad",
 	"bolt", "booster", "warhead", "respawner", "turntable", "cannon",
 	"door", "sliding_door",
+	"headlight", "tail_light", "underglow", "beacon",
 	"computer", "altimeter", "speed_sensor", "gyro_sensor", "gps", "range_finder", "radar",
 }
 
 Catalog.Items = {}
 Catalog.Palette = { Blocks = blockOrder, Modules = moduleOrder }
+
+-- Tabs in the part picker (client/PartPicker). Every block goes under Blocks. A module that isn't
+-- listed here shows up under Other, so a new one can't go missing.
+Catalog.Categories = {
+	{ name = "Blocks", ids = blockOrder },
+	{ name = "Wheels", ids = { "wheel", "small_wheel", "offroad_wheel", "slick_wheel", "drift_wheel", "track", "spring_soft", "spring_sport", "strut", "servo", "handbrake" } },
+	{ name = "Power", ids = { "engine", "transmission", "turbo", "thruster", "hoverpad" } },
+	{ name = "Flight", ids = { "wing", "propeller", "jet", "spoiler", "stabilizer", "tilt_limiter" } },
+	{ name = "Joints", ids = { "hinge", "motor", "pivot", "piston", "screw_piston", "slider", "turntable", "door", "sliding_door", "hitch" } },
+	{ name = "Electronics", ids = { "computer", "altimeter", "speed_sensor", "gyro_sensor", "gps", "range_finder", "radar", "camera", "rc_receiver" } },
+	{ name = "Weapons", ids = { "cannon", "bolt", "booster", "warhead" } },
+	{ name = "Accessories", ids = { "headlight", "tail_light", "underglow", "beacon" } },
+	{ name = "Seats", ids = { "driver_seat", "passenger_seat", "respawner" } },
+}
+do
+	local listed, other = {}, {}
+	for _, category in Catalog.Categories do
+		for _, id in category.ids do
+			listed[id] = true
+		end
+	end
+	for _, id in moduleOrder do
+		if not listed[id] then
+			table.insert(other, id)
+		end
+	end
+	if #other > 0 then
+		table.insert(Catalog.Categories, { name = "Other", ids = other })
+	end
+end
 
 for _, group in { { blocks, blockOrder }, { modules, moduleOrder } } do
 	local defs, order = group[1], group[2]
