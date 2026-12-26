@@ -375,7 +375,9 @@ Config.Water = {
     MaxAccel = 500, -- most one motor can push, as studs/s^2 of the boat's mass (before the water's drag)
     MaxPower = 8, -- how many times its Thrust a motor can wind up to while short of its top speed
     WindUp = 3, -- how fast it winds up, per second
-    Reverse = 0.5 -- share of the top speed going backwards
+    Reverse = 0.5, -- share of the top speed going backwards
+    Level = 12, -- how hard a hull is held level, rad/s^2 per radian of lean (0 = off)
+    LevelDamping = 4 -- calms rocking
 }
 
 Config.Thruster = {

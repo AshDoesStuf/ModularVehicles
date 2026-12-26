@@ -4,6 +4,7 @@
 
 	  Boat Motor   pushes along the nose while its propeller is under water (W / S), and steers it
 	  Rudder       turns the boat, more the faster it moves
+	  trim         holds the hull level
 	  water drag   slows the hull, stops it sliding sideways and calms bobbing and spinning
 
 	Floating itself is Roblox's own buoyancy: parts lighter than water float, so a Float is just a very
@@ -123,6 +124,15 @@ function Marine.step(ctx)
 		+ right * (sideways * damp(tune.SideDrag))
 		+ Vector3.new(0, velocity.Y * damp(tune.BobDamping), 0)
 	) * mass)
+
+	-- trim: hold the hull level, or drag under the boat noses it down at speed
+	if ctx.up.Y > 0.3 then -- a capsized boat is left alone (Y flips it)
+		local spin = body.AssemblyAngularVelocity
+		local tilt = ctx.up:Cross(Vector3.new(0, 1, 0)) -- axis that turns it upright, length = sine of the lean
+		local correction = tilt * tune.Level - Vector3.new(spin.X, 0, spin.Z) * tune.LevelDamping
+		local spread = (size.X * size.X + size.Z * size.Z) / 12
+		body:ApplyAngularImpulse(correction * (mass * spread * wet * dt))
+	end
 
 	-- steering: work out the turn rate wanted and push towards it, which also stops spinning
 	local turn = 0
