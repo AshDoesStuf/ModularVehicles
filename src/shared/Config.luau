@@ -372,8 +372,10 @@ Config.Water = {
     RudderTurn = 0.8, -- turn rate each rudder adds at RudderSpeed
     RudderSpeed = 30,
     MaxTurn = 2,
-    MaxAccel = 40, -- most one motor can accelerate the boat, studs/s^2
-    Reverse = 0.5 -- motor strength going backwards
+    MaxAccel = 500, -- most one motor can push, as studs/s^2 of the boat's mass (before the water's drag)
+    MaxPower = 8, -- how many times its Thrust a motor can wind up to while short of its top speed
+    WindUp = 3, -- how fast it winds up, per second
+    Reverse = 0.5 -- share of the top speed going backwards
 }
 
 Config.Thruster = {

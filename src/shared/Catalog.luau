@@ -444,7 +444,7 @@ local modules = {
 		Axis = "X",
 		Color = Color3.fromRGB(40, 90, 150),
 		Material = Enum.Material.Metal,
-		Attributes = { Thrust = 5000, MaxSpeed = 90 },
+		Attributes = { Thrust = 5000, MaxSpeed = 60 },
 	},
 	rudder = {
 		Module = "rudder",

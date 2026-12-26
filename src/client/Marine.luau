@@ -82,16 +82,31 @@ function Marine.step(ctx)
 	local mass = ctx.mass
 	local centreOfMass = body.AssemblyCenterOfMass
 
-	-- motors
+	-- motors. Roblox's water drags hard, by an amount that depends on the hull, so a fixed thrust can
+	-- leave a boat crawling. While it is short of its top speed the power winds up instead.
+	local top = 0
 	for _, motor in motors do
-		local top = math.max(motor:GetAttribute("MaxSpeed") or 90, 1)
-		local fade = if ahead * ctx.throttle > 0 then math.clamp(1 - math.abs(ahead) / top, 0, 1) else 1
-		local reverse = if ctx.throttle < 0 then tune.Reverse else 1
-		-- capped, so one motor on a tiny boat isn't a rocket
-		local thrust = math.min(motor:GetAttribute("Thrust") or 0, mass * tune.MaxAccel)
-		local push = forward * (ctx.throttle * reverse * thrust * fade * ctx.boost)
-		local at = Vector3.new(motor.Position.X, centreOfMass.Y, motor.Position.Z)
+		top = math.max(top, motor:GetAttribute("MaxSpeed") or 60)
+	end
+	top *= if ctx.throttle < 0 then tune.Reverse else math.abs(ctx.throttle)
+	top = math.max(top * ctx.boost, 1)
+	-- speed in the direction of the throttle (negative while still going the other way)
+	local along = ahead * math.sign(ctx.throttle)
+	local power = ctx.boatPower or 1
+	if ctx.throttle ~= 0 and #motors > 0 then
+		power = math.clamp(power + math.clamp((top - along) / top, -1, 1) * tune.WindUp * dt, 1, tune.MaxPower)
+	else
+		power = 1
+	end
+	ctx.boatPower = power
+	-- eases off over the last tenth of the top speed
+	local ease = math.clamp((top - along) / (top * 0.1), 0, 1)
+	for _, motor in motors do
+		-- capped, so a big motor on a tiny boat isn't a rocket
+		local thrust = math.min((motor:GetAttribute("Thrust") or 0) * power, mass * tune.MaxAccel)
+		local push = forward * (math.sign(ctx.throttle) * thrust * ease)
 		-- its own place fore-aft and sideways, so a pair of motors balances and a lone off-centre one pulls
+		local at = Vector3.new(motor.Position.X, centreOfMass.Y, motor.Position.Z)
 		motor:ApplyImpulseAtPosition(push * dt, at)
 	end
 
