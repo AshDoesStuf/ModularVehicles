@@ -113,28 +113,57 @@ end
 
 export type Settings = { thickness: number, rails: boolean, bridgeHeight: number }
 export type GroundBelow = (x: number, z: number) -> number?
+-- is this point of the road also part of another road?
+export type Covered = (point: Vector3) -> boolean
 
-function Mesh.build(parent: Instance, samples: { Path.Sample }, loop: boolean, style: Style, settings: Settings, groundAt: Path.GroundAt, bedAt: GroundBelow)
-	local surface, markings = folder(parent, "Surface"), folder(parent, "Markings")
-	local rails, pillars = folder(parent, "Rails"), folder(parent, "Pillars")
+-- the solid parts: surface and bridge pillars
+function Mesh.deck(parent: Instance, samples: { Path.Sample }, loop: boolean, style: Style, settings: Settings, bedAt: GroundBelow, covered: Covered)
+	local surface, pillars = folder(parent, "Surface"), folder(parent, "Pillars")
 	local n = #samples
 	local sincePillar = 0
 	for i = 1, if loop then n else n - 1 do
 		local a, b = samples[i], samples[i % n + 1]
 		quad(surface, a.left, a.right, b.right, b.left, settings.thickness, style)
 
-		local dash = math.floor(a.distance / 8) % 2 == 0
-		if style.lines then
-			if dash then
-				paint(markings, a.position, b.position, 0.4, Yellow)
+		sincePillar += (b.position - a.position).Magnitude
+		if a.bridge and sincePillar >= 32 then
+			local bed = bedAt(a.position.X, a.position.Z)
+			local top = a.position.Y - settings.thickness
+			-- no pillar through a road passing underneath
+			if bed and top - bed > 1 and not covered(a.position) then
+				sincePillar = 0
+				local height = top - bed + 2 -- sunk a little into the ground
+				local centre = Vector3.new(a.position.X, top - height / 2, a.position.Z)
+				part("Part", pillars, Vector3.new(math.max(3, a.width * 0.25), height, 3),
+					CFrame.lookAt(centre, centre + a.side:Cross(Up)), Enum.Material.Concrete, Concrete)
 			end
-			paint(markings, a.left:Lerp(a.right, 0.6 / a.width), b.left:Lerp(b.right, 0.6 / b.width), 0.3, White)
-			paint(markings, a.right:Lerp(a.left, 0.6 / a.width), b.right:Lerp(b.left, 0.6 / b.width), 0.3, White)
+		end
+	end
+end
+
+-- markings and rails, left off wherever they would run across another road
+function Mesh.dress(parent: Instance, samples: { Path.Sample }, loop: boolean, style: Style, settings: Settings, groundAt: Path.GroundAt, covered: Covered)
+	local markings, rails = folder(parent, "Markings"), folder(parent, "Rails")
+	local n = #samples
+	for i = 1, if loop then n else n - 1 do
+		local a, b = samples[i], samples[i % n + 1]
+		local function line(across: number, width: number, color: Color3)
+			local from, to = a.left:Lerp(a.right, across), b.left:Lerp(b.right, across)
+			if not covered((from + to) / 2) then
+				paint(markings, from, to, width, color)
+			end
+		end
+		if style.lines then
+			if math.floor(a.distance / 8) % 2 == 0 then
+				line(0.5, 0.4, Yellow)
+			end
+			line(0.6 / a.width, 0.3, White)
+			line(1 - 0.6 / a.width, 0.3, White)
 		end
 		if style.curbs then
 			local color = if math.floor(a.distance / 4) % 2 == 0 then Red else White
-			paint(markings, a.left:Lerp(a.right, 0.8 / a.width), b.left:Lerp(b.right, 0.8 / b.width), 1.6, color)
-			paint(markings, a.right:Lerp(a.left, 0.8 / a.width), b.right:Lerp(b.left, 0.8 / b.width), 1.6, color)
+			line(0.8 / a.width, 1.6, color)
+			line(1 - 0.8 / a.width, 1.6, color)
 		end
 
 		if settings.rails then
@@ -142,24 +171,12 @@ function Mesh.build(parent: Instance, samples: { Path.Sample }, loop: boolean, s
 				local from, to = edge[1], edge[2]
 				local beyond = from + a.side * (edge[3] * 6)
 				local ground = groundAt(beyond.X, beyond.Z)
-				if a.bridge or (ground and from.Y - ground > settings.bridgeHeight) then
+				local drop = a.bridge or (ground ~= nil and from.Y - ground > settings.bridgeHeight)
+				if drop and not covered((from + to) / 2) and not covered(from) and not covered(to) then
 					local rise = Up * 2.5
 					beam(rails, from + rise, to + rise, 0.6, 0.8, Enum.Material.Metal, Concrete)
 					beam(rails, from, from + rise + Up * 0.001, 0.5, 0.5, Enum.Material.Metal, Concrete)
 				end
-			end
-		end
-
-		sincePillar += (b.position - a.position).Magnitude
-		if a.bridge and sincePillar >= 32 then
-			local bed = bedAt(a.position.X, a.position.Z)
-			local top = a.position.Y - settings.thickness
-			if bed and top - bed > 1 then
-				sincePillar = 0
-				local height = top - bed + 2 -- sunk a little into the ground
-				part("Part", pillars, Vector3.new(math.max(3, a.width * 0.25), height, 3),
-					CFrame.lookAt(Vector3.new(a.position.X, top - height / 2, a.position.Z), Vector3.new(a.position.X, top - height / 2, a.position.Z) + a.side:Cross(Up)),
-					Enum.Material.Concrete, Concrete)
 			end
 		end
 	end

@@ -201,7 +201,8 @@ end
 local flags: { { name: string, on: string, off: string, button: TextButton } } = {}
 for _, info in {
 	{ name = "Loop", on = "Loop: closed circuit", off = "Loop: open road" },
-	{ name = "Sculpt", on = "Terrain: cut and fill to fit", off = "Terrain: leave it, sit on top" },
+	{ name = "Sculpt", on = "Terrain: shape it to the road", off = "Terrain: don't touch" },
+	{ name = "Cut", on = "Hills: cut through them", off = "Hills: go over them" },
 	{ name = "Rails", on = "Guard rails on drops: on", off = "Guard rails on drops: off" },
 } do
 	local object = button("", function()
@@ -278,7 +279,15 @@ refresh = function()
 	if road then
 		styleButton.Text = `Style: {road:GetAttribute("Style")}`
 		for name, box in boxes do
-			box.Text = tostring(road:GetAttribute(name))
+			local value = road:GetAttribute(name)
+			if value == nil then -- a road made by an older version
+				for _, info in Road.Numbers do
+					if info.name == name then
+						value = info.default
+					end
+				end
+			end
+			box.Text = tostring(value)
 		end
 		for _, flag in flags do
 			flag.button.Text = if road:GetAttribute(flag.name) then flag.on else flag.off
@@ -319,9 +328,31 @@ local function place()
 		local below = Ground.cast(Road.folder(false), position.X, position.Z, false)
 		position = if below then below.Position else position
 	end
+	-- clicking the middle of the road being edited starts a branch off it
+	local markers = Road.waypoints(road)
+	local last = markers[#markers]
+	local _, onSelf = Road.roadAt(position)
+	local host = onSelf and Road.roadAt(position)
+	if host == road and last and (last.Position - position).Magnitude > (road:GetAttribute("Width") or 24) then
+		record("Start branch", function()
+			local branch = Road.new()
+			for _, name in { "Style", "Width", "Lift", "Cut", "Sculpt", "Rails" } do
+				local value = road:GetAttribute(name)
+				if value ~= nil then
+					branch:SetAttribute(name, value)
+				end
+			end
+			Road.addWaypoint(branch, onSelf :: Vector3)
+			current = branch
+			Selection:Set({ branch })
+			say(`Junction: {branch.Name} starts on {road.Name}. Keep clicking, then build.`)
+		end)
+		return
+	end
+	local joined, centre = Road.roadAt(position, road)
 	record("Add waypoint", function()
-		Road.addWaypoint(road, position)
-		say(`{#Road.waypoints(road)} waypoints. Stop adding to move them.`)
+		Road.addWaypoint(road, centre or position)
+		say(if joined then `Junction with {joined.Name}.` else `{#Road.waypoints(road)} waypoints. Stop adding to move them.`)
 	end)
 end
 
