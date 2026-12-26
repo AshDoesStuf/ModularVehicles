@@ -15,6 +15,11 @@ at once is just a matter of which modules you attach. FWD / RWD / AWD is a per-w
 Rojo maps `src/shared` -> `ReplicatedStorage.Vehicles`, `src/server` -> `ServerScriptService.Vehicles`,
 `src/client` -> `StarterPlayerScripts.Vehicles`.
 
+## Road builder
+
+A Studio plugin for laying roads and race tracks through waypoints, shaping the terrain to fit:
+see **[Road Builder](docs/ROADS.md)**.
+
 ## Controls
 
 | Key          | Action                                                              |
