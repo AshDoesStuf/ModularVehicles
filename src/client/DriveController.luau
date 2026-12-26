@@ -22,6 +22,7 @@ local Crew = require(Shared.Crew)
 local RemoteLink = require(Shared.RemoteLink)
 local Remotes = require(Shared.Remotes)
 
+local DriverKeys = require(script.Parent.DriverKeys)
 local CameraView = require(script.Parent.CameraView)
 local ComputerPanel = require(script.Parent.ComputerPanel)
 local CrewLink = require(script.Parent.CrewLink)
@@ -137,6 +138,8 @@ local function groupLabel(counts: { [string]: number }): string
 	return table.concat(names, ", ")
 end
 
+local airborne = false
+
 local function driveHints(ctx, groups: { number }, used: { [number]: { [string]: number } }, crew)
 	local keys = Config.Keys
 	local modules = ctx.scan.modules
@@ -147,12 +150,13 @@ local function driveHints(ctx, groups: { number }, used: { [number]: { [string]:
 		table.insert(list, { key = key, text = text, side = side })
 	end
 
-	add({ Enum.KeyCode.W, Enum.KeyCode.S }, "Throttle")
+	local bound = DriverKeys.read(ctx.vehicle, flies and ctx.groundedWheels == 0)
+	add({ bound.forward[1], bound.back[1] }, "Throttle")
 	add(keys.ThrottleLock, if ThrottleLock.isLocked() then "Unlock throttle" else "Lock throttle")
-	add({ Enum.KeyCode.A, Enum.KeyCode.D }, if flies and ctx.groundedWheels == 0 then "Roll" else "Steer")
+	add({ bound.left[1], bound.right[1] }, if flies and ctx.groundedWheels == 0 then "Roll" else "Steer")
 	if flies then
-		add({ keys.NoseUp, keys.NoseDown }, "Pitch")
-		add({ keys.YawLeft, keys.YawRight }, "Yaw")
+		add({ bound.noseUp[1], bound.noseDown[1] }, "Pitch")
+		add({ bound.yawLeft[1], bound.yawRight[1] }, "Yaw")
 	end
 	if #modules.turbo > 0 then
 		add(keys.Boost, "Boost")
@@ -350,8 +354,14 @@ local function onStep(dt: number)
 	idle = false
 
 	-- a seat reports its own throttle and steering (keyboard, gamepad, touch); without one, read the keys
-	local rawThrottle = if seat then seat.ThrottleFloat else axis(Enum.KeyCode.W, Enum.KeyCode.S)
-	local rawSteer = if seat then seat.SteerFloat else axis(Enum.KeyCode.D, Enum.KeyCode.A)
+	-- (airborne is from the last frame's physics)
+	local bound, custom = DriverKeys.read(vehicle :: Instance, airborne)
+	local rawThrottle = DriverKeys.axis(bound.forward, bound.back)
+	local rawSteer = DriverKeys.axis(bound.right, bound.left)
+	-- with default keys the seat's values are used as before; with own keys only for gamepad / touch
+	if seat and (not custom or (rawThrottle == 0 and rawSteer == 0 and not DriverKeys.seatKeysHeld())) then
+		rawThrottle, rawSteer = seat.ThrottleFloat, seat.SteerFloat
+	end
 	lastThrottle = rawThrottle
 
 	local keys = Config.Keys
@@ -359,8 +369,8 @@ local function onStep(dt: number)
 		throttle = ThrottleLock.apply(rawThrottle),
 		rawThrottle = rawThrottle, -- what W / S are doing right now, for the propeller throttle level
 		steer = rawSteer,
-		pitch = axis(keys.NoseUp, keys.NoseDown),
-		yaw = axis(keys.YawRight, keys.YawLeft),
+		pitch = DriverKeys.axis(bound.noseUp, bound.noseDown),
+		yaw = DriverKeys.axis(bound.yawRight, bound.yawLeft),
 		boost = held(keys.Boost),
 		handbrake = held(keys.Handbrake),
 		hinge = Groups.apply(hingeInput()),
@@ -368,6 +378,8 @@ local function onStep(dt: number)
 	}
 	CrewLink.apply(session.scan, input) -- co-op seats take over what they control
 	local ctx = session:step(dt, input)
+	local modules = ctx.scan.modules
+	airborne = ctx.groundedWheels == 0 and #modules.wing + #modules.propeller + #modules.jet > 0
 	VehicleEffects.step(ctx)
 	DamageVisuals.step(ctx)
 

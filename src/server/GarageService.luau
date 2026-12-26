@@ -8,6 +8,7 @@
 	vehicles, their saved blueprints and the limits. It is a snapshot, never a diff.
 ]]
 
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -16,9 +17,13 @@ local Config = require(Shared.Config)
 local Catalog = require(Shared.Catalog)
 local Remotes = require(Shared.Remotes)
 local RemoteLink = require(Shared.RemoteLink)
+local MovePose = require(Shared.MovePose)
+local Zones = require(Shared.Zones)
 
 local Assembly = require(script.Parent.Assembly)
 local Blueprint = require(script.Parent.Blueprint)
+local Damage = require(script.Parent.Damage)
+local Hitches = require(script.Parent.Hitches)
 local BlueprintStore = require(script.Parent.BlueprintStore)
 local VehicleService = require(script.Parent.VehicleService)
 local ZoneService = require(script.Parent.ZoneService)
@@ -192,12 +197,69 @@ local function onStartRemote(player: Player, idArg: any)
 	end
 end
 
+-- The player's own vehicle they are sitting on (any of its seats), if any
+local function riding(player: Player): Model?
+	local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	local seat = humanoid and humanoid.Health > 0 and humanoid.SeatPart
+	if not seat then
+		return nil
+	end
+	for _, vehicle in VehicleService.list(player) do
+		if seat:IsDescendantOf(vehicle) then
+			return vehicle
+		end
+	end
+	return nil
+end
+
+-- Brings the vehicle to the middle of the owner's workshop, with whoever is sitting on it
+local function bringHome(player: Player, vehicle: Model): (boolean, string?)
+	local zone = Zones.owned(player.UserId)
+	local body = vehicle.PrimaryPart
+	if not zone or not body then
+		return false, "You don't have a workshop in this server"
+	end
+	Hitches.release(vehicle) -- moving in one go would yank a coupled trailer along
+
+	local ignore: { Instance } = { player.Character :: Instance }
+	for _, other in CollectionService:GetTagged(Config.Tags.Vehicle) do
+		table.insert(ignore, other)
+	end
+	local look = zone.CFrame.LookVector
+	local forward = Vector3.new(look.X, 0, look.Z).Unit
+
+	-- work out where it goes, then put it back: whoever simulates it has to do the real move
+	local before = vehicle:GetPivot()
+	local fits = MovePose.apply(vehicle, Zones.floorCentre(zone, ignore), forward, 0)
+	local target = body.CFrame
+	vehicle:PivotTo(before)
+	if not fits then
+		return false, "That vehicle doesn't fit in your workshop"
+	end
+
+	Damage.mute(vehicle, 1)
+	if not body.Anchored and body:GetNetworkOwner() == player then
+		Remotes.FlipVehicle:FireClient(player, vehicle, target)
+	else
+		vehicle:PivotTo(target)
+		body.AssemblyLinearVelocity = Vector3.zero
+		body.AssemblyAngularVelocity = Vector3.zero
+	end
+	return true
+end
+
 local function onToWorkshop(player: Player)
 	if limited(player, "workshop", 2) then
 		return
 	end
 	VehicleService.stopRemote(player) -- you are leaving, so let go of anything you are driving by remote
-	local ok, reason = ZoneService.teleport(player)
+	local vehicle = riding(player)
+	local ok, reason
+	if vehicle then
+		ok, reason = bringHome(player, vehicle)
+	else
+		ok, reason = ZoneService.teleport(player)
+	end
 	if not ok then
 		notify(player, reason or "Can't teleport")
 	end

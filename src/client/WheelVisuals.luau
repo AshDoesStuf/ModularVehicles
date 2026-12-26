@@ -195,10 +195,10 @@ local function updateWheel(vehicle: Model, body: BasePart, wheel: BasePart, esti
 
 	-- droop: where is the ground relative to where the wheel rests?
 	rayParams.FilterDescendantsInstances = { vehicle, Players.LocalPlayer.Character }
-	local hit = workspace:Raycast(wheel.Position, -up * (radius + reach), rayParams)
+	local hit = workspace:Raycast(wheel.Position, -up * (radius + reach + 2.5), rayParams)
 	local droopTarget = reach * NO_GROUND_DROOP
 	if hit then
-		droopTarget = math.clamp(hit.Distance - radius, -travel * 0.5, reach)
+		droopTarget = math.clamp(hit.Distance - radius, -travel * 0.5, reach + 2.5)
 	end
 	entry.droop += (droopTarget - entry.droop) * math.min(1, dt * 12)
 

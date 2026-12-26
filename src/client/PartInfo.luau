@@ -46,6 +46,7 @@ local TEXT = {
 	tail_light = { "Brake light.", "Glows with the lights and brightens when you slow down. Weightless.", "{Lights} switches the lights." },
 	underglow = { "Coloured glow.", "Lights up the ground around it. Weightless.", "{Lights} switches the lights." },
 	beacon = { "Flashing light.", "Flashes while the lights are on. Weightless.", "{Lights} switches the lights." },
+	radio = { "Plays music.", "Everyone nearby can hear it. Pick a track with the Radio button while driving; volume is in Properties.", "= switches it on and off." },
 	stabilizer = { "Keeps you level.", "Levels the vehicle and damps spin. Weightless.", "Works while driving. Held pitch, roll or yaw keys override it." },
 	hinge = { "Powered swinging joint.", "Swings its head and holds the angle. For flaps, doors and arms.", JOINT_USE },
 	turntable = { "Turns left and right.", "Rotates its head and holds the angle.", JOINT_USE },

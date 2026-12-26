@@ -52,6 +52,7 @@ local NAMES = {
 	"Impact", -- server -> all clients (vehicle, damage) a vehicle was just hurt (see server/Damage)
 	"HitMarker", -- server -> client () your weapons damaged somebody else's vehicle
 	"SetLight", -- client -> server (vehicle, "LightsOn" | "BeaconOn", bool) a Computer program switching lights
+	"SetRadio", -- client -> server (vehicle, audioId: string, "playing" | "paused" | "stopped")
 	"ToggleLights", -- client -> server () switches the active vehicle's accessory lights on / off
 	"SetPvP", -- client -> server (bool) opt in or out of PvP (see server/PvP)
 }

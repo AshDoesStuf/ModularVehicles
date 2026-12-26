@@ -253,7 +253,7 @@ function Garage.init()
 	panel = Instance.new("ScrollingFrame")
 	panel.Name = "Panel"
 	panel.AnchorPoint = Vector2.new(1, 0)
-	panel.Position = UDim2.new(1, -12, 0, 82) -- below the Garage and Settings buttons
+	panel.Position = UDim2.new(1, -12, 0, 116) -- below the Garage, Settings and Radio buttons
 	panel.Size = UDim2.new(0, 300, 0.7, 0)
 	panel.BackgroundColor3 = PANEL
 	panel.BackgroundTransparency = 0.1

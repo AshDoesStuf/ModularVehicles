@@ -123,11 +123,7 @@ Items.transmission = {
 
 -- Wing (10 x 0.35 x 4, root at -X): spar stripe, panel lines, wingtip light, root fairing
 Items.wing = {
-	box(V3(9.4, 0.04, 0.25), V3(0, 0.19, 0), DARK),
-	box(V3(9.4, 0.03, 0.05), V3(0, 0.19, 1.3), DARK),
-	box(V3(9.4, 0.03, 0.05), V3(0, 0.19, -1.3), DARK),
-	ball(0.5, V3(4.9, 0, 0), RGB(220, 60, 60), Enum.Material.Neon),
-	box(V3(0.5, 0.6, 2.4), V3(-4.8, 0, 0)),
+	{ Size = Vector3.new(0.5, 0.3, 2.4), Offset = Vector3.new(-4.8, -0.15, 0.009), Rotation = Vector3.new(-3.5, 0, -0), Color = Color3.fromRGB(170, 255, 255), Material = Enum.Material.SmoothPlastic },
 }
 
 -- Propeller (0.4 x 5 x 5 disc, along X): the disc itself is hidden once placed (see HideBox), so
@@ -248,6 +244,26 @@ Items.computer = {
 	box(V3(1.3, 0.02, 0.9), V3(0, 0.57, -0.2), RGB(60, 200, 130), Enum.Material.Neon),
 	box(V3(1.4, 0.08, 0.3), V3(0, 0.54, 0.7), DARK),
 }
+
+-- Radio (2 x 1 x 1, face at +Z): two speakers, a screen, tuning knobs, handle and antenna
+local CHROME = RGB(190, 194, 202)
+local function speaker(x)
+	return {
+		zcyl(0.08, 0.66, V3(x, -0.05, 0.53), CHROME, METAL),
+		zcyl(0.06, 0.54, V3(x, -0.05, 0.56), BLACK),
+		zcyl(0.06, 0.2, V3(x, -0.05, 0.58), DARK, METAL),
+	}
+end
+Items.radio = join(speaker(-0.63), speaker(0.63), {
+	box(V3(0.5, 0.3, 0.05), V3(0, 0.17, 0.52), BLACK),
+	box(V3(0.42, 0.22, 0.02), V3(0, 0.17, 0.555), RGB(60, 200, 130), Enum.Material.Neon),
+	zcyl(0.1, 0.17, V3(-0.14, -0.2, 0.54), CHROME, METAL),
+	zcyl(0.1, 0.17, V3(0.14, -0.2, 0.54), CHROME, METAL),
+	box(V3(0.1, 0.2, 0.1), V3(-0.65, 0.6, 0), DARK, METAL),
+	box(V3(0.1, 0.2, 0.1), V3(0.65, 0.6, 0), DARK, METAL),
+	box(V3(1.4, 0.1, 0.14), V3(0, 0.72, 0), DARK, METAL),
+	ycyl(1.1, 0.06, V3(0.85, 1.05, -0.3), CHROME, METAL),
+})
 
 Items.thruster = {
 	xcyl(0.5, 1.15, V3(-0.45, 0, 0), STEEL, METAL),

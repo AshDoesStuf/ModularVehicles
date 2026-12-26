@@ -116,6 +116,7 @@ for slot = 1, #Config.Keys.Release do
 end
 action("general", "Sprint (on foot)", { "Sprint", "Key" }, false, false)
 
+building("Parts", "Part picker")
 building("GridSize", "Grid size")
 building("FreePlace", "Free place (hold)")
 building("TurnPart", "Turn part")

@@ -92,7 +92,11 @@ local MAX_TRAVEL = number("MaxTravel", "Max travel", 0, 32, 0.5, "studs")
 
 -- Speeds above what the joint's servo can follow (Config.Joints) would do nothing, so they stop there
 local BY_KIND: { [string]: { Spec } } = {
-	wheel = { flag("Driven", "Driven"), flag("Steers", "Steers") },
+	wheel = {
+		flag("Driven", "Driven"),
+		flag("Steers", "Steers"),
+		{ name = "RideHeight", label = "Ride height", min = -0.4, max = 1.5, step = 0.1, unit = "studs", default = 0 },
+	},
 	engine = {
 		number("Thrust", "Thrust", 0, 40000, 250),
 		number("TopSpeed", "Top speed", 10, 500, 5, "studs/s"),
@@ -164,6 +168,9 @@ local BY_KIND: { [string]: { Spec } } = {
 		number("Range", "Range", 4, 60, 2, "studs"),
 		number("Brightness", "Brightness", 0.5, 8, 0.5),
 	},
+	radio = {
+		number("Volume", "Volume", 0, 1, 0.1),
+	},
 	stabilizer = {
 		number("Strength", "Strength", 0, Config.Stabilizer.MaxStrength, 0.5, "rad/s^2"),
 		number("Damping", "Damping", 0, Config.Stabilizer.MaxDamping, 0.5, "1/s"),
@@ -173,6 +180,7 @@ local BY_KIND: { [string]: { Spec } } = {
 	},
 	bolt = {
 		{ name = "Control", label = "Key", type = "integer", min = 1, max = #Config.Keys.Release, step = 1, channel = true, names = Config.Weapons.KeyNames },
+		{ name = "AsVehicle", label = "Release as vehicle (off = debris)", type = "boolean", default = false },
 	},
 	hitch = {
 		flag("Rope", "Rope (off = rigid bar)"),
@@ -286,12 +294,33 @@ for slot = 1, #Config.Keys.Release do
 end
 seatKey("Camera", "Key: camera", Crew.CAMERAS)
 
+-- The Driver Seat's own keys (client/DriverKeys; Lights: client/AccessoryVisuals). Unset = default.
+BY_KIND.seat = {}
+for _, entry in {
+	{ "DriveForward", "Ground: forward" },
+	{ "DriveBack", "Ground: reverse" },
+	{ "SteerLeft", "Ground: left" },
+	{ "SteerRight", "Ground: right" },
+	{ "AirThrottleUp", "Air: throttle up" },
+	{ "AirThrottleDown", "Air: throttle down" },
+	{ "RollLeft", "Air: roll left" },
+	{ "RollRight", "Air: roll right" },
+	{ "PitchUp", "Air: nose up" },
+	{ "PitchDown", "Air: nose down" },
+	{ "YawLeft", "Air: yaw left" },
+	{ "YawRight", "Air: yaw right" },
+	{ "Lights", "Lights" },
+} do
+	table.insert(BY_KIND.seat, { name = Crew.keyAttribute(entry[1]), label = entry[2], type = "key", default = "" })
+end
+
 -- On every placed part (anything with an ItemId): it adds no mass to the vehicle
 local WEIGHTLESS: Spec = { name = "Weightless", label = "Weightless", type = "boolean", default = false }
 
 -- The entries that apply to this part, in the order the panel shows them (none for the core and seat)
 function Properties.forPart(part: Instance): { Spec }
-	local kind = part:GetAttribute("Kind")
+	-- a ready-made core's seat has no Kind of its own
+	local kind = part:GetAttribute("Kind") or (if part.Name == "DriverSeat" then "seat" else nil)
 	local specs = if typeof(kind) == "string" then BY_KIND[kind] else nil
 	local list: { Spec } = {}
 	for _, spec in specs or {} do

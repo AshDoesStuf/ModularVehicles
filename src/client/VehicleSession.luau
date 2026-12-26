@@ -138,6 +138,17 @@ function VehicleSession:step(dt: number, input)
 	ctx.velocity = velocity
 	ctx.speed = velocity.Magnitude
 	ctx.forwardSpeed = velocity:Dot(ctx.forward)
+	-- An anchored part anywhere in the assembly (leaving build mode can reach this client a moment
+	-- before the unanchoring does) makes the mass infinite, and any force worked out from that is
+	-- NaN, which breaks the vehicle for good. Sit these frames out.
+	if body.Anchored or not (ctx.mass > 0 and ctx.mass < math.huge) then
+		resetModifiers(ctx)
+		ctx.speed, ctx.forwardSpeed, ctx.velocity = 0, 0, Vector3.zero
+		ctx.throttle, ctx.steer, ctx.pitch, ctx.yaw = 0, 0, 0, 0
+		ctx.thrustLevel = ctx.thrustLevel or 0
+		return ctx
+	end
+
 	-- Computer modules go first: what their programs set replaces the player's input below
 	local lift = self.computer:step(ctx, input, dt)
 	ctx.throttle = input.throttle
@@ -174,6 +185,10 @@ function VehicleSession:step(dt: number, input)
 	ctx.boostInput = input.boost
 	ctx.handbrakeInput = input.handbrake
 	ctx.hingeInput = input.hinge or {}
+	ctx.wantedGear, ctx.wantedPower, ctx.dt = input.gear, input.power, dt
+	-- moves there gradually, so a program can't bounce the vehicle by jumping between heights
+	local height = ctx.rideHeight or 0
+	ctx.rideHeight = height + math.clamp((input.rideHeight or 0) - height, -1.5 * dt, 1.5 * dt)
 	ctx.thrusterInput = input.thrusters or {}
 
 	resetModifiers(ctx)

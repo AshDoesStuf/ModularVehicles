@@ -14,10 +14,12 @@ local Shared = ReplicatedStorage:WaitForChild("Vehicles")
 local Config = require(Shared.Config)
 local Crew = require(Shared.Crew)
 local Drivetrain = require(Shared.Drivetrain)
+local Grid = require(Shared.Grid)
 local Remotes = require(Shared.Remotes)
 
 local Assembly = require(script.Parent.Assembly)
 local Damage = require(script.Parent.Damage)
+local Structure = require(script.Parent.Structure)
 local PvP = require(script.Parent.PvP)
 local Sounds = require(script.Parent.Sounds)
 local VehicleService = require(script.Parent.VehicleService)
@@ -104,6 +106,43 @@ local function boost(booster: BasePart)
 	Debris:AddItem(attachment, cfg.BoostTime)
 end
 
+-- "Release as vehicle": the load becomes a free build of the owner's instead of debris. With a Computer
+-- aboard it is flagged Drone, and the owner's client runs it (client/DroneController).
+-- Returns nil when it can't (owner gone, or at their vehicle limit).
+local function launch(vehicle: Model, chunk: { BasePart }): Model?
+	local owner = Players:GetPlayerByUserId(vehicle:GetAttribute("OwnerId") or 0)
+	local body = vehicle.PrimaryPart
+	if not owner or not body or #VehicleService.list(owner) >= Config.Vehicles.MaxPerPlayer then
+		return nil
+	end
+	local velocity = body.AssemblyLinearVelocity
+	local launched = VehicleService.addBuild(owner, vehicle)
+	local origin = launched.PrimaryPart :: BasePart
+	local computer = false
+	for _, part in chunk do
+		part:SetAttribute("Heart", nil)
+		part.Parent = launched
+		computer = computer or part:GetAttribute("Kind") == "computer"
+	end
+	-- same facing as the carrier, but centred on the load
+	local heart = Structure.heart(launched) :: BasePart
+	origin.CFrame = body.CFrame.Rotation + heart.Position
+	local _, size = Grid.measure(origin.CFrame, heart)
+	origin:SetAttribute("GridBox", size)
+	Structure.tie(launched)
+	Drivetrain.refresh(launched)
+	Drivetrain.refresh(vehicle)
+
+	launched:SetAttribute("Building", false)
+	launched:SetAttribute("Drone", computer)
+	launched:SetAttribute("HomeId", vehicle:GetAttribute("VehicleId"))
+	Damage.mute(launched, 0.5)
+	origin.Anchored = false
+	origin.AssemblyLinearVelocity = velocity
+	pcall(origin.SetNetworkOwner, origin, owner)
+	return launched
+end
+
 local function fire(vehicle: Model, bolt: BasePart)
 	local chunk = Assembly.heldBy(vehicle, bolt)
 	if #chunk == 0 then
@@ -122,9 +161,12 @@ local function fire(vehicle: Model, bolt: BasePart)
 
 	local direction = bolt.CFrame.UpVector
 	Damage.mute(vehicle, 0.3)
-	Damage.detach(vehicle, chunk)
-	for _, part in chunk do
-		Debris:AddItem(part, cfg.FiredLifetime)
+	local launched = if bolt:GetAttribute("AsVehicle") then launch(vehicle, chunk) else nil
+	if not launched then
+		Damage.detach(vehicle, chunk)
+		for _, part in chunk do
+			Debris:AddItem(part, cfg.FiredLifetime)
+		end
 	end
 
 	local boosted = {}
@@ -133,7 +175,10 @@ local function fire(vehicle: Model, bolt: BasePart)
 			local root = part.AssemblyRootPart
 			if root and not boosted[root] then
 				boosted[root] = true
-				pcall(root.SetNetworkOwner, root, nil)
+				-- a launched vehicle stays with its owner's client, which flies it
+				if not launched then
+					pcall(root.SetNetworkOwner, root, nil)
+				end
 				root.AssemblyLinearVelocity += direction * cfg.EjectSpeed
 			end
 		end
@@ -230,7 +275,7 @@ local function mayFire(player: Player, vehicle: Model): boolean
 		return false
 	end
 	local seat = humanoid.SeatPart
-	return vehicle:GetAttribute("RemoteBy") == player.UserId or (seat ~= nil and seat.Name == "DriverSeat" and seat.Parent == vehicle)
+	return (vehicle:GetAttribute("Drone") == true and vehicle:GetAttribute("OwnerId") == player.UserId) or vehicle:GetAttribute("RemoteBy") == player.UserId or (seat ~= nil and seat.Name == "DriverSeat" and seat.Parent == vehicle)
 end
 
 -- The owner releases bolts, unless somebody sits in a seat that has them

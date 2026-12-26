@@ -67,3 +67,16 @@ require(ReplicatedStorage.Vehicles.Remotes).SetLight.OnServerEvent:Connect(funct
 		vehicle:SetAttribute(attribute, value)
 	end
 end)
+
+require(ReplicatedStorage.Vehicles.Remotes).SetRadio.OnServerEvent:Connect(function(player, vehicle, id, state)
+	if typeof(vehicle) ~= "Instance" or not vehicle:IsA("Model") or vehicle:GetAttribute("OwnerId") ~= player.UserId then
+		return
+	end
+	if typeof(id) ~= "string" or #id > 20 or not id:match("^%d+$") then
+		return
+	end
+	if state == "playing" or state == "paused" or state == "stopped" then
+		vehicle:SetAttribute("RadioId", id)
+		vehicle:SetAttribute("RadioState", state)
+	end
+end)

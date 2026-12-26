@@ -27,6 +27,7 @@ Config.Vehicles = {
 
 Config.Keys = {
     Build = Enum.KeyCode.B,
+    Radio = Enum.KeyCode.Equals, -- switch your active vehicle's radio on / off
     Lights = Enum.KeyCode.Minus, -- switch your active vehicle's lights on / off
     Parts = Enum.KeyCode.N, -- build mode: open / close the part picker window
     Enter = Enum.KeyCode.F,

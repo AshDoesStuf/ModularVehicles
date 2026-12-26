@@ -198,7 +198,7 @@ function Wheel.prepare(ctx, wheels)
 		local radius = wheel:GetAttribute("Radius") or DEFAULT_RADIUS
 		local strut = state.strut
 		-- a strut wheel rests on the ground, so its ray only has to find the ground just under the tyre
-		state.length = radius + (if strut then Config.Strut.GroundReach else ctx.springTravel + Config.Drive.RideGap)
+		state.length = radius + (if strut then Config.Strut.GroundReach else ctx.springTravel + Config.Drive.RideGap + math.clamp((wheel:GetAttribute("RideHeight") or 0) + (ctx.rideHeight or 0), -0.4, 2.5))
 		local lift = ctx.up * radius -- start higher so the sphere doesn't begin inside the ground
 		local hit = workspace:Spherecast(wheel.Position + lift, radius, -ctx.up * state.length, ctx.groundParams)
 		if hit and hit.Normal:Dot(ctx.up) < 0.2 then

@@ -23,6 +23,7 @@ local Mirror = require(Shared.Mirror)
 
 local PartInfo = require(script.Parent.PartInfo)
 local PartPicker = require(script.Parent.PartPicker)
+local Keybinds = require(script.Parent.Keybinds)
 
 local BuildUI = {}
 BuildUI.__index = BuildUI
@@ -116,8 +117,11 @@ function BuildUI.new(handlers)
 	self:_label("Put any part on the floor. Touching parts join up. Add a Driver Seat or RC Receiver to make a vehicle.", HINT)
 	self:_header("2. PARTS")
 	local parts = self:_grid(1)
-	self:_button(parts, "All parts  [N]", ACTION, function()
+	local allParts = self:_button(parts, "All parts", ACTION, function()
 		self:togglePicker()
+	end)
+	Keybinds.onChanged(function()
+		allParts.Text = `All parts  [{Keybinds.actionName("Keys.Parts")}]`
 	end)
 	self:_materialPicker(parts, handlers.onMaterial)
 	self:_toolButton(parts, "paint", "Paint placed blocks", handlers.onTool)

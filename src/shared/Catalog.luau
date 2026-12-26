@@ -872,6 +872,15 @@ local modules = {
 		Mirrorable = true,
 		Attributes = { Range = 24, Brightness = 4, Weightless = true },
 	},
+	radio = {
+		Module = "radio",
+		Name = "Radio",
+		Size = Vector3.new(2, 1, 1),
+		Axis = "Y",
+		Color = Color3.fromRGB(70, 70, 80),
+		Material = Enum.Material.Metal,
+		Attributes = { Volume = 0.5, Weightless = true },
+	},
 	stabilizer = {
 		Module = "stabilizer",
 		Name = "Stabilizer",
@@ -904,7 +913,7 @@ local moduleOrder = {
 	"driver_seat", "passenger_seat", "rc_receiver", "camera", "hitch", "track", "hoverpad",
 	"bolt", "booster", "warhead", "respawner", "turntable", "cannon",
 	"door", "sliding_door",
-	"headlight", "tail_light", "underglow", "beacon",
+	"headlight", "tail_light", "underglow", "beacon", "radio",
 	"computer", "altimeter", "speed_sensor", "gyro_sensor", "gps", "range_finder", "radar",
 }
 
@@ -921,7 +930,7 @@ Catalog.Categories = {
 	{ name = "Joints", ids = { "hinge", "motor", "pivot", "piston", "screw_piston", "slider", "turntable", "door", "sliding_door", "hitch" } },
 	{ name = "Electronics", ids = { "computer", "altimeter", "speed_sensor", "gyro_sensor", "gps", "range_finder", "radar", "camera", "rc_receiver" } },
 	{ name = "Weapons", ids = { "cannon", "bolt", "booster", "warhead" } },
-	{ name = "Accessories", ids = { "headlight", "tail_light", "underglow", "beacon" } },
+	{ name = "Accessories", ids = { "headlight", "tail_light", "underglow", "beacon", "radio" } },
 	{ name = "Seats", ids = { "driver_seat", "passenger_seat", "respawner" } },
 }
 do

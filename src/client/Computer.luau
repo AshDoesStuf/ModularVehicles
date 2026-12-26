@@ -23,6 +23,7 @@ local Shared = ReplicatedStorage:WaitForChild("Vehicles")
 local Config = require(Shared.Config)
 local Program = require(Shared.Program)
 local Remotes = require(Shared.Remotes)
+local DroneLink = require(script.Parent.DroneLink)
 
 local Computer = {}
 Computer.__index = Computer
@@ -272,6 +273,14 @@ local function run(unit, ctx, player: { [string]: number }, cache: { [string]: n
 				return dt
 			elseif name == "mass" then
 				return ctx.mass
+			elseif name == "orders" or string.sub(name, 1, 5) == "home_" then
+				return DroneLink.read(ctx.vehicle, ctx.body.CFrame, name)
+			elseif name == "current_gear" then
+				return ctx.gearIndex or 0 -- as of the last frame
+			elseif name == "temperature" then
+				return ctx.heat or 0
+			elseif name == "launched" then
+				return if ctx.vehicle:GetAttribute("Drone") then 1 else 0
 			end
 			return player[name] or cached(cache, name, function()
 				return reading(ctx, name)
@@ -331,6 +340,15 @@ local function apply(input, out)
 	if values.brake ~= nil then
 		input.handbrake = on(values.brake)
 	end
+	if typeof(values.gear) == "number" then
+		input.gear = values.gear -- 0 (or anything under 1) is automatic
+	end
+	if typeof(values.power) == "number" then
+		input.power = math.clamp(values.power, 1, 2)
+	end
+	if typeof(values.ride_height) == "number" then
+		input.rideHeight = math.clamp(values.ride_height, -0.4, 1.5)
+	end
 	if values.boost ~= nil then
 		input.boost = on(values.boost)
 	end
@@ -376,6 +394,9 @@ function Computer:step(ctx, input, dt: number): number?
 			local out = run(unit, ctx, player, cache, dt)
 			if out then
 				apply(input, out)
+				if typeof(out.values.command) == "number" then
+					DroneLink.send(ctx.vehicle, out.values.command)
+				end
 				for name, attribute in { lights = "LightsOn", beacon = "BeaconOn" } do
 					if out.values[name] ~= nil then
 						wanted[attribute] = on(out.values[name])

@@ -13,6 +13,8 @@ local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Vehicles")
 local Config = require(Shared.Config)
 local Remotes = require(Shared.Remotes)
+local Crew = require(Shared.Crew)
+local Players = game:GetService("Players")
 
 local AccessoryVisuals = {}
 
@@ -85,7 +87,11 @@ end
 
 function AccessoryVisuals.init()
 	UserInputService.InputBegan:Connect(function(input, processed)
-		if not processed and input.KeyCode == Config.Keys.Lights then
+		local character = Players.LocalPlayer.Character
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		local seat = humanoid and humanoid.SeatPart
+		local key = if seat and seat.Name == "DriverSeat" then Crew.key(seat, "Lights", Config.Keys.Lights) else Config.Keys.Lights
+		if not processed and input.KeyCode == key then
 			Remotes.ToggleLights:FireServer()
 		end
 	end)

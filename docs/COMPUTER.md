@@ -267,3 +267,53 @@ end
 
 - `lights`: true or false. Headlights, tail lights, underglow and beacons.
 - `beacon`: true or false. Flashes the Beacon on its own.
+
+## Launched drones
+
+`launched` is 1 once a Release Bolt set to *Release as vehicle* has let this Computer's vehicle go, else 0.
+
+### Follow anything
+
+Needs a Radar. Set `style` to 1 for planes, cars and hovercraft, 2 for copters (fit a Tilt Limiter). `gap` is the distance to keep.
+
+```lua
+if launched == 1 then
+  style = 1
+  gap = 40
+  if target < 0 then
+    throttle = 0
+    lift = 0.5
+    steer = 0
+    elevator = 0
+  else
+    far = target - gap
+    turn = clamp(bearing / 60, -1, 1)
+    steer = turn * 0.6
+    rudder = turn * 0.5
+    throttle = clamp(far / 40, 0, 1)
+    if style == 1 then
+      elevator = clamp(rise / 40, -0.4, 0.6)
+      lift = clamp(0.55 + far / 100 + rise / 100, 0.3, 1)
+    else
+      elevator = clamp(-far / 60, -0.5, 0.4)
+      lift = clamp(0.5 + rise / 50, 0.2, 0.9)
+    end
+  end
+end
+```
+
+## Engine and gearbox
+
+- `gear`: holds that gear (needs a Transmission). 0 is automatic.
+- `power`: 1 to 2. Extra engine thrust for wheels and tracks, but it builds heat.
+- `current_gear`: the gear in use.
+- `temperature`: engine heat, 0 to 100. At 100 power drops until it cools to 50.
+- `ride_height`: -0.4 to 1.5 studs above (or below) normal. Wheels without a Strut only.
+
+## Drone orders
+
+The meaning of each number is up to your programs.
+
+- `command`: set on the carrier; sent to every drone it launched.
+- `orders`: on a drone, the last command received (0 if none).
+- `home_distance`, `home_bearing`, `home_rise`, `home_speed`: the carrier, seen from the drone. No sensor needed. `home_distance` is -1 with no carrier.

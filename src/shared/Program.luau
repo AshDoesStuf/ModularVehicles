@@ -42,7 +42,8 @@ Program.INPUTS = {
 	pitch = true, roll = true, pitch_rate = true, roll_rate = true, yaw_rate = true, -- Gyro Sensor
 	x = true, z = true, heading = true, -- GPS
 	target = true, bearing = true, rise = true, -- Radar
-	time = true, dt = true, mass = true, -- always there
+	time = true, dt = true, mass = true, launched = true, current_gear = true, temperature = true, orders = true,
+	home_distance = true, home_bearing = true, home_rise = true, home_speed = true, -- always there
 	key_throttle = true, key_steer = true, key_elevator = true, key_rudder = true,
 }
 
@@ -50,6 +51,7 @@ Program.INPUTS = {
 Program.OUTPUTS = {
 	throttle = true, steer = true, elevator = true, rudder = true, lift = true,
 	brake = true, boost = true,
+	gear = true, power = true, ride_height = true, command = true,
 	lights = true, beacon = true,
 }
 

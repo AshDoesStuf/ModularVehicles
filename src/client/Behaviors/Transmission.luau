@@ -58,6 +58,11 @@ function Transmission.prepare(ctx, transmissions)
 	while index > 1 and speed < top / ratioOf(low, high, gears, index - 1) * DOWNSHIFT_AT do
 		index -= 1
 	end
+	-- a Computer program can hold a gear
+	local wanted = ctx.wantedGear
+	if wanted and wanted >= 1 then
+		index = math.clamp(math.floor(wanted), 1, gears)
+	end
 	state.index = index
 
 	ctx.gear = ratioOf(low, high, gears, index)

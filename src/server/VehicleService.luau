@@ -473,6 +473,22 @@ function VehicleService.enter(player: Player): (boolean, string?)
 	end
 	VehicleService.setBuilding(vehicle, false)
 	endRemote(vehicle) -- sitting in it ends any remote control
+	local humanoid = (player.Character :: Model):FindFirstChildOfClass("Humanoid")
+	local sitting = humanoid and humanoid.SeatPart
+	if sitting == seat then
+		-- already in it (sat down during build mode): moving the character would drag the welded
+		-- vehicle along, so only hand the physics over
+		claimPhysics(vehicle, player)
+		notifyChanged(player)
+		return true
+	elseif sitting then
+		-- break the old seat's weld first, or the pivot below would take that vehicle with it
+		local weld = sitting:FindFirstChild("SeatWeld")
+		if weld then
+			weld:Destroy()
+		end
+		(humanoid :: Humanoid).Sit = false
+	end
 	-- drop the character just above the seat; the seat catches and seats them
 	player.Character:PivotTo(seat.CFrame * CFrame.new(0, 3, 0))
 	notifyChanged(player)

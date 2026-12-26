@@ -43,9 +43,21 @@ local function build()
 	padding.PaddingLeft, padding.PaddingRight = UDim.new(0, 8), UDim.new(0, 8)
 end
 
-function ComputerPanel.update(report)
-	if not report then
-		ComputerPanel.hide()
+local driven = nil -- the report of the vehicle you are driving
+local drones = {} -- reports of your launched drones, in launch order
+
+local function render()
+	local reports = {}
+	if driven then
+		table.insert(reports, { report = driven, prefix = "" })
+	end
+	for index, report in drones do
+		table.insert(reports, { report = report, prefix = `Drone {index} - ` })
+	end
+	if #reports == 0 then
+		if gui then
+			gui.Enabled = false
+		end
 		return
 	end
 	if not gui then
@@ -53,6 +65,8 @@ function ComputerPanel.update(report)
 	end
 
 	local text = {}
+	for _, entry in reports do
+	local report = entry.report
 	for _, unit in report.units do
 		local state = if report.paused
 			then "paused"
@@ -60,7 +74,7 @@ function ComputerPanel.update(report)
 			elseif unit.empty then "no program"
 			elseif unit.error then "error"
 			else "running"
-		table.insert(text, `{unit.title}: {state}`)
+		table.insert(text, `{entry.prefix}{unit.title}: {state}`)
 		if unit.error then
 			table.insert(text, unit.error)
 		end
@@ -71,14 +85,25 @@ function ComputerPanel.update(report)
 			table.insert(text, `> {line}`)
 		end
 	end
+	end
 	label.Text = table.concat(text, "\n");
 	(gui :: ScreenGui).Enabled = true
 end
 
+function ComputerPanel.update(report)
+	driven = report
+	render()
+end
+
+-- Drones keep showing when you aren't driving anything
+function ComputerPanel.setDrones(reports)
+	drones = reports
+	render()
+end
+
 function ComputerPanel.hide()
-	if gui then
-		gui.Enabled = false
-	end
+	driven = nil
+	render()
 end
 
 return ComputerPanel
