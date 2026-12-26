@@ -12,7 +12,8 @@ export type Options = {
 	maxSlope: number, -- percent, 0 = no limit
 	banking: number, -- degrees on corners of BankRadius or tighter
 	bridgeHeight: number, -- a gap this big under the road becomes a bridge
-	sculpt: boolean, -- terrain will be cut and filled; otherwise the road must stay on top of it
+	cut: boolean, -- the road may dig into terrain; otherwise it must stay on top of it
+	hostAt: ((x: number, z: number, near: number) -> number?)?, -- surface of a road to join at this spot
 }
 export type Sample = {
 	position: Vector3, -- middle of the top surface
@@ -26,10 +27,12 @@ export type Sample = {
 	water: boolean,
 	bridge: boolean,
 }
-export type GroundAt = (x: number, z: number) -> (number?, boolean)
+-- height, whether it is water, and whether it is a part (which can't be cut away)
+export type GroundAt = (x: number, z: number) -> (number?, boolean, boolean?)
 
 local BankRadius = 40
 local WaterClearance = 4
+local JoinBlend = 24 -- studs over which a road eases to the height of one it joins
 
 local function flat(v: Vector3): Vector3
 	return Vector3.new(v.X, 0, v.Z)
@@ -167,6 +170,45 @@ function Path.limitSlope(values: { number }, step: number, loop: boolean, onlyAb
 	return out
 end
 
+local function place(sample: Sample, y: number, bank: number)
+	sample.position = Vector3.new(sample.position.X, y, sample.position.Z)
+	sample.bank = bank
+	local across = sample.side * (sample.width / 2 * math.cos(bank)) + Vector3.new(0, sample.width / 2 * math.sin(bank), 0)
+	sample.left, sample.right = sample.position - across, sample.position + across
+end
+
+-- where the road runs over another, lie level with it, and ease in on either side
+function Path.join(samples: { Sample }, loop: boolean, spacing: number, hostAt: (number, number, number) -> number?)
+	local n = #samples
+	local offsets = {}
+	for i, sample in samples do
+		local height = hostAt(sample.position.X, sample.position.Z, sample.position.Y)
+		if height then
+			offsets[i] = height - 0.02 - sample.position.Y -- a hair under, so the two don't flicker
+		end
+	end
+	local reach = math.ceil(JoinBlend / spacing)
+	for i, sample in samples do
+		local offset, weight = offsets[i], 1
+		if not offset then
+			for k = 1, reach do
+				local before, after = i - k, i + k
+				if loop then
+					before, after = (before - 1) % n + 1, (after - 1) % n + 1
+				end
+				local found = offsets[before] or offsets[after]
+				if found then
+					offset, weight = found, math.max(0, 1 - k * spacing / JoinBlend)
+					break
+				end
+			end
+		end
+		if offset then
+			place(sample, sample.position.Y + offset * weight, sample.bank * (1 - weight))
+		end
+	end
+end
+
 -- returns the samples, whether it is a loop, and how many corners are too tight for the width
 function Path.build(waypoints: { Point }, options: Options, groundAt: GroundAt): ({ Sample }, boolean, number)
 	local loop = options.loop
@@ -202,23 +244,41 @@ function Path.build(waypoints: { Point }, options: Options, groundAt: GroundAt):
 	-- height profile
 	local target = table.create(n, 0)
 	local grounds, waters = {}, {}
+	local floors = table.create(n, -math.huge) -- lowest the road may go at each sample
 	for i, sample in raw do
-		local ground, water = groundAt(sample.position.X, sample.position.Z)
+		local ground, water, solid = groundAt(sample.position.X, sample.position.Z)
 		grounds[i], waters[i] = ground, water
-		if ground then
-			target[i] = ground + if water then math.max(options.lift, WaterClearance) else options.lift
+		-- the highest ground anywhere across the road, so no edge is buried on a side slope
+		local highest = ground
+		local side = forwards[i]:Cross(Vector3.new(0, 1, 0)).Unit
+		for _, across in { -0.5, -0.25, 0.25, 0.5 } do
+			local beside = sample.position + side * (sample.width * across)
+			local height, _, besideSolid = groundAt(beside.X, beside.Z)
+			if height and (not highest or height > highest) then
+				highest, solid = height, besideSolid
+			end
+		end
+		if highest then
+			target[i] = highest + if water then math.max(options.lift, WaterClearance) else options.lift
+			if not options.cut or solid then
+				floors[i] = target[i]
+			end
 		else
 			target[i] = sample.position.Y
 		end
 	end
 	local smoothed = Path.smooth(target, math.floor(options.smoothing / spacing / 2), loop)
-	if not options.sculpt then
-		for i = 1, n do
-			smoothed[i] = math.max(smoothed[i], target[i])
-		end
+	for i = 1, n do
+		smoothed[i] = math.max(smoothed[i], floors[i])
 	end
 	if options.maxSlope > 0 then
-		smoothed = Path.limitSlope(smoothed, spacing * options.maxSlope / 100, loop, not options.sculpt)
+		local step = spacing * options.maxSlope / 100
+		smoothed = Path.limitSlope(smoothed, step, loop, not options.cut)
+		if options.cut then
+			for i = 1, n do
+				smoothed[i] = math.max(smoothed[i], floors[i])
+			end
+		end
 	end
 
 	local samples: { Sample } = {}
@@ -231,7 +291,7 @@ function Path.build(waypoints: { Point }, options: Options, groundAt: GroundAt):
 			bank *= math.min(1, math.min(i - 1, n - i) * spacing / 16)
 		end
 		local half = sample.width / 2
-		if not options.sculpt then
+		if not options.cut then
 			y += half * math.abs(math.sin(bank)) * (1 - sample.fixed) -- keep the low edge out of the ground
 		end
 		if math.abs(curvature[i]) * half > 1 then
@@ -253,6 +313,9 @@ function Path.build(waypoints: { Point }, options: Options, groundAt: GroundAt):
 			water = waters[i],
 			bridge = ground ~= nil and y - ground > options.bridgeHeight,
 		})
+	end
+	if options.hostAt then
+		Path.join(samples, loop, spacing, options.hostAt)
 	end
 	-- water is always bridged, never filled in
 	for _, sample in samples do

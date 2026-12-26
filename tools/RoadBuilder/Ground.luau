@@ -29,12 +29,12 @@ end
 
 -- the two callbacks the path and the mesh use
 function Ground.lookups(roads: Instance?)
-	local function surface(x: number, z: number): (number?, boolean)
+	local function surface(x: number, z: number): (number?, boolean, boolean)
 		local hit = Ground.cast(roads, x, z, false)
 		if hit then
-			return hit.Position.Y, hit.Material == Enum.Material.Water
+			return hit.Position.Y, hit.Material == Enum.Material.Water, not hit.Instance:IsA("Terrain")
 		end
-		return nil, false
+		return nil, false, false
 	end
 	local function bed(x: number, z: number): number?
 		local hit = Ground.cast(roads, x, z, true)

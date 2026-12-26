@@ -138,6 +138,9 @@ function ModuleFactory.create(itemId: string, asGhost: boolean, materialId: stri
 		-- all grip comes from the tyre model in Behaviors/Wheel
 		part.CustomPhysicalProperties = PhysicalProperties.new(Config.Build.Density, 0, 0, 100, 1)
 	end
+	if def.FloatDensity then
+		part.CustomPhysicalProperties = PhysicalProperties.new(def.FloatDensity, 0.3, 0.2)
+	end
 	if structural then
 		Materials.apply(part, def, materialId)
 	end

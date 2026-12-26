@@ -9,8 +9,13 @@ local Tile = 16 -- voxels per side of a work tile
 local Margin = 4 -- flat ground kept beyond each edge (one voxel)
 local Slope = 0.7 -- rise per stud of the banks outside that
 local MaxReach = 40 -- how far the banks may run
+local MinRoof = 12 -- a tunnel needs this much hill over it, or it is opened up
 
-export type Settings = { thickness: number, clearance: number }
+export type Settings = {
+	clearance: number,
+	-- surface of another road at this column, so it is not buried
+	otherAt: ((x: number, z: number) -> number?)?,
+}
 export type Segment = { a: Path.Sample, b: Path.Sample }
 
 -- Nearest road to a column: distance from the centre line, surface height there, width and bridge flag.
@@ -57,7 +62,7 @@ local function tiles(samples: { Path.Sample }, loop: boolean, clearance: number)
 		local a, b = samples[i], samples[i % #samples + 1]
 		local reach = math.max(a.width, b.width) / 2 + Margin + MaxReach
 		local low = math.min(a.position.Y, b.position.Y, a.ground or math.huge, b.ground or math.huge) - MaxReach
-		local high = math.max(a.position.Y, b.position.Y) + clearance + a.width
+		local high = math.max(a.position.Y, b.position.Y, a.ground or -math.huge, b.ground or -math.huge) + clearance + MinRoof + a.width
 		for tx = math.floor((math.min(a.position.X, b.position.X) - reach) / size), math.floor((math.max(a.position.X, b.position.X) + reach) / size) do
 			for tz = math.floor((math.min(a.position.Z, b.position.Z) - reach) / size), math.floor((math.max(a.position.Z, b.position.Z) + reach) / size) do
 				local key = `{tx},{tz}`
@@ -89,6 +94,17 @@ function Earthworks.restore(road: Instance)
 	backup:Destroy()
 end
 
+-- height of the highest solid voxel in a column
+local function top(materials, occupancy, x: number, z: number, y0: number): number
+	for y = #materials[x], 1, -1 do
+		local material = materials[x][y][z]
+		if material ~= Enum.Material.Air and material ~= Enum.Material.Water then
+			return (y0 + y - 1 + occupancy[x][y][z]) * Cell
+		end
+	end
+	return -math.huge
+end
+
 local function groundMaterial(materials, x: number, z: number): Enum.Material
 	for y = #materials[x], 1, -1 do
 		local material = materials[x][y][z]
@@ -104,7 +120,7 @@ function Earthworks.shape(road: Instance, samples: { Path.Sample }, loop: boolea
 	local backup = Instance.new("Folder")
 	backup.Name = "TerrainBackup"
 	backup.Parent = road
-	local sink = math.max(1, settings.thickness * 0.75) -- terrain sits this far under the road top
+	local sink = 1.5 -- terrain sits this far under the road top
 
 	for _, tile in tiles(samples, loop, settings.clearance) do
 		local y0, y1 = math.floor(tile.low / Cell), math.ceil(tile.high / Cell)
@@ -130,13 +146,22 @@ function Earthworks.shape(road: Instance, samples: { Path.Sample }, loop: boolea
 				end
 				local target = height - sink
 				local fillWith = groundMaterial(materials, x, z)
+				local clearance = settings.clearance
+				if top(materials, occupancy, x, z, y0) < target + clearance + MinRoof then
+					clearance = math.huge -- too little hill to roof it: don't leave a skin over the road
+				end
+				local other = settings.otherAt and settings.otherAt(wx, wz)
 				for y = 1, y1 - y0 do
 					local material = materials[x][y][z]
 					if material == Enum.Material.Water then
 						continue
 					end
 					local old = if material == Enum.Material.Air then 0 else occupancy[x][y][z]
-					local new = Earthworks.voxel(old, (y0 + y - 1) * Cell, target, out, settings.clearance, not bridge)
+					local bottom = (y0 + y - 1) * Cell
+					local new = Earthworks.voxel(old, bottom, target, out, clearance, not bridge)
+					if other and bottom < other + settings.clearance then
+						new = math.min(new, math.clamp((other - sink - bottom) / Cell, 0, 1))
+					end
 					if new ~= old then
 						changed = true
 						occupancy[x][y][z] = new

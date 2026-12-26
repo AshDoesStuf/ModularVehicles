@@ -362,6 +362,20 @@ Config.Weapons = {
     RespawnDelay = 8 -- seconds after something on a Respawner is lost
 }
 
+-- Boats (client/Marine). Drags and responses are fractions per second; turn rates are radians per second.
+Config.Water = {
+    Drag = 0.3, -- slows the hull going forward
+    SideDrag = 2.5, -- resists sliding sideways
+    BobDamping = 1.5, -- calms bouncing on the surface
+    TurnResponse = 3, -- how quickly the boat reaches its turn rate, or stops turning
+    MotorTurn = 0.6, -- turn rate from the motors' swivel, while under throttle
+    RudderTurn = 0.8, -- turn rate each rudder adds at RudderSpeed
+    RudderSpeed = 30,
+    MaxTurn = 2,
+    MaxAccel = 40, -- most one motor can accelerate the boat, studs/s^2
+    Reverse = 0.5 -- motor strength going backwards
+}
+
 Config.Thruster = {
     Keys = {
         Enum.KeyCode.KeypadEight,

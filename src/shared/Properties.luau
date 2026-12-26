@@ -127,6 +127,11 @@ local BY_KIND: { [string]: { Spec } } = {
 		CONTROL,
 		number("Thrust", "Thrust", 0, 20000, 100),
 	},
+	boatmotor = {
+		number("Thrust", "Thrust", 0, 20000, 250),
+		number("MaxSpeed", "Max speed", 20, 300, 10, "studs/s"),
+	},
+	rudder = { number("Turning", "Turning", 0, 3, 0.1) },
 	spoiler = {
 		number("Area", "Area", 1, 60, 1),
 		number("CL", "Downforce", 0, 3, 0.05),

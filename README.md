@@ -119,6 +119,9 @@ The **Material** button above the Blocks list picks what the next blocks and slo
 | Propeller               | Thrust along its axle (front or back mounted), fades with speed.                                                                                                                                 |
 | Jet Engine              | Much more thrust than a propeller and keeps pushing at high speed.                                                                                                                               |
 | Thruster                | A small rocket that pushes the vehicle toward the face it is mounted on (its +X face is the nozzle) while its key is held. `Control` picks one of eight key slots (by default Num 8, 2, 4, 6, 7, 9, 1, 3, set in `Config.Thruster`; each player can rebind them in the Settings menu) and thrusters on the same key fire together; `Thrust` is the force. |
+| Boat Motor              | Pushes toward the nose and steers, only while its propeller is under water. Needs no engine. Fit it low on the back. |
+| Rudder                  | Turns the boat, more the faster it goes. Stacks. |
+| Float                   | A very light pontoon that holds heavy builds up in water. Water drag (`Config.Water`) applies to any driven vehicle in water. |
 | Spoiler                 | Downforce that grows with speed squared: more grip at speed, a bit more drag.                                                                                                                    |
 | Turbo                   | Hold Shift for +60% thrust; drains a tank and recharges. Stacks.                                                                                                                                 |
 | Handbrake               | Hold Ctrl: non-steering wheels lock and lose grip, so the rear slides.                                                                                                                           |
