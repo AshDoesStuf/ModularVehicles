@@ -265,6 +265,16 @@ Items.radio = join(speaker(-0.63), speaker(0.63), {
 	ycyl(1.1, 0.06, V3(0.85, 1.05, -0.3), CHROME, METAL),
 })
 
+Items.boat_motor = {
+	box(V3(1.2, 0.9, 1.1), V3(0.1, 0.85, 0), RGB(40, 90, 150), METAL), -- cowl
+	box(V3(0.6, 0.4, 0.7), V3(-0.5, 0.45, 0), DARK, METAL), -- bracket
+	box(V3(0.35, 1.5, 0.3), V3(0.2, -0.35, 0), STEEL, METAL), -- leg
+	box(V3(0.8, 0.3, 0.3), V3(0.3, -1.05, 0), DARK, METAL), -- gearcase
+	box(V3(0.12, 0.9, 0.2), V3(0.72, -1.05, 0), BLACK), -- blades
+	box(V3(0.12, 0.2, 0.9), V3(0.72, -1.05, 0), BLACK),
+}
+HideBox.boat_motor = true
+
 Items.thruster = {
 	xcyl(0.5, 1.15, V3(-0.45, 0, 0), STEEL, METAL),
 	xcyl(0.35, 1.3, V3(0.5, 0, 0), DARK, METAL),

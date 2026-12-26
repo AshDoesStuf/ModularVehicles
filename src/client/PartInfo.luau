@@ -34,6 +34,9 @@ local TEXT = {
 	propeller = { "Thrust for planes and copters.", "Pushes along its axle and weakens with speed.", "Face it forward for a plane or up for a copter. W / S sets a throttle level that stays." },
 	jet = { "Strong, fast thrust.", "Keeps pushing at much higher speeds than a propeller.", "Point it along the way you want to go. W / S sets a throttle level that stays." },
 	thruster = { "Small rocket on a key.", "Pushes toward the face it is mounted on while its key is held.", "Hold {Thruster}. Pick its key slot in Properties; thrusters on one slot fire together." },
+	boat_motor = { "Drives a boat.", "Pushes toward the nose and steers, only while its propeller is under water. Needs no engine.", "Fit it low on the back. W / S drive, A / D turn." },
+	rudder = { "Sharper boat turns.", "Turns the boat while under water, more the faster it goes. Stacks.", "Fit it low on the back." },
+	float = { "Keeps you afloat.", "A very light pontoon that holds up heavy builds in water.", "Fit them low, on both sides (use Mirror)." },
 	spoiler = { "Grip at speed.", "Downforce that grows with speed, with a little extra drag.", "Fit it anywhere on a car." },
 	turbo = { "Temporary boost.", "Extra thrust from a tank that drains and recharges. Several stack.", "Hold {Boost} while driving." },
 	handbrake = { "Makes the rear slide.", "Wheels that don't steer lock up and lose grip.", "Hold {Handbrake} while driving." },
@@ -92,7 +95,7 @@ local STATS = {
 	{ "Accel", "Acceleration" }, { "SpinPerStud", "Spin per stud", "°" }, { "Friction", "Friction" },
 	{ "Stroke", "Travel", " studs" }, { "Sag", "Ride sag" }, { "DampingRatio", "Damping ratio" },
 	{ "Range", "Range", " studs" }, { "MaxRange", "Max range", " studs" }, { "FieldOfView", "Field of view", "°" },
-	{ "Slack", "Rope slack", " studs" },
+	{ "Slack", "Rope slack", " studs" }, { "Turning", "Turning" },
 }
 
 local tooltip: TextLabel, box: Frame, label: TextLabel

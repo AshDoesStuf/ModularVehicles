@@ -18,6 +18,7 @@ local Behaviors = require(script.Parent.Behaviors)
 local Util = require(script.Parent.Behaviors.Util)
 local Computer = require(script.Parent.Computer)
 local Flight = require(script.Parent.Flight)
+local Marine = require(script.Parent.Marine)
 
 local VehicleSession = {}
 VehicleSession.__index = VehicleSession
@@ -228,6 +229,7 @@ function VehicleSession:step(dt: number, input)
 	end
 
 	Flight.step(ctx)
+	Marine.step(ctx)
 	return ctx
 end
 
