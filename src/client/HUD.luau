@@ -7,6 +7,11 @@
 	          (the upward push at full throttle as a share of the vehicle's weight; 100% or more
 	          means it can hover, and the hover throttle is shown), thrust now / at full, and
 	          vertical speed.
+
+	Your own design: put a ScreenGui called "VehicleHUD" in StarterGui with a TextLabel called
+	"Speed" inside it, plus optional TextLabels "Info" and "Flight". They can sit anywhere inside,
+	at any depth. This script then only fills in the text (and tints Flight green / orange for
+	whether it can hover); position, size and looks are yours. Without it, the built-in HUD is made.
 ]]
 
 local Players = game:GetService("Players")
@@ -17,10 +22,11 @@ local Hints = require(script.Parent.Hints)
 local HUD = {}
 
 local gui: ScreenGui?
-local frame: Frame
+local frame: Frame? -- only the built-in HUD; nil when using your design
 local speedLabel: TextLabel
-local infoLabel: TextLabel
-local flightLabel: TextLabel
+local infoLabel: TextLabel?
+local flightLabel: TextLabel?
+local neutral: Color3
 local hidden = false -- switched off in the Settings menu
 
 local CAN_HOVER = Color3.fromRGB(90, 220, 130)
@@ -30,50 +36,85 @@ local NEUTRAL = Color3.fromRGB(180, 190, 205)
 local HEIGHT_BASIC = 78
 local HEIGHT_FLIGHT = 100
 
+-- use the designed HUD from StarterGui, if there is one
+local function adopt(playerGui: Instance): boolean
+	local design = playerGui:FindFirstChild("VehicleHUD")
+	if not design or not design:IsA("ScreenGui") then
+		return false
+	end
+	local function label(name: string): TextLabel?
+		local found = design:FindFirstChild(name, true)
+		return if found and found:IsA("TextLabel") then found else nil
+	end
+	local speed = label("Speed")
+	if not speed then
+		warn("VehicleHUD needs a TextLabel called Speed; using the built-in HUD instead")
+		design.Enabled = false
+		return false
+	end
+	gui, frame = design, nil
+	design.ResetOnSpawn = false
+	speedLabel, infoLabel, flightLabel = speed, label("Info"), label("Flight")
+	neutral = if flightLabel then flightLabel.TextColor3 else NEUTRAL
+	return true
+end
+
 local function build()
+	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+	if adopt(playerGui) then
+		return
+	end
+	neutral = NEUTRAL
 	gui = Instance.new("ScreenGui")
 	gui.Name = "VehicleHUD"
 	gui.ResetOnSpawn = false
 	gui.Enabled = false
-	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 
-	frame = Instance.new("Frame")
-	frame.AnchorPoint = Vector2.new(0.5, 1)
-	frame.Position = UDim2.new(0.5, 0, 1, -64) -- sits above the control hints (see Hints): their 16 margin + 40 bar + 8 gap
-	frame.Size = UDim2.fromOffset(420, HEIGHT_BASIC)
-	frame.BackgroundColor3 = Color3.fromRGB(20, 22, 28)
-	frame.BackgroundTransparency = 0.25
-	frame.BorderSizePixel = 0
-	frame.Parent = gui
-	Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 10)
+	local panel = Instance.new("Frame")
+	frame = panel
+	panel.Name = "Panel"
+	panel.AnchorPoint = Vector2.new(0.5, 1)
+	panel.Position = UDim2.new(0.5, 0, 1, -64) -- sits above the control hints (see Hints): their 16 margin + 40 bar + 8 gap
+	panel.Size = UDim2.fromOffset(420, HEIGHT_BASIC)
+	panel.BackgroundColor3 = Color3.fromRGB(20, 22, 28)
+	panel.BackgroundTransparency = 0.25
+	panel.BorderSizePixel = 0
+	panel.Parent = gui
+	Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 10)
 
 	speedLabel = Instance.new("TextLabel")
+	speedLabel.Name = "Speed"
 	speedLabel.BackgroundTransparency = 1
 	speedLabel.Size = UDim2.new(1, 0, 0, 44)
 	speedLabel.Position = UDim2.fromOffset(0, 4)
 	speedLabel.Font = Enum.Font.GothamBold
 	speedLabel.TextSize = 34
 	speedLabel.TextColor3 = Color3.new(1, 1, 1)
-	speedLabel.Parent = frame
+	speedLabel.Parent = panel
 
-	infoLabel = Instance.new("TextLabel")
-	infoLabel.BackgroundTransparency = 1
-	infoLabel.Size = UDim2.new(1, 0, 0, 22)
-	infoLabel.Position = UDim2.fromOffset(0, 50)
-	infoLabel.Font = Enum.Font.Gotham
-	infoLabel.TextSize = 13
-	infoLabel.TextColor3 = NEUTRAL
-	infoLabel.Parent = frame
+	local info = Instance.new("TextLabel")
+	infoLabel = info
+	info.Name = "Info"
+	info.BackgroundTransparency = 1
+	info.Size = UDim2.new(1, 0, 0, 22)
+	info.Position = UDim2.fromOffset(0, 50)
+	info.Font = Enum.Font.Gotham
+	info.TextSize = 13
+	info.TextColor3 = NEUTRAL
+	info.Parent = panel
 
-	flightLabel = Instance.new("TextLabel")
-	flightLabel.BackgroundTransparency = 1
-	flightLabel.Size = UDim2.new(1, 0, 0, 22)
-	flightLabel.Position = UDim2.fromOffset(0, 72)
-	flightLabel.Font = Enum.Font.GothamMedium
-	flightLabel.TextSize = 13
-	flightLabel.TextColor3 = NEUTRAL
-	flightLabel.Visible = false
-	flightLabel.Parent = frame
+	local flight = Instance.new("TextLabel")
+	flightLabel = flight
+	flight.Name = "Flight"
+	flight.BackgroundTransparency = 1
+	flight.Size = UDim2.new(1, 0, 0, 22)
+	flight.Position = UDim2.fromOffset(0, 72)
+	flight.Font = Enum.Font.GothamMedium
+	flight.TextSize = 13
+	flight.TextColor3 = NEUTRAL
+	flight.Visible = false
+	flight.Parent = panel
+	gui.Parent = playerGui
 end
 
 -- 13400 -> "13.4k", 820 -> "820"
@@ -106,12 +147,15 @@ local function thrustTotals(ctx)
 end
 
 function HUD.update(ctx)
-	if not gui then
+	if not gui or not gui.Parent then -- first time, or the game replaced it
 		build()
 	end
+	local screen = gui :: ScreenGui
 	-- stay above the hint bar, which gets taller when it wraps (16 margin + the bar + 8 gap)
-	frame.Position = UDim2.new(0.5, 0, 1, -(16 + math.max(Hints.middleHeight(), 40) + 8))
-	gui.Enabled = not hidden
+	if frame then
+		frame.Position = UDim2.new(0.5, 0, 1, -(16 + math.max(Hints.middleHeight(), 40) + 8))
+	end
+	screen.Enabled = not hidden
 	speedLabel.Text = `{math.floor(ctx.speed + 0.5)} studs/s`
 
 	local modules = ctx.scan.modules
@@ -126,18 +170,24 @@ function HUD.update(ctx)
 	if #modules.wing + pushers > 0 then
 		table.insert(parts, `alt {math.floor(ctx.body.Position.Y)}`)
 	end
-	infoLabel.Text = table.concat(parts, "  ·  ")
+	if infoLabel then
+		infoLabel.Text = table.concat(parts, "  ·  ")
+	end
 
-	if pushers == 0 then
-		flightLabel.Visible = false
-		frame.Size = UDim2.fromOffset(420, HEIGHT_BASIC)
+	if pushers == 0 or not flightLabel then
+		if flightLabel then
+			flightLabel.Visible = false
+		end
+		if frame then
+			frame.Size = UDim2.fromOffset(420, HEIGHT_BASIC)
+		end
 		return
 	end
 
 	local weight = ctx.mass * workspace.Gravity
 	local now, max, up = thrustTotals(ctx)
 	local flight = { `throttle {math.floor(ctx.thrustLevel * 100 + 0.5)}%`, `mass {short(ctx.mass)}` }
-	local color = NEUTRAL
+	local color = neutral
 	if up > 0 and weight > 0 then
 		local lift = up / weight
 		if lift >= 1 then
@@ -157,7 +207,9 @@ function HUD.update(ctx)
 	flightLabel.Text = table.concat(flight, "  ·  ")
 	flightLabel.TextColor3 = color
 	flightLabel.Visible = true
-	frame.Size = UDim2.fromOffset(420, HEIGHT_FLIGHT)
+	if frame then
+		frame.Size = UDim2.fromOffset(420, HEIGHT_FLIGHT)
+	end
 end
 
 function HUD.hide()
@@ -173,5 +225,19 @@ function HUD.setVisible(visible: boolean)
 		gui.Enabled = false
 	end
 end
+
+-- a design copied in from StarterGui starts switched on: keep it off until driving
+task.spawn(function()
+	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+	local function hide(child: Instance)
+		if child.Name == "VehicleHUD" and child:IsA("ScreenGui") and child ~= gui then
+			child.Enabled = false
+		end
+	end
+	playerGui.ChildAdded:Connect(hide)
+	for _, child in playerGui:GetChildren() do
+		hide(child)
+	end
+end)
 
 return HUD
