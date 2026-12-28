@@ -181,9 +181,17 @@ function Skin.dress(screen: Instance, design: Instance?)
 			if target and target ~= element.Parent and target ~= element then
 				local home = element.Parent :: Instance
 				element.Parent = target
-				pcall(function() -- it still goes when the panel it came from is rebuilt
+				-- it still goes when the panel it came from, or the list it was a row of, is rebuilt
+				local base = (element:GetAttribute(ID) :: string):gsub("#%d+$", "")
+				pcall(function()
 					home.Destroying:Connect(function()
 						element:Destroy()
+					end)
+					home.ChildRemoved:Connect(function(removed)
+						local id = removed:GetAttribute(ID)
+						if type(id) == "string" and (id:gsub("#%d+$", "")) == base then
+							element:Destroy()
+						end
 					end)
 				end)
 			end
