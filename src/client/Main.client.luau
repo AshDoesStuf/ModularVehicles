@@ -23,6 +23,8 @@ while not character:IsDescendantOf(workspace) do
 end
 character:WaitForChild("HumanoidRootPart")
 
+require(script.Parent.Skin).start() -- first, so it sees each screen as it is made
+
 BuildController.init()
 PvPToggle.init()
 DriveController.init()

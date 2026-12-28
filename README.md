@@ -20,6 +20,10 @@ Rojo maps `src/shared` -> `ReplicatedStorage.Vehicles`, `src/server` -> `ServerS
 A Studio plugin for laying roads and race tracks through waypoints, shaping the terrain to fit:
 see **[Road Builder](docs/ROADS.md)**.
 
+## Redesigning the UI
+
+Restyle and rearrange any screen in Studio: see **[docs/UI.md](docs/UI.md)**.
+
 ## Controls
 
 | Key          | Action                                                              |
