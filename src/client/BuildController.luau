@@ -382,15 +382,15 @@ local function currentHints()
 
 	if state == "build" then
 		if tool.kind == "paint" then
-			add("LMB", "Paint (drag for a box)")
-			add(keys.Remove, "Remove")
+			add("LMB", "Paint (drag for a box)", "middle")
+			add(keys.Remove, "Remove", "middle")
 		elseif tool.kind == "remove" then
 			add("LMB", "Remove (drag for a box)")
 			add(keys.Remove, "Back to placing")
 		else
-			add("LMB", "Place")
-			add(keys.TurnPart, "Turn part")
-			add(keys.Remove, "Remove")
+			add("LMB", "Place", "middle")
+			add(keys.TurnPart, "Turn part", "middle")
+			add(keys.Remove, "Remove", "middle")
 		end
 		add(keys.Pick, "Pick part")
 		addMirror()
