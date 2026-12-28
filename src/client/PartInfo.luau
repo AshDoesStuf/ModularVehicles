@@ -272,8 +272,8 @@ function PartInfo.update()
 	box.Visible = true
 	-- top left, beside any panel there (the build palette)
 	local screen = box.Parent :: ScreenGui
-	local at, size = screen.AbsolutePosition, box.AbsoluteSize
-	local x = Space.past(Space.panels(screen), at.X + 12, at.Y + 12, at.Y + 12 + size.Y, size.X, 10) - at.X
+	local at, boxSize = screen.AbsolutePosition, box.AbsoluteSize
+	local x = Space.past(Space.panels(screen), at.X + 12, at.Y + 12, at.Y + 12 + boxSize.Y, boxSize.X, 10) - at.X
 	box.Position = UDim2.fromOffset(x, 12)
 end
 
