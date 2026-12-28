@@ -7,6 +7,11 @@
 	  Space.past(boxes, x, top, bottom, width, gap) -> the first x, going right from x, where a box of
 	      that width between `top` and `bottom` overlaps no panel
 	  Space.before(...) the same going left; there x is the box's right edge
+	  Space.above(boxes, left, right, bottom, height, gap) -> the lowest bottom edge, going up, where a
+	      box of that height between `left` and `right` overlaps no panel
+
+	A screen that gets out of the way itself sets the "SpaceYields" attribute, so the others don't
+	also move for it.
 ]]
 
 local Players = game:GetService("Players")
@@ -19,6 +24,9 @@ local WIDEST = 0.6 -- anything wider than this share of the screen is a backdrop
 
 local function drawn(object: any): boolean
 	if object.BackgroundTransparency < 0.95 then
+		return true
+	end
+	if (object:IsA("TextLabel") or object:IsA("TextButton") or object:IsA("TextBox")) and object.Text ~= "" and object.TextTransparency < 0.95 then
 		return true
 	end
 	return (object:IsA("ImageLabel") or object:IsA("ImageButton")) and object.Image ~= "" and object.ImageTransparency < 0.95
@@ -44,7 +52,7 @@ function Space.panels(exclude: Instance?): { Box }
 	local out = {}
 	local playerGui = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
 	for _, screen: any in if playerGui then playerGui:GetChildren() else {} do
-		if screen ~= exclude and screen:IsA("ScreenGui") and screen.Enabled then
+		if screen ~= exclude and screen:IsA("ScreenGui") and screen.Enabled and not screen:GetAttribute("SpaceYields") then
 			collect(screen, screen.AbsoluteSize.X, out)
 		end
 	end
@@ -77,6 +85,20 @@ function Space.before(boxes: { Box }, x: number, top: number, bottom: number, wi
 		end
 	end
 	return x
+end
+
+function Space.above(boxes: { Box }, left: number, right: number, bottom: number, height: number, gap: number): number
+	local moved = true
+	while moved do
+		moved = false
+		for _, box in boxes do
+			if box.left < right and box.right > left and box.top < bottom and box.bottom > bottom - height then
+				bottom = box.top - gap
+				moved = true
+			end
+		end
+	end
+	return bottom
 end
 
 return Space

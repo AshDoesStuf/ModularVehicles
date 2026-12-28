@@ -117,6 +117,7 @@ end
 -- Scripts mark what they lay out themselves:
 --   SkinRow    a row of a list that is rebuilt as things change: it and its contents take looks only
 --   SkinFixed  a panel the script places and fills: it keeps its place, parent and layout
+--   SkinMoves  the script positions it (and reads the design's position itself, if it wants to)
 local PLACEMENT = { AnchorPoint = true, Position = true, Size = true, AutomaticSize = true, LayoutOrder = true }
 
 local function inRow(element: Instance?): boolean
@@ -136,8 +137,9 @@ end
 -- apply one designed element to its live one
 function Skin.apply(live: any, design: any)
 	local placed = fixed(live)
+	local moves = live:GetAttribute("SkinMoves") == true
 	for _, property in propertiesOf(live) do
-		if placed and PLACEMENT[property] then
+		if (placed and PLACEMENT[property]) or (moves and (property == "Position" or property == "AnchorPoint")) then
 			continue
 		end
 		local value = read(design, property)
@@ -201,7 +203,7 @@ function Skin.dress(screen: Instance, design: Instance?)
 			local parent = wanted.Parent
 			local id = parent and parent:GetAttribute(ID)
 			local target = if parent == design then screen elseif id then live[id] else nil
-			if target and target ~= element.Parent and target ~= element and not fixed(element) then
+			if target and target ~= element.Parent and target ~= element and not fixed(element) and not element:GetAttribute("SkinMoves") then
 				local home = element.Parent :: Instance
 				element.Parent = target
 				-- it still goes when the panel it came from, or the list it was a row of, is rebuilt
