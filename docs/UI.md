@@ -33,6 +33,7 @@ and corners, add your own frames, images and outlines, and delete a layout to pl
 The driving HUD sits at the bottom middle, as low as it can without covering anything. To fix it
 somewhere else, move its panel in the design and change its **X** position, anchor or Y **Scale**
 (a change to the Y offset alone still counts as automatic).
+The Integrity bar works the same way, and by default sits just above whatever is below it.
 
 Control hints and the part info box move out of the way of whatever is really on screen, so you can
 resize and move other panels freely. A panel counts if it has a visible background or picture.

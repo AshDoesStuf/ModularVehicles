@@ -10,9 +10,9 @@
 ]]
 
 local Players = game:GetService("Players")
-local StarterGui = game:GetService("StarterGui")
 
 local Propeller = require(script.Parent.Behaviors.Propeller)
+local Skin = require(script.Parent.Skin)
 local Space = require(script.Parent.Space)
 
 local HUD = {}
@@ -80,24 +80,9 @@ local function build()
 	flightLabel.Parent = frame
 end
 
--- where the design puts the panel, if it was moved away from the bottom middle
-local function designed(): GuiObject?
-	local design = StarterGui:FindFirstChild("VehicleDesign")
-	local screen = design and design:FindFirstChild("VehicleHUD")
-	local id = frame:GetAttribute("SkinId")
-	for _, element in if screen and id then screen:GetDescendants() else {} do
-		if element:IsA("GuiObject") and element:GetAttribute("SkinId") == id then
-			local x, y = element.Position.X, element.Position.Y
-			local moved = element.AnchorPoint ~= Vector2.new(0.5, 1) or x ~= UDim.new(0.5, 0) or y.Scale ~= 1
-			return if moved then element else nil
-		end
-	end
-	return nil
-end
-
 -- bottom middle, as low as it goes without covering anything that is actually on screen
 local function place()
-	local moved = designed()
+	local moved = Skin.moved(frame, "VehicleHUD")
 	if moved then
 		frame.AnchorPoint, frame.Position = moved.AnchorPoint, moved.Position
 		return
@@ -195,6 +180,15 @@ function HUD.update(ctx)
 	flightLabel.TextColor3 = color
 	flightLabel.Visible = true
 	frame.Size = UDim2.fromOffset(420, HEIGHT_FLIGHT)
+end
+
+-- The room the readout takes up right now (nil when it isn't showing), for panels that sit around it
+function HUD.box(): Space.Box?
+	if not gui or not gui.Enabled then
+		return nil
+	end
+	local at, size = frame.AbsolutePosition, frame.AbsoluteSize
+	return { left = at.X, top = at.Y, right = at.X + size.X, bottom = at.Y + size.Y }
 end
 
 function HUD.hide()

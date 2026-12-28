@@ -134,6 +134,22 @@ local function fixed(element: Instance): boolean
 	return element:GetAttribute("SkinFixed") == true or inRow(element)
 end
 
+-- For SkinMoves panels that sit at the bottom middle by default: the designed element, if the design
+-- moved it away from there (a change to the Y offset alone doesn't count), else nil
+function Skin.moved(live: Instance, screenName: string): GuiObject?
+	local design = game:GetService("StarterGui"):FindFirstChild(FOLDER)
+	local screen = design and design:FindFirstChild(screenName)
+	local id = live:GetAttribute(ID)
+	for _, element in if screen and id then screen:GetDescendants() else {} do
+		if element:IsA("GuiObject") and element:GetAttribute(ID) == id then
+			local x, y = element.Position.X, element.Position.Y
+			local moved = element.AnchorPoint ~= Vector2.new(0.5, 1) or x ~= UDim.new(0.5, 0) or y.Scale ~= 1
+			return if moved then element else nil
+		end
+	end
+	return nil
+end
+
 -- apply one designed element to its live one
 function Skin.apply(live: any, design: any)
 	local placed = fixed(live)

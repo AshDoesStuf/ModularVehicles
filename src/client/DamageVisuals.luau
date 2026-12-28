@@ -19,6 +19,9 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("Vehicles").Config)
+local HUD = require(script.Parent.HUD)
+local Skin = require(script.Parent.Skin)
+local Space = require(script.Parent.Space)
 
 local DamageVisuals = {}
 
@@ -153,6 +156,7 @@ end
 ----------------------------------------------------------------------------------------------------
 
 local gui: ScreenGui?
+local frame: Frame
 local fill: Frame
 local label: TextLabel
 local lastCheck = 0
@@ -162,12 +166,13 @@ local function build()
 	gui.Name = "VehicleIntegrity"
 	gui.ResetOnSpawn = false
 	gui.Enabled = false
+	gui:SetAttribute("SpaceYields", true) -- it moves for the others (see place)
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 
-	-- sits just above the speed readout (see HUD: its frame is 64 up from the bottom and up to 100 tall)
-	local frame = Instance.new("Frame")
+	frame = Instance.new("Frame")
 	frame.AnchorPoint = Vector2.new(0.5, 1)
-	frame.Position = UDim2.new(0.5, 0, 1, -172)
+	frame.Position = UDim2.new(0.5, 0, 1, -16) -- see place
+	frame:SetAttribute("SkinMoves", true)
 	frame.Size = UDim2.fromOffset(220, 22)
 	frame.BackgroundColor3 = Color3.fromRGB(20, 22, 28)
 	frame.BackgroundTransparency = 0.25
@@ -193,6 +198,28 @@ local function build()
 	label.Parent = frame
 end
 
+-- bottom middle, as low as it goes without covering the speed readout or any other panel
+local function place()
+	local screen = gui :: ScreenGui
+	local moved = Skin.moved(frame, "VehicleIntegrity")
+	if moved then
+		frame.AnchorPoint, frame.Position = moved.AnchorPoint, moved.Position
+		return
+	end
+	local screenBottom = screen.AbsolutePosition.Y + screen.AbsoluteSize.Y
+	local at, size = frame.AbsolutePosition, frame.AbsoluteSize
+	if size.X <= 0 then
+		return -- not laid out yet
+	end
+	local boxes = Space.panels(screen)
+	local readout = HUD.box()
+	if readout then
+		table.insert(boxes, readout)
+	end
+	local bottom = Space.above(boxes, at.X, at.X + size.X, screenBottom - 16, size.Y, 8)
+	frame.Position = UDim2.new(0.5, 0, 1, bottom - screenBottom)
+end
+
 local function hide()
 	if gui then
 		gui.Enabled = false
@@ -212,6 +239,7 @@ local function show(integrity: number)
 	local screen = gui
 	if screen then
 		screen.Enabled = true
+		place()
 	end
 end
 

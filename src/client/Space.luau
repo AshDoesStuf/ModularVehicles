@@ -22,27 +22,47 @@ export type Box = { left: number, top: number, right: number, bottom: number }
 
 local WIDEST = 0.6 -- anything wider than this share of the screen is a backdrop, not a panel
 
+local function hasText(object: any): boolean
+	return (object:IsA("TextLabel") or object:IsA("TextButton") or object:IsA("TextBox"))
+		and string.find(object.Text, "%S") ~= nil
+		and object.TextTransparency < 0.95
+end
+
 local function drawn(object: any): boolean
 	if object.BackgroundTransparency < 0.95 then
 		return true
 	end
-	if (object:IsA("TextLabel") or object:IsA("TextButton") or object:IsA("TextBox")) and object.Text ~= "" and object.TextTransparency < 0.95 then
+	if hasText(object) then
 		return true
 	end
 	return (object:IsA("ImageLabel") or object:IsA("ImageButton")) and object.Image ~= "" and object.ImageTransparency < 0.95
 end
 
--- an invisible container doesn't take up room itself; what it holds does
-local function collect(parent: Instance, screenWidth: number, out: { Box })
+-- The box an element covers, cut down to `clip`; nil when nothing of it is left
+local function boxOf(object: any, clip: Box?): Box?
+	local at, size = object.AbsolutePosition, object.AbsoluteSize
+	local box = { left = at.X, top = at.Y, right = at.X + size.X, bottom = at.Y + size.Y }
+	if clip then
+		box.left, box.top = math.max(box.left, clip.left), math.max(box.top, clip.top)
+		box.right, box.bottom = math.min(box.right, clip.right), math.min(box.bottom, clip.bottom)
+	end
+	return if box.right > box.left and box.bottom > box.top then box else nil
+end
+
+-- Only what can really be seen takes up room: an invisible container doesn't (what it holds does),
+-- and neither does anything that a clipping parent cuts off.
+local function collect(parent: Instance, screenWidth: number, out: { Box }, clip: Box?)
 	for _, child: any in parent:GetChildren() do
 		if child:IsA("GuiObject") and child.Visible then
-			local at, size = child.AbsolutePosition, child.AbsoluteSize
+			local box = boxOf(child, clip)
 			if drawn(child) then
-				if size.X > 0 and size.Y > 0 and size.X <= screenWidth * WIDEST then
-					table.insert(out, { left = at.X, top = at.Y, right = at.X + size.X, bottom = at.Y + size.Y })
+				if box and box.right - box.left <= screenWidth * WIDEST then
+					table.insert(out, box)
 				end
-			else
-				collect(child, screenWidth, out)
+			elseif not (child.ClipsDescendants or child:IsA("ScrollingFrame")) then
+				collect(child, screenWidth, out, clip)
+			elseif box then
+				collect(child, screenWidth, out, box)
 			end
 		end
 	end

@@ -243,7 +243,7 @@ local function driveHints(ctx, groups: { number }, used: { [number]: { [string]:
 	if cameraLabel then
 		add(keys.Camera, cameraLabel, "right")
 	end
-	add(keys.KeepRunning, if ctx.vehicle:GetAttribute("KeepRunning") then "Keep running when out: on" else "Keep running when out: off", "right")
+	add(keys.KeepRunning, if ctx.vehicle:GetAttribute("KeepRunning") then "Keep running: on" else "Keep running: off", "right")
 	add(keys.Reset, "Flip upright", "right")
 	add(keys.Build, "Build mode", "right")
 	return list
