@@ -13,6 +13,8 @@ local Shared = ReplicatedStorage:WaitForChild("Vehicles")
 local Catalog = require(Shared.Catalog)
 local Config = require(Shared.Config)
 
+local Space = require(script.Parent.Space)
+
 local PartInfo = {}
 
 local BLOCK = { "Plain structure.", "The building piece everything else mounts on.", "Click a face to attach it. {TurnPart} turns it. Edit tab: move, rotate or resize." }
@@ -177,7 +179,7 @@ local function init()
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 
 	box = Instance.new("Frame")
-	box.Position = UDim2.new(0, 262, 0, 12) -- just right of the palette
+	box.Position = UDim2.new(0, 12, 0, 12) -- update() moves it past whatever is there
 	box.Size = UDim2.fromOffset(270, 0)
 	box.AutomaticSize = Enum.AutomaticSize.Y
 	box.BackgroundColor3 = Color3.fromRGB(24, 26, 33)
@@ -268,6 +270,11 @@ function PartInfo.update()
 	-- the same text again costs nothing: Roblox ignores a property set to its current value
 	label.Text = `<b>{def.Name}</b>\n{text[2]}\n\n<b>How to use</b>\n{fill(text[3], attribute)}\n\n<b>Stats</b>\n{table.concat(stats, "\n")}`
 	box.Visible = true
+	-- top left, beside any panel there (the build palette)
+	local screen = box.Parent :: ScreenGui
+	local at, size = screen.AbsolutePosition, box.AbsoluteSize
+	local x = Space.past(Space.panels(screen), at.X + 12, at.Y + 12, at.Y + 12 + size.Y, size.X, 10) - at.X
+	box.Position = UDim2.fromOffset(x, 12)
 end
 
 return PartInfo
