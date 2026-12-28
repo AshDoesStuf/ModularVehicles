@@ -125,6 +125,7 @@ local function makeHint(hint: Hint, parent: Frame, keyWidth: number?): (Frame, U
 	holder.AutomaticSize = Enum.AutomaticSize.XY
 	holder.Size = UDim2.new()
 	holder.BackgroundTransparency = 1
+	holder:SetAttribute("SkinRow", true)
 	holder.Parent = parent
 
 	local layout = Instance.new("UIListLayout", holder)
@@ -200,6 +201,7 @@ local function makeBar(vertical: boolean): Frame
 	frame.BackgroundTransparency = 0.25
 	frame.BorderSizePixel = 0
 	frame.Visible = false
+	frame:SetAttribute("SkinFixed", true)
 	frame.Parent = gui
 	Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 10)
 
@@ -304,7 +306,7 @@ local function render(list: { Hint }, owner: string)
 
 	for _, frame in { bar, leftBar, rightBar } do
 		for _, child in frame:GetChildren() do
-			if child:IsA("Frame") then
+			if child:IsA("Frame") and not child:GetAttribute("SkinAdded") then
 				child:Destroy()
 			end
 		end
