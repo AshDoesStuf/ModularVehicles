@@ -137,11 +137,6 @@ function BuildUI.new(handlers)
 	mirrorButtons(tools)
 	gridButtons(tools)
 	self:_button(tools, "Turn part  [G]", NORMAL, handlers.onTurn)
-	self:_label("Click any face of any part to attach to it. Parts can overlap. Remove [X]: click a part, or drag a box over several. [V] picks the part you point at.", HINT)
-	self:_label(
-		"Grid [H] sets the snap size, [Shift+H] switches between snapping to the part you aim at and to the core. Hold Alt to place with no grid.",
-		HINT
-	)
 
 	-- 2: EDIT
 	self:_begin("edit")
