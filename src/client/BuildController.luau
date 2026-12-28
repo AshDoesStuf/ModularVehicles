@@ -47,6 +47,8 @@ local panelOpen = true
 local mirrorOn = true
 local mirrorPlane = Config.Mirror.DefaultPlane -- one of Mirror.PLANES
 local material = "standard" -- what the next blocks and shapes are made of (see Materials)
+local paint: string? = nil -- their colour as hex, nil = the material's own
+local colourOnly = false -- the Paint tool leaves materials as they are
 local turns = 0 -- how many times the turn key has been pressed for the part being placed
 local tool = { kind = "item", id = "block" }
 local state = "build"
@@ -207,7 +209,7 @@ local function updateStartGhost()
 		return
 	end
 	if result.cframe then
-		Ghost.show(1, tool.id, result.cframe, result.valid, material)
+		Ghost.show(1, tool.id, result.cframe, result.valid, material, paint)
 	else
 		Ghost.hideFrom(1)
 	end
@@ -223,7 +225,7 @@ local function onClickOutside()
 	elseif floor and tool.kind == "item" then
 		local result = resolveStart(floor.Position)
 		if result and result.valid then
-			Remotes.StartBuild:FireServer(tool.id, floor.Position, turns, GridState.snap(), material)
+			Remotes.StartBuild:FireServer(tool.id, floor.Position, turns, GridState.snap(), material, paint)
 			startingFresh = false
 		elseif result then
 			setStatus(result.reason)
@@ -281,10 +283,12 @@ local function updateGhosts(vehicle: Model, deltaTime: number)
 		Ghost.hideFrom(1)
 		paintSelect:update(vehicle, aim, mirrorArg())
 		local count = paintSelect:count()
+		local colour = if paint then `#{paint}` else "its default colour"
+		local look = if colourOnly then colour else Materials.Items[material].Name .. (if paint then `, {colour}` else "")
 		setStatus(
 			if count
-				then `Release to paint {count} block{if count == 1 then "" else "s"} {Materials.Items[material].Name}   [right-click] cancel`
-				else `Click a block, or drag a box, to make it {Materials.Items[material].Name}`
+				then `Release to paint {count} block{if count == 1 then "" else "s"}: {look}   [right-click] cancel`
+				else `Click a block, or drag a box, to paint it: {look}`
 		)
 		return
 	end
@@ -324,7 +328,7 @@ local function updateGhosts(vehicle: Model, deltaTime: number)
 	if not result.valid then
 		if result.cframe then
 			-- legal spot, but occupied: show where it would have gone, in red
-			Ghost.show(1, tool.id, result.cframe, false, material)
+			Ghost.show(1, tool.id, result.cframe, false, material, paint)
 		else
 			Ghost.hideFrom(1)
 		end
@@ -332,7 +336,7 @@ local function updateGhosts(vehicle: Model, deltaTime: number)
 		setStatus(result.reason)
 		return
 	end
-	Ghost.show(1, tool.id, result.cframe, true, material)
+	Ghost.show(1, tool.id, result.cframe, true, material, paint)
 
 	-- the copies land on whichever parts mirror the one under the cursor
 	local plane = if mirrorOn then mirrorPlane else nil
@@ -341,7 +345,7 @@ local function updateGhosts(vehicle: Model, deltaTime: number)
 	for _, copy in copies do
 		if copy.result.valid then
 			shown += 1
-			Ghost.show(shown, tool.id, copy.result.cframe, true, material)
+			Ghost.show(shown, tool.id, copy.result.cframe, true, material, paint)
 		end
 	end
 	Ghost.hideFrom(shown + 1)
@@ -363,9 +367,10 @@ end
 local function currentHints()
 	local keys = Config.Keys
 	local list = {}
-	-- `side` puts a hint in the column at the bottom "left" or "right" instead of the middle (see Hints)
+	-- Build mode's palette has the left side, so hints go in the column at the bottom right unless
+	-- `side` says "middle" (see Hints)
 	local function add(key: any, text: string, side: string?)
-		table.insert(list, { key = key, text = text, side = side })
+		table.insert(list, { key = key, text = text, side = side or "right" })
 	end
 	-- mirroring applies to placing, removing, editing and the wheel flags
 	local function addMirror()
@@ -418,9 +423,8 @@ local function currentHints()
 		add({ keys.Raise, keys.Lower }, "Raise / lower")
 	end
 
-	-- what you are doing stays in the middle; the controls that are always there go in the right column
-	-- (the palette panel takes the left, so a hint there ran into the middle bar). The six mode keys
-	-- are shown as one keycap, "1-6", so the column stays narrow.
+	-- what you are doing stays in the middle. The six mode keys are shown as one keycap, "1-6", so the
+	-- column stays narrow.
 	local function keyLabel(key: Enum.KeyCode): string
 		local name = UserInputService:GetStringForKeyCode(key)
 		return if name ~= "" then name else key.Name
@@ -610,7 +614,7 @@ local function onClick()
 	end
 
 	if tool.kind == "item" then
-		Remotes.Place:FireServer(tool.id, hit.Instance, hit.Position, hit.Normal, mirrorArg(), turns, GridState.snap(), material)
+		Remotes.Place:FireServer(tool.id, hit.Instance, hit.Position, hit.Normal, mirrorArg(), turns, GridState.snap(), material, paint)
 	elseif tool.kind == "channel" then
 		local kind = hit.Instance:GetAttribute("Kind")
 		if kind == "hinge" or kind == "motor" or kind == "piston" or kind == "hingehead" then
@@ -633,7 +637,7 @@ local function onRelease()
 	)
 	local painted = paintSelect:finish()
 	if painted and #painted > 0 then
-		Remotes.SetMaterial:FireServer(painted, material, mirrorArg())
+		Remotes.SetMaterial:FireServer(painted, if colourOnly then "keep" else material, mirrorArg(), paint)
 	end
 	if RemoveTool.finish() ~= "click" then
 		return
@@ -666,6 +670,10 @@ local function pickPart(vehicle: Model)
 		part = link and link:IsA("ObjectValue") and link.Value
 	end
 	local picked = part and part:GetAttribute("MaterialId")
+	if picked then -- a block or shape: take its colour too
+		paint = part:GetAttribute("Paint")
+		ui:setPaint(paint)
+	end
 	if tool.kind == "paint" then
 		if picked and Materials.Items[picked] then
 			material = picked
@@ -866,6 +874,14 @@ function BuildController.init()
 		onMaterial = function(id)
 			material = id
 			ui:setMaterial(id)
+		end,
+		onPaint = function(hex)
+			paint = hex
+			ui:setPaint(hex)
+		end,
+		onColourOnly = function()
+			colourOnly = not colourOnly
+			ui:setColourOnly(colourOnly)
 		end,
 		onAngleStep = function()
 			ui:setAngleStep(EditTool.cycleAngleStep())

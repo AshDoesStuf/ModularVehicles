@@ -46,7 +46,7 @@ local LABEL_SIZE = 12
 local SPACING = 3 -- between keycaps
 local LABEL_GAP = 6 -- between the keycaps and the label
 local ROW_PADDING_LEFT = 4 -- inside a hint's box, left and right
-local ROW_PADDING_RIGHT = 8;
+local ROW_PADDING_RIGHT = 4;
 local ROW_PADDING_Y = 4 -- and top and bottom
 local ROW_HEIGHT = CAP_SIZE + ROW_PADDING_Y * 2
 local ROW_SPACING = 4 -- between hints, in a column or in the middle
@@ -69,6 +69,8 @@ local order = 0
 local lists: { [string]: { Hint } } = {}
 local hidden = false -- switched off in the Settings menu
 local middleWidth = 0 -- how wide the middle bar would be on one line
+local leftRows = 0 -- how many hints are in the left column
+local makeRoom: { () -> () } = {} -- panels that resize for the hints (see Hints.beforeLayout)
 
 local function keyName(key: any): string
 	if typeof(key) == "EnumItem" then
@@ -207,6 +209,13 @@ local function makeBar(vertical: boolean, alignment: Enum.HorizontalAlignment): 
 	return frame
 end
 
+-- How tall the left column is, or is about to be: right after a rebuild its AbsoluteSize can lag
+-- behind, so the height its rows add up to counts too
+local function leftColumnHeight(): number
+	local rows = leftRows * ROW_HEIGHT + math.max(leftRows - 1, 0) * ROW_SPACING
+	return math.max(rows, leftBar.AbsoluteSize.Y)
+end
+
 -- Puts the columns at the bottom corners, moved inwards only as far as the panels really there need,
 -- then fits the middle bar in what is left, wrapping onto more lines when there isn't room for one.
 -- It stays centred on the screen for as long as it fits there.
@@ -215,13 +224,17 @@ local function relayout()
 	if screen <= 0 then
 		return
 	end
+	-- first, so that the boxes read next are the new ones and nothing is dodged that is about to move
+	for _, resize in makeRoom do
+		resize()
+	end
 	local panels = Space.panels(gui)
 	local bottom = gui.AbsolutePosition.Y + gui.AbsoluteSize.Y - 16
 	local edge = gui.AbsolutePosition.X
 
 	local left = GAP
 	if leftBar.Visible then
-		local size = leftBar.AbsoluteSize
+		local size = Vector2.new(leftBar.AbsoluteSize.X, leftColumnHeight())
 		local x = Space.past(panels, edge + LEFT_MARGIN, bottom - size.Y, bottom, size.X, GAP) - edge
 		leftBar.Position = UDim2.new(0, x, 1, -16)
 		left = x + size.X + GAP
@@ -340,6 +353,7 @@ local function render(list: { Hint }, owner: string)
 	middleWidth += 2 -- rounding must not push the last hint onto a second line
 	byWidth(left)
 	byWidth(right)
+	leftRows = #left
 	for _, hint in left do
 		makeHint(hint, leftBar)
 	end
@@ -378,6 +392,16 @@ function Hints.setVisible(visible: boolean)
 	if gui then
 		refresh()
 	end
+end
+
+-- How tall the left column is right now (0 when it isn't shown), for a panel that ends above it
+function Hints.leftHeight(): number
+	return if gui and gui.Enabled and leftBar.Visible then leftColumnHeight() else 0
+end
+
+-- `resize` runs before each layout of the hints, for a panel that gets out of their way itself
+function Hints.beforeLayout(resize: () -> ())
+	table.insert(makeRoom, resize)
 end
 
 function Hints.clear(owner: string)

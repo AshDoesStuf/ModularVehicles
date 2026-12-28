@@ -89,6 +89,7 @@ function Blueprint.serialize(vehicle: Model): any
 		body = vehicle:GetAttribute("BodyId"),
 		bodySize = { box.X, box.Y, box.Z },
 		material = body:GetAttribute("MaterialId"),
+		paint = body:GetAttribute("Paint"),
 		seat = seat ~= nil and seat:GetAttribute("Uid") == 1,
 		drivetrain = vehicle:GetAttribute("Drivetrain"),
 		parts = parts,

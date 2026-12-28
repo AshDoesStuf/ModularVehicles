@@ -11,13 +11,13 @@ local RunService = game:GetService("RunService")
 local NAMES = {
 	"SpawnBody", -- client -> server (bodyId, seat = true, replace = true): a new vehicle; `replace` swaps out the active one instead of adding one
 	"Place", -- client -> server (itemId, hitPart, position, normal, mirror, turns)
-	"StartBuild", -- client -> server (itemId, floorPosition, turns, snap, material) free building: a new vehicle from one block
+	"StartBuild", -- client -> server (itemId, floorPosition, turns, snap, material, paint) free building: a new vehicle from one block
 	"Remove", -- client -> server (part, mirror)
 	"RemoveMany", -- client -> server ({ parts }, mirror) removes everything in a dragged box
 	"EditBlock", -- client -> server ("resize"|"rotate"|"scale"|"move"|"dragto", part, mirror, a, b, c)
 	"SetDrivetrain", -- client -> server (mode)
 	"ToggleFlag", -- client -> server (wheel, "Driven" | "Steers", mirror)
-	"SetMaterial", -- client -> server (blocks and shapes, materialId, mirror) repaints it
+	"SetMaterial", -- client -> server (blocks and shapes, materialId or "keep", mirror, paint) repaints it
 	"SetChannel", -- client -> server (joint, channel, mirror) puts a hinge / motor / piston on a group
 	"SetProperty", -- client -> server (parts, name, value or one per part, mirror) changes a setting (see Properties)
 	"ResetProperties", -- client -> server (parts, mirror) puts every setting of a module back to its Catalog value

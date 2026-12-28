@@ -350,6 +350,7 @@ function VehicleService.spawn(
 	local blueprint = options.blueprint
 	local size = def.Size
 	local material = options.material
+	local paint = nil
 	if options.at then
 		size = options.at.size
 	elseif blueprint and type(blueprint.bodySize) == "table" then
@@ -359,6 +360,7 @@ function VehicleService.spawn(
 			size = Vector3.new(math.clamp(x, low, high), math.clamp(y, low, high), math.clamp(z, low, high))
 		end
 		material = blueprint.material
+		paint = blueprint.paint
 	end
 	local forward = flatten(root.CFrame.LookVector) or Vector3.new(0, 0, -1)
 	local right = forward:Cross(Vector3.yAxis)
@@ -393,6 +395,7 @@ function VehicleService.spawn(
 		name = name,
 		size = size,
 		material = material,
+		paint = paint,
 	})
 	if blueprint and table.find(Catalog.DrivetrainModes, blueprint.drivetrain) then
 		vehicle:SetAttribute("Drivetrain", blueprint.drivetrain)

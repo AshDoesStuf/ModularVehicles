@@ -58,7 +58,7 @@ function BodyFactory.create(
 	owner: Player,
 	bodyId: string,
 	cframe: CFrame,
-	options: { seat: boolean?, name: string?, size: Vector3?, material: string? }?
+	options: { seat: boolean?, name: string?, size: Vector3?, material: string?, paint: string? }?
 ): Model
 	local def = Catalog.bodyDef(bodyId)
 	local size = options and options.size or def.Size
@@ -76,6 +76,7 @@ function BodyFactory.create(
 	body.BottomSurface = Enum.SurfaceType.Smooth
 	body.CustomPhysicalProperties = physics()
 	if def.Module == "block" then
+		body:SetAttribute("Paint", Materials.sanitizePaint(options and options.paint))
 		Materials.apply(body, def, options and options.material)
 	end
 	body.CFrame = cframe

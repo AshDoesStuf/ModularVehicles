@@ -96,12 +96,15 @@ local function makeHeader(parent: Instance, text: string, order: number): TextLa
 	return label
 end
 
-local function makeButton(parent: Instance, text: string, color: Color3, onClick: () -> (), size: UDim2?): TextButton
+local function makeButton(parent: Instance, text: string, color: Color3, onClick: () -> (), size: UDim2?, bold: boolean?): TextButton
 	local button = Instance.new("TextButton")
 	button.Size = size or UDim2.new(1, 0, 0, 28)
 	button.BackgroundColor3 = color
 	button.BorderSizePixel = 0
-	button.Font = Enum.Font.GothamMedium
+	button.FontFace = Font.new(
+			"rbxasset://fonts/families/GothamSSm.json",
+			if bold then Enum.FontWeight.Bold else Enum.FontWeight.Medium
+	)
 	button.TextSize = 13
 	button.TextColor3 = TEXT
 	button.TextTruncate = Enum.TextTruncate.AtEnd
@@ -244,7 +247,7 @@ function Garage.init()
 	gui.DisplayOrder = 11 -- the button stays above the menus (see Modal)
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 
-	local openButton = makeButton(gui, "Garage", PANEL, Garage.toggle, UDim2.new(0, 110, 0, 28))
+	local openButton = makeButton(gui, "Garage", PANEL, Garage.toggle, UDim2.new(0, 110, 0, 28), true)
 	openButton.Position = UDim2.new(1, -122, 0, 12)
 	Keybinds.onChanged(function()
 		openButton.Text = `Garage [{UserInputService:GetStringForKeyCode(Config.Keys.Garage)}]`

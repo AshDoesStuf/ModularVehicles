@@ -91,7 +91,7 @@ local function applyDetails(part: BasePart, itemId: string)
 	end
 end
 
-function ModuleFactory.create(itemId: string, asGhost: boolean, materialId: string?): BasePart
+function ModuleFactory.create(itemId: string, asGhost: boolean, materialId: string?, paint: string?): BasePart
 	local def = Catalog.Items[itemId]
 	-- `Class` lets an item be a different kind of part (a Seat, a wedge); a seat's ghost is a plain Part.
 	-- A `Union` item is cloned from the solid the server made (see ShapeTemplates).
@@ -116,6 +116,9 @@ function ModuleFactory.create(itemId: string, asGhost: boolean, materialId: stri
 	part.Material = def.Material or Enum.Material.SmoothPlastic
 
 	local structural = def.Module == "block" or def.Module == "shape"
+	if structural then
+		part:SetAttribute("Paint", Materials.sanitizePaint(paint)) -- before Materials.apply reads it
+	end
 
 	if asGhost then
 		if structural then

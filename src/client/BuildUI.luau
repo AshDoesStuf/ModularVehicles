@@ -6,13 +6,14 @@
 	handlers = {
 	  onTool(toolKey), onState(stateId), onEditMode("resize"|"rotate"), onMirror(enabled),
 	  onMirrorPlane(),  -- step to the next mirror plane
-	  onDrivetrain(mode), onTurn(), onDrive(), onDestroy(), onTransform(kind, sign),
+	  onMaterial(id), onPaint(hex?), onColourOnly(), onDrivetrain(mode), onTurn(), onDrive(), onDestroy(), onTransform(kind, sign),
 	  onEdit(kind, value),  -- ("rotate", "X"|"Y"|"Z"), ("scale", 2|0.5) or ("nudge", "left"|"right"|"away"|"toward"|"up"|"down")
 	}
 	Tool keys: "item:<catalogId>", "remove", "edit", "move", "flag:Driven", "flag:Steers", "channel:<n>".
 ]]
 
 local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Vehicles")
@@ -21,6 +22,7 @@ local Config = require(Shared.Config)
 local Materials = require(Shared.Materials)
 local Mirror = require(Shared.Mirror)
 
+local Hints = require(script.Parent.Hints)
 local PartInfo = require(script.Parent.PartInfo)
 local PartPicker = require(script.Parent.PartPicker)
 local Keybinds = require(script.Parent.Keybinds)
@@ -32,6 +34,13 @@ local NORMAL = Color3.fromRGB(48, 52, 64)
 local SELECTED = Color3.fromRGB(70, 130, 220)
 local ACTION = Color3.fromRGB(60, 150, 100)
 local DANGER = Color3.fromRGB(170, 60, 60)
+
+local PANEL_WIDTH = 240
+local PANEL_TOP = 0.04 -- as a share of the screen's height
+local PANEL_TALLEST = 0.92 -- the same, with nothing below it
+local PANEL_SHORTEST = 200 -- it scrolls, but the screen or the hints never squeeze it below this
+local PANEL_PADDING = 8 -- inside the panel, on every side
+local HINT_MARGIN = 16 + 8 -- under the hints, and between them and the panel
 
 local STATES = {
 	{ id = "build", label = "1  Build" },
@@ -64,8 +73,9 @@ function BuildUI.new(handlers)
 	self.gui = gui
 
 	local panel = Instance.new("ScrollingFrame")
-	panel.Size = UDim2.new(0, 240, 0.92, 0)
-	panel.Position = UDim2.new(0, 12, 0.04, 0)
+	panel.Size = UDim2.new(0, PANEL_WIDTH, PANEL_TALLEST, 0)
+	panel.Position = UDim2.new(0, 12, PANEL_TOP, 0)
+	panel:SetAttribute("SkinFixed", true) -- its height follows the hints (below)
 	panel.BackgroundColor3 = Color3.fromRGB(24, 26, 33)
 	panel.BackgroundTransparency = 0.1
 	panel.BorderSizePixel = 0
@@ -75,12 +85,34 @@ function BuildUI.new(handlers)
 	panel.Parent = gui
 	Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 10)
 	local padding = Instance.new("UIPadding", panel)
-	padding.PaddingTop, padding.PaddingBottom = UDim.new(0, 8), UDim.new(0, 8)
-	padding.PaddingLeft, padding.PaddingRight = UDim.new(0, 8), UDim.new(0, 8)
+	padding.PaddingTop, padding.PaddingBottom = UDim.new(0, PANEL_PADDING), UDim.new(0, PANEL_PADDING)
+	padding.PaddingLeft, padding.PaddingRight = UDim.new(0, PANEL_PADDING), UDim.new(0, PANEL_PADDING)
 	local list = Instance.new("UIListLayout", panel)
 	list.Padding = UDim.new(0, 4)
 	list.SortOrder = Enum.SortOrder.LayoutOrder
 	self.panel = panel
+
+	-- The panel is as tall as what is in it. It scrolls instead when that would run off the screen or
+	-- into a left column of control hints.
+	local function fitPanel()
+		local screen = gui.AbsoluteSize.Y
+		if not gui.Enabled or screen <= 0 then
+			return
+		end
+		local tallest = screen * PANEL_TALLEST
+		local hints = Hints.leftHeight()
+		if hints > 0 then
+			tallest = math.min(tallest, screen * (1 - PANEL_TOP) - hints - HINT_MARGIN)
+		end
+		local height = math.max(tallest, PANEL_SHORTEST)
+		local contents = list.AbsoluteContentSize.Y
+		if contents > 0 then -- 0 until it has been laid out
+			height = math.min(height, contents + PANEL_PADDING * 2)
+		end
+		panel.Size = UDim2.fromOffset(PANEL_WIDTH, math.ceil(height))
+	end
+	Hints.beforeLayout(fitPanel) -- as the hints change
+	RunService.Heartbeat:Connect(fitPanel) -- and as the screen or the panel's contents do
 
 	-- A pair of buttons: mirroring on / off, and which plane it mirrors across. BuildController owns
 	-- the state and calls setMirror, so the keys and the buttons can't disagree.
@@ -113,9 +145,7 @@ function BuildUI.new(handlers)
 
 	-- 1: BUILD
 	self:_begin("build")
-	self:_header("1. START ANYWHERE IN YOUR ZONE")
-	self:_label("Put any part on the floor. Touching parts join up. Add a Driver Seat or RC Receiver to make a vehicle.", HINT)
-	self:_header("2. PARTS")
+	self:_header("PARTS")
 	local parts = self:_grid(1)
 	local allParts = self:_button(parts, "All parts", ACTION, function()
 		self:togglePicker()
@@ -124,7 +154,9 @@ function BuildUI.new(handlers)
 		allParts.Text = `All parts  [{Keybinds.actionName("Keys.Parts")}]`
 	end)
 	self:_materialPicker(parts, handlers.onMaterial)
+	self:_colourPicker(parts, handlers.onPaint)
 	self:_toolButton(parts, "paint", "Paint placed blocks", handlers.onTool)
+	self.colourOnlyButton = self:_button(parts, "Painting: material + colour", NORMAL, handlers.onColourOnly)
 	self:_header("RECENT")
 	self.recentFrame = self:_grid(2)
 	self.recent = {}
@@ -276,6 +308,98 @@ function BuildUI:setAngleStep(degrees: number)
 	self.angleButton.Text = `Snap: {degrees}°`
 end
 
+local function corner(parent: Instance, radius: number)
+	Instance.new("UICorner", parent).CornerRadius = UDim.new(0, radius)
+end
+
+local function text(parent: Instance, content: string, x: number, y: number, width: number, height: number): TextLabel
+	local label = Instance.new("TextLabel")
+	label.Position = UDim2.fromOffset(x, y)
+	label.Size = UDim2.fromOffset(width, height)
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.Gotham
+	label.TextSize = 11
+	label.TextColor3 = HINT
+	label.TextXAlignment = Enum.TextXAlignment.Left
+	label.Text = content
+	label.Parent = parent
+	return label
+end
+
+-- what a material's card shows as bars, each against the highest of all the materials
+local STATS = {
+	{ label = "Weight", field = "Density" },
+	{ label = "Strength", field = "Toughness" },
+	{ label = "Grip", field = "Friction" },
+}
+
+local function highest(field: string): number
+	local most = 0
+	for _, material in Materials.Items do
+		most = math.max(most, material[field])
+	end
+	return most
+end
+
+-- A cube really made of the material, in a small 3D view (a flat colour can't show the texture)
+local function preview(parent: Instance, material: any)
+	local view = Instance.new("ViewportFrame")
+	view.Size = UDim2.fromScale(1, 1)
+	view.BackgroundTransparency = 1
+	view.Ambient = Color3.fromRGB(140, 140, 150)
+	view.LightColor = Color3.new(1, 1, 1)
+	view.LightDirection = Vector3.new(-0.4, -1, -0.7)
+
+	local cube = Instance.new("Part")
+	cube.Size = Vector3.one * 4
+	cube.Material = material.Material
+	cube.Color = material.Color or Color3.fromRGB(150, 156, 168)
+	cube.Transparency = material.Transparency
+	cube.Parent = view
+
+	local camera = Instance.new("Camera")
+	camera.FieldOfView = 30
+	camera.CFrame = CFrame.lookAt(Vector3.new(1, 0.8, 1).Unit * 13, Vector3.zero)
+	camera.Parent = view
+	view.CurrentCamera = camera
+	view.Parent = parent
+end
+
+-- A preview, the name, and a bar for each of STATS
+local function materialCard(card: TextButton, material: any)
+	local swatch = Instance.new("Frame")
+	swatch.AnchorPoint = Vector2.new(0, 0.5)
+	swatch.Position = UDim2.new(0, 6, 0.5, 0)
+	swatch.Size = UDim2.fromOffset(54, 54)
+	swatch.BackgroundTransparency = 1
+	swatch.Parent = card
+	preview(swatch, material)
+
+	local name = text(card, material.Name, 64, 6, 140, 18)
+	name.Font = Enum.Font.GothamBold
+	name.TextSize = 14
+	name.TextColor3 = Color3.new(1, 1, 1)
+
+	for index, stat in STATS do
+		local y = 26 + (index - 1) * 15
+		text(card, stat.label, 64, y, 50, 14)
+		local track = Instance.new("Frame")
+		track.Position = UDim2.fromOffset(118, y + 4)
+		track.Size = UDim2.fromOffset(60, 6)
+		track.BackgroundColor3 = NORMAL
+		track.BorderSizePixel = 0
+		track.Parent = card
+		corner(track, 3)
+		local fill = Instance.new("Frame")
+		fill.Size = UDim2.fromScale(math.clamp(material[stat.field] / highest(stat.field), 0.04, 1), 1)
+		fill.BackgroundColor3 = SELECTED
+		fill.BorderSizePixel = 0
+		fill.Parent = track
+		corner(fill, 3)
+		text(card, tostring(material[stat.field]), 182, y, 30, 14)
+	end
+end
+
 -- A button in the panel that opens a window of materials. The window is a TextButton so clicks on it
 -- never fall through and place a part behind it.
 function BuildUI:_materialPicker(parent: Instance, onPick: (string) -> ())
@@ -284,44 +408,183 @@ function BuildUI:_materialPicker(parent: Instance, onPick: (string) -> ())
 	window.AutoButtonColor = false
 	window.AnchorPoint = Vector2.new(0.5, 0.5)
 	window.Position = UDim2.fromScale(0.5, 0.5)
-	window.Size = UDim2.fromOffset(360, 300)
+	window.Size = UDim2.fromOffset(682, 304) -- three cards by three
 	window.BackgroundColor3 = Color3.fromRGB(24, 26, 33)
 	window.BorderSizePixel = 0
 	window.ZIndex = 10
 	window.Visible = false
 	window.Parent = self.gui
-	Instance.new("UICorner", window).CornerRadius = UDim.new(0, 10)
-	local padding = Instance.new("UIPadding", window)
-	padding.PaddingTop, padding.PaddingBottom = UDim.new(0, 10), UDim.new(0, 10)
-	padding.PaddingLeft, padding.PaddingRight = UDim.new(0, 10), UDim.new(0, 10)
-	local grid = Instance.new("UIGridLayout", window)
-	grid.CellSize = UDim2.new(0.5, -4, 0, 62)
-	grid.CellPadding = UDim2.fromOffset(8, 8)
-	grid.SortOrder = Enum.SortOrder.LayoutOrder
+	corner(window, 12)
 	self.materialWindow = window
 
+	local title = text(window, "Material", 16, 10, 200, 28)
+	title.Font = Enum.Font.GothamBold
+	title.TextSize = 18
+	title.TextColor3 = Color3.new(1, 1, 1)
+	local close = self:_button(window, "X", NORMAL, function()
+		window.Visible = false
+	end)
+	close.Position = UDim2.new(1, -40, 0, 10)
+	close.Size = UDim2.fromOffset(28, 28)
+
+	local cards = Instance.new("Frame")
+	cards.Position = UDim2.fromOffset(12, 48)
+	cards.Size = UDim2.new(1, -24, 1, -60)
+	cards.BackgroundTransparency = 1
+	cards.Parent = window
+	local grid = Instance.new("UIGridLayout", cards)
+	grid.CellSize = UDim2.fromOffset(214, 76)
+	grid.CellPadding = UDim2.fromOffset(8, 8)
+	grid.SortOrder = Enum.SortOrder.LayoutOrder
+
+	self.materialOutlines = {}
 	for order, id in Materials.Order do
-		local material = Materials.Items[id]
-		local color = material.Color or Color3.fromRGB(150, 156, 168)
-		local button = self:_button(window, "", color, function()
+		local card = self:_button(cards, "", Color3.fromRGB(34, 37, 47), function()
 			window.Visible = false
 			onPick(id)
 		end)
-		button.LayoutOrder = order
-		button.ZIndex = 11
-		button.TextWrapped = true
-		button.Text = `{material.Name}\nweight x{material.Density}  strength x{material.Toughness}\nfriction {material.Friction}`
-		local light = color.R * 0.3 + color.G * 0.6 + color.B * 0.1 > 0.6
-		button.TextColor3 = if light then Color3.new(0, 0, 0) else Color3.new(1, 1, 1)
+		card.LayoutOrder = order
+		materialCard(card, Materials.Items[id])
+		local outline = Instance.new("UIStroke", card)
+		outline.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		outline.Color = SELECTED
+		outline.Thickness = 2
+		outline.Enabled = id == "standard"
+		self.materialOutlines[id] = outline
+	end
+	for _, object in window:GetDescendants() do
+		if object:IsA("GuiObject") then
+			object.ZIndex = 11 -- above the window itself
+		end
 	end
 
 	self.materialButton = self:_button(parent, "Material: Standard", ACTION, function()
 		window.Visible = not window.Visible
+		self.colourWindow.Visible = false
 	end)
+end
+
+local SWATCHES = {
+	"F2F3F3", "A3A8B0", "5C6068", "1B1D21",
+	"D9443A", "F08A24", "F5CD30", "8BC34A",
+	"2E8B57", "2BB3C0", "2F80ED", "2B3A8C",
+	"8E5BD9", "E85D9E", "8B5A2B",
+}
+
+-- A button in the panel that opens a window of colours: the swatches, "Default" (the material's own),
+-- and a box for any other colour as hex
+function BuildUI:_colourPicker(parent: Instance, onPick: (string?) -> ())
+	local window = Instance.new("TextButton") -- so clicks on it never place a part behind it
+	window.Text = ""
+	window.AutoButtonColor = false
+	window.AnchorPoint = Vector2.new(0.5, 0.5)
+	window.Position = UDim2.fromScale(0.5, 0.5)
+	window.Size = UDim2.fromOffset(232, 300)
+	window.BackgroundColor3 = Color3.fromRGB(24, 26, 33)
+	window.BorderSizePixel = 0
+	window.ZIndex = 10
+	window.Visible = false
+	window.Parent = self.gui
+	corner(window, 12)
+	self.colourWindow = window
+
+	local title = text(window, "Colour", 16, 10, 150, 28)
+	title.Font = Enum.Font.GothamBold
+	title.TextSize = 18
+	title.TextColor3 = Color3.new(1, 1, 1)
+	local close = self:_button(window, "X", NORMAL, function()
+		window.Visible = false
+	end)
+	close.Position = UDim2.new(1, -40, 0, 10)
+	close.Size = UDim2.fromOffset(28, 28)
+
+	local swatches = Instance.new("Frame")
+	swatches.Position = UDim2.fromOffset(16, 48)
+	swatches.Size = UDim2.fromOffset(200, 200)
+	swatches.BackgroundTransparency = 1
+	swatches.Parent = window
+	local grid = Instance.new("UIGridLayout", swatches)
+	grid.CellSize = UDim2.fromOffset(44, 44)
+	grid.CellPadding = UDim2.fromOffset(8, 8)
+	grid.SortOrder = Enum.SortOrder.LayoutOrder
+
+	self.paintOutlines = {}
+	local function swatch(order: number, hex: string?)
+		local button = self:_button(swatches, if hex then "" else "Default", if hex then Color3.fromHex(hex) else NORMAL, function()
+			window.Visible = false
+			onPick(hex)
+		end)
+		button.LayoutOrder = order
+		button.TextSize = 10
+		local outline = Instance.new("UIStroke", button)
+		outline.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		outline.Color = Color3.new(1, 1, 1)
+		outline.Thickness = 2
+		outline.Enabled = hex == nil
+		self.paintOutlines[hex or ""] = outline
+	end
+	swatch(0, nil)
+	for order, hex in SWATCHES do
+		swatch(order, hex)
+	end
+
+	local box = Instance.new("TextBox")
+	box.Position = UDim2.fromOffset(16, 256)
+	box.Size = UDim2.fromOffset(200, 30)
+	box.BackgroundColor3 = NORMAL
+	box.BorderSizePixel = 0
+	box.Font = Enum.Font.Gotham
+	box.TextSize = 13
+	box.TextColor3 = Color3.new(1, 1, 1)
+	box.PlaceholderText = "Other: hex, e.g. #FF8800"
+	box.PlaceholderColor3 = HINT
+	box.Text = ""
+	box.ClearTextOnFocus = false
+	box.Parent = window
+	corner(box, 6)
+	box.FocusLost:Connect(function()
+		local hex = Materials.sanitizePaint((box.Text:gsub("[#%s]", "")))
+		if hex then
+			window.Visible = false
+			onPick(hex)
+		elseif box.Text ~= "" then
+			box.Text = ""
+			box.PlaceholderText = "Needs 6 hex digits"
+		end
+	end)
+	for _, object in window:GetDescendants() do
+		if object:IsA("GuiObject") then
+			object.ZIndex = 11 -- above the window itself
+		end
+	end
+
+	self.paintButton = self:_button(parent, "Colour: Default", NORMAL, function()
+		window.Visible = not window.Visible
+		self.materialWindow.Visible = false
+	end)
+end
+
+-- The button takes on the colour, with text that stays readable on it
+function BuildUI:setPaint(hex: string?)
+	local colour = if hex then Color3.fromHex(hex) else NORMAL
+	local light = colour.R * 0.3 + colour.G * 0.6 + colour.B * 0.1 > 0.6
+	self.paintButton.Text = if hex then `Colour: #{hex}` else "Colour: Default"
+	self.paintButton.BackgroundColor3 = colour
+	self.paintButton.TextColor3 = if light then Color3.new(0, 0, 0) else Color3.new(1, 1, 1)
+	for key, outline in self.paintOutlines do
+		outline.Enabled = key == (hex or "")
+	end
+end
+
+function BuildUI:setColourOnly(only: boolean)
+	self.colourOnlyButton.Text = if only then "Painting: colour only" else "Painting: material + colour"
 end
 
 function BuildUI:setMaterial(id: string)
 	self.materialButton.Text = `Material: {Materials.Items[id].Name}`
+	for key, outline in self.materialOutlines do
+		outline.Enabled = key == id
+	end
 end
 
 function BuildUI:_begin(state: string?)
@@ -338,6 +601,7 @@ end
 
 function BuildUI:setState(state: string)
 	self.materialWindow.Visible = false
+	self.colourWindow.Visible = false
 	if state ~= "build" then
 		self.picker:setOpen(false)
 	end

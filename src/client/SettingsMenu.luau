@@ -108,12 +108,15 @@ local function makeHeader(parent: Instance, text: string, order: number): TextLa
 	return label
 end
 
-local function makeButton(parent: Instance, text: string, color: Color3, onClick: () -> (), size: UDim2?): TextButton
+local function makeButton(parent: Instance, text: string, color: Color3, onClick: () -> (), size: UDim2?, bold: boolean?): TextButton
 	local button = Instance.new("TextButton")
 	button.Size = size or UDim2.new(1, 0, 0, 28)
 	button.BackgroundColor3 = color
 	button.BorderSizePixel = 0
-	button.Font = Enum.Font.GothamMedium
+	button.FontFace = Font.new(
+			"rbxasset://fonts/families/GothamSSm.json",
+			if bold then Enum.FontWeight.Bold else Enum.FontWeight.Medium
+	)
 	button.TextSize = 13
 	button.TextColor3 = TEXT
 	button.TextTruncate = Enum.TextTruncate.AtEnd
@@ -258,7 +261,8 @@ function SettingsMenu.init()
 		"Settings",
 		PANEL,
 		SettingsMenu.toggle,
-		UDim2.new(0, 110, 0, 28)
+		UDim2.new(0, 110, 0, 28),
+		true
 	)
 	openButton.Position = UDim2.new(1, -122, 0, 46)
 	Keybinds.onChanged(function()

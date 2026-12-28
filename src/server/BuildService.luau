@@ -136,7 +136,7 @@ local function onSpawnBody(player: Player, bodyId: any, seat: any, replace: any)
 end
 
 -- Free building: a part clicked onto the ground starts a new build
-local function onStartBuild(player: Player, itemId: any, position: any, turns: any, snapArg: any, materialArg: any)
+local function onStartBuild(player: Player, itemId: any, position: any, turns: any, snapArg: any, materialArg: any, paintArg: any)
 	if typeof(itemId) ~= "string" or not Catalog.Items[itemId] or not isFiniteVector(position) or throttled(player) then
 		return
 	end
@@ -165,7 +165,7 @@ local function onStartBuild(player: Player, itemId: any, position: any, turns: a
 		end
 		return
 	end
-	Assembly.first(vehicle, itemId, result.cframe, Materials.sanitize(materialArg))
+	Assembly.first(vehicle, itemId, result.cframe, Materials.sanitize(materialArg), Materials.sanitizePaint(paintArg))
 	Sounds.play("Place", position)
 	local refused = Builds.join(player, vehicle)
 	if refused then
@@ -182,9 +182,11 @@ local function onPlace(
 	mirror: any,
 	turnsArg: any,
 	snapArg: any,
-	materialArg: any
+	materialArg: any,
+	paintArg: any
 )
 	local materialId = Materials.sanitize(materialArg)
+	local paint = Materials.sanitizePaint(paintArg)
 	if typeof(itemId) ~= "string" or not Catalog.Items[itemId] then
 		return
 	end
@@ -216,7 +218,7 @@ local function onPlace(
 	-- vehicle is still as the player saw it
 	local copies, missing = Mirror.targets(vehicle, itemId, part, position, normal, turns, Mirror.normalize(mirror), snap)
 
-	local ok, reason = Assembly.place(vehicle, itemId, part, position, normal, turns, snap, materialId)
+	local ok, reason = Assembly.place(vehicle, itemId, part, position, normal, turns, snap, materialId, paint)
 	if not ok then
 		notify(player, reason or "Can't place that here")
 		return
@@ -224,7 +226,7 @@ local function onPlace(
 	Sounds.play("Place", position)
 
 	for _, copy in copies do
-		local copyOk, copyReason = Assembly.place(vehicle, itemId, copy.host, copy.position, copy.normal, copy.turns, snap, materialId)
+		local copyOk, copyReason = Assembly.place(vehicle, itemId, copy.host, copy.position, copy.normal, copy.turns, snap, materialId, paint)
 		if not copyOk then
 			notify(player, "Mirror: " .. (copyReason or "can't place"))
 		end
@@ -528,8 +530,9 @@ local function onToggleFlag(player: Player, target: any, flag: any, mirror: any)
 	end
 end
 
--- Changes what one block or shape is made of. False for anything else (modules have no material).
-local function repaint(vehicle: Model, part: BasePart, materialId: string): boolean
+-- Changes what one block or shape is made of and what colour it is painted. A nil `materialId` leaves
+-- its material alone. False for anything else (modules have no material).
+local function repaint(vehicle: Model, part: BasePart, materialId: string?, paint: string?): boolean
 	-- the core of a vehicle has no ItemId: its type is on the model
 	local def = if part:GetAttribute("Kind") == "body"
 		then Catalog.bodyDef(vehicle:GetAttribute("BodyId"))
@@ -539,10 +542,12 @@ local function repaint(vehicle: Model, part: BasePart, materialId: string): bool
 	end
 
 	local old = Materials.Items[Materials.sanitize(part:GetAttribute("MaterialId"))]
-	Materials.apply(part, def, materialId)
+	local nextId = materialId or Materials.sanitize(part:GetAttribute("MaterialId"))
+	part:SetAttribute("Paint", paint)
+	Materials.apply(part, def, nextId)
 
 	-- health follows the new toughness, so a damaged part stays just as damaged
-	local ratio = Materials.Items[materialId].Toughness / old.Toughness
+	local ratio = Materials.Items[nextId].Toughness / old.Toughness
 	local health, max = part:GetAttribute("Health"), part:GetAttribute("MaxHealth")
 	if health and max then
 		part:SetAttribute("MaxHealth", max * ratio)
@@ -551,23 +556,25 @@ local function repaint(vehicle: Model, part: BasePart, materialId: string): bool
 	return true
 end
 
-local function onSetMaterial(player: Player, list: any, materialArg: any, mirror: any)
+local function onSetMaterial(player: Player, list: any, materialArg: any, mirror: any, paintArg: any)
 	local vehicle = buildingVehicle(player)
 	if not vehicle or typeof(list) ~= "table" or clickThrottled(player, "paint") then
 		return
 	end
-	local materialId = Materials.sanitize(materialArg)
+	-- "keep" paints the colour only
+	local materialId = if materialArg == "keep" then nil else Materials.sanitize(materialArg)
+	local paint = Materials.sanitizePaint(paintArg)
 	local painted: Vector3? = nil
 	local done: { [BasePart]: boolean } = {} -- repeats and twins are only painted once
 	for index = 1, math.min(#list, 1000) do
 		local part = ownPart(vehicle, list[index])
-		if part and not done[part] and repaint(vehicle, part, materialId) then
+		if part and not done[part] and repaint(vehicle, part, materialId, paint) then
 			done[part] = true
 			painted = painted or part.Position
 			for _, twin in Mirror.twins(vehicle, part, Mirror.normalize(mirror), true) do
 				if not done[twin.part] then
 					done[twin.part] = true
-					repaint(vehicle, twin.part, materialId)
+					repaint(vehicle, twin.part, materialId, paint)
 				end
 			end
 		end
