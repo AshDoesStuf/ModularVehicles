@@ -16,7 +16,10 @@
 
 local Players = game:GetService("Players")
 local TextService = game:GetService("TextService")
+local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
+
+local Space = require(script.Parent.Space)
 
 local Hints = {}
 
@@ -34,11 +37,8 @@ local SHORT = {
 
 local PRIORITY = { "drive", "crew", "build" } -- first one with a list wins
 
--- how far from the left edge of the screen the left column starts, per owner. Build mode has its
--- palette panel down the left side (240 wide at 12), so the column sits to the right of it.
-local LEFT_X = { build = 264 }
-local DEFAULT_LEFT_X = 12
-local RIGHT_MARGIN = 12 -- how far the right column sits from the right edge (the driving group panel is up the right side, centred)
+local LEFT_MARGIN = 12 -- how far the columns sit from the edges, when no panel is in the way
+local RIGHT_MARGIN = 12
 local GAP = 12 -- the least space between the middle bar and whatever is beside it
 -- where hints that don't name a side go: "middle" (the bar) or "left" (the column)
 local DEFAULT_SIDE = "left"
@@ -57,7 +57,6 @@ local order = 0
 local lists: { [string]: { Hint } } = {}
 local hidden = false -- switched off in the Settings menu
 local middleWidth = 0 -- how wide the middle bar would be on one line
-local shownOwner = "" -- whose list is on screen
 
 local function keyName(key: any): string
 	if typeof(key) == "EnumItem" then
@@ -227,25 +226,37 @@ local function makeBar(vertical: boolean): Frame
 	return frame
 end
 
--- Fits the middle bar between what is on its left (the build palette or the left column) and the right
--- column, wrapping onto more lines when there isn't room for one. It stays centred on the screen for
--- as long as it fits there.
+-- Puts the columns at the bottom corners, moved inwards only as far as the panels really there need,
+-- then fits the middle bar in what is left, wrapping onto more lines when there isn't room for one.
+-- It stays centred on the screen for as long as it fits there.
 local function relayout()
 	local screen = gui.AbsoluteSize.X
 	if screen <= 0 then
 		return
 	end
+	local panels = Space.panels(gui)
+	local bottom = gui.AbsolutePosition.Y + gui.AbsoluteSize.Y - 16
+	local edge = gui.AbsolutePosition.X
+
 	local left = GAP
-	if LEFT_X[shownOwner] then
-		left = LEFT_X[shownOwner]
-	end
+	local barHeight = math.max(bar.AbsoluteSize.Y, 40)
 	if leftBar.Visible then
-		left += leftBar.AbsoluteSize.X + GAP
+		local size = leftBar.AbsoluteSize
+		local x = Space.past(panels, edge + LEFT_MARGIN, bottom - size.Y, bottom, size.X, GAP) - edge
+		leftBar.Position = UDim2.new(0, x, 1, -16)
+		left = x + size.X + GAP
 	end
+	left = Space.past(panels, edge + left, bottom - barHeight, bottom, 1, GAP) - edge
+
 	local right = GAP
 	if rightBar.Visible then
-		right = RIGHT_MARGIN + rightBar.AbsoluteSize.X + GAP
+		local size = rightBar.AbsoluteSize
+		local x = Space.before(panels, edge + screen - RIGHT_MARGIN, bottom - size.Y, bottom, size.X, GAP) - edge
+		rightBar.Position = UDim2.new(1, x - screen, 1, -16)
+		right = screen - x + size.X + GAP
 	end
+	right = screen - (Space.before(panels, edge + screen - right, bottom - barHeight, bottom, 1, GAP) - edge)
+
 	local room = screen - left - right
 	local width = math.min(middleWidth, math.max(room, MIN_MIDDLE))
 	local centre = math.max(left + width / 2, math.min(screen / 2, screen - right - width / 2))
@@ -266,7 +277,7 @@ function Hints.init()
 
 	leftBar = makeBar(true)
 	leftBar.AnchorPoint = Vector2.new(0, 1)
-	leftBar.Position = UDim2.new(0, DEFAULT_LEFT_X, 1, -16)
+	leftBar.Position = UDim2.new(0, LEFT_MARGIN, 1, -16)
 
 	rightBar = makeBar(true)
 	rightBar.AnchorPoint = Vector2.new(1, 1)
@@ -276,6 +287,15 @@ function Hints.init()
 	for _, object in { gui, leftBar, rightBar } :: { GuiBase2d } do
 		object:GetPropertyChangedSignal("AbsoluteSize"):Connect(relayout)
 	end
+	-- and other panels open, close and move
+	local waited = 0
+	RunService.Heartbeat:Connect(function(dt)
+		waited += dt
+		if waited > 0.2 and gui.Enabled then
+			waited = 0
+			relayout()
+		end
+	end)
 end
 
 local function render(list: { Hint }, owner: string)
@@ -318,7 +338,6 @@ local function render(list: { Hint }, owner: string)
 		middleWidth += hintWidth(hint) + (if index > 1 then MIDDLE_SPACING else 0)
 	end
 	middleWidth += 2 -- rounding must not push the last hint onto a second line
-	shownOwner = owner
 	for _, column in { { left, leftBar }, { right, rightBar } } do
 		local hints, frame = column[1], column[2]
 		local keyWidth = 0
@@ -335,7 +354,6 @@ local function render(list: { Hint }, owner: string)
 	bar.Visible = #middle > 0
 	leftBar.Visible = #left > 0
 	rightBar.Visible = #right > 0
-	leftBar.Position = UDim2.new(0, LEFT_X[owner] or DEFAULT_LEFT_X, 1, -16)
 	relayout()
 end
 
