@@ -40,6 +40,8 @@ local LEFT_X = { build = 264 }
 local DEFAULT_LEFT_X = 12
 local RIGHT_MARGIN = 12 -- how far the right column sits from the right edge (the driving group panel is up the right side, centred)
 local GAP = 12 -- the least space between the middle bar and whatever is beside it
+-- where hints that don't name a side go: "middle" (the bar) or "left" (the column)
+local DEFAULT_SIDE = "left"
 local MIDDLE_SPACING = 14 -- between hints in the middle bar, and between its lines when it wraps
 local MIDDLE_PADDING = 14 -- inside the middle bar, left and right
 local MIN_MIDDLE = 260 -- the middle bar never gets narrower than this, however small the screen
@@ -278,7 +280,8 @@ local function render(list: { Hint }, owner: string)
 	-- which bar each hint goes in
 	local middle, left, right = {}, {}, {}
 	for _, hint in list do
-		table.insert(if hint.side == "left" then left elseif hint.side == "right" then right else middle, hint)
+		local side = hint.side or DEFAULT_SIDE
+		table.insert(if side == "left" then left elseif side == "right" then right else middle, hint)
 	end
 
 	-- only rebuild when something visible changed

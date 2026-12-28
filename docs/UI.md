@@ -24,6 +24,8 @@ and corners, add your own frames, images and outlines, and delete a layout to pl
 - Changing **Text** or **Visible** does nothing: the scripts control those.
 - In lists (parts, garage rows), style the **first** row. Extra rows copy it.
 - Colours that show state (a selected tab, a warning) still come from the scripts.
+- Don't move list rows (control hints, parts) into another panel: that panel may be hidden. Move the whole list.
+  To choose where control hints go, change `DEFAULT_SIDE` in `src/client/Hints.luau`.
 - A piece you move to another panel no longer hides with its old one. Check it in every build tab.
 - Name tags and markers that float over vehicles are not covered.
 
