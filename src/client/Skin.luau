@@ -114,9 +114,32 @@ local function watch(live: any, property: string, value: any)
 	end)
 end
 
+-- Scripts mark what they lay out themselves:
+--   SkinRow    a row of a list that is rebuilt as things change: it and its contents take looks only
+--   SkinFixed  a panel the script places and fills: it keeps its place, parent and layout
+local PLACEMENT = { AnchorPoint = true, Position = true, Size = true, AutomaticSize = true, LayoutOrder = true }
+
+local function inRow(element: Instance?): boolean
+	while element do
+		if element:GetAttribute("SkinRow") then
+			return true
+		end
+		element = element.Parent
+	end
+	return false
+end
+
+local function fixed(element: Instance): boolean
+	return element:GetAttribute("SkinFixed") == true or inRow(element)
+end
+
 -- apply one designed element to its live one
 function Skin.apply(live: any, design: any)
+	local placed = fixed(live)
 	for _, property in propertiesOf(live) do
+		if placed and PLACEMENT[property] then
+			continue
+		end
 		local value = read(design, property)
 		if value ~= nil and value ~= originals[live][property] then
 			live[property] = value
@@ -178,7 +201,7 @@ function Skin.dress(screen: Instance, design: Instance?)
 			local parent = wanted.Parent
 			local id = parent and parent:GetAttribute(ID)
 			local target = if parent == design then screen elseif id then live[id] else nil
-			if target and target ~= element.Parent and target ~= element then
+			if target and target ~= element.Parent and target ~= element and not fixed(element) then
 				local home = element.Parent :: Instance
 				element.Parent = target
 				-- it still goes when the panel it came from, or the list it was a row of, is rebuilt
@@ -200,7 +223,7 @@ function Skin.dress(screen: Instance, design: Instance?)
 	-- a layout, corner or outline removed in the design is removed here too
 	for _, element in new do
 		local parent = element.Parent
-		if element:IsA("UIBase") and parent then
+		if element:IsA("UIBase") and parent and not fixed(parent) then
 			local wanted = if parent == screen then design else Skin.find(index, parent:GetAttribute(ID) or "")
 			if wanted and not Skin.find(index, element:GetAttribute(ID) :: string) then
 				element.Parent = nil
