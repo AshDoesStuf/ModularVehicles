@@ -385,11 +385,6 @@ function Hints.setVisible(visible: boolean)
 	end
 end
 
--- How tall the middle bar is right now (0 when it isn't shown), for things that sit above it
-function Hints.middleHeight(): number
-	return if gui and gui.Enabled and bar.Visible then bar.AbsoluteSize.Y else 0
-end
-
 function Hints.clear(owner: string)
 	if lists[owner] then
 		lists[owner] = nil

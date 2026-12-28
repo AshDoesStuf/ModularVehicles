@@ -30,6 +30,10 @@ and corners, add your own frames, images and outlines, and delete a layout to pl
 - A piece you move to another panel no longer hides with its old one. Check it in every build tab.
 - Name tags and markers that float over vehicles are not covered.
 
+The driving HUD sits at the bottom middle, as low as it can without covering anything. To fix it
+somewhere else, move its panel in the design and change its **X** position, anchor or Y **Scale**
+(a change to the Y offset alone still counts as automatic).
+
 Control hints and the part info box move out of the way of whatever is really on screen, so you can
 resize and move other panels freely. A panel counts if it has a visible background or picture.
 

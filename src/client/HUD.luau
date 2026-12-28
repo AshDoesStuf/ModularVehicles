@@ -10,9 +10,10 @@
 ]]
 
 local Players = game:GetService("Players")
+local StarterGui = game:GetService("StarterGui")
 
 local Propeller = require(script.Parent.Behaviors.Propeller)
-local Hints = require(script.Parent.Hints)
+local Space = require(script.Parent.Space)
 
 local HUD = {}
 
@@ -27,6 +28,7 @@ local CAN_HOVER = Color3.fromRGB(90, 220, 130)
 local CANT_HOVER = Color3.fromRGB(255, 170, 80)
 local NEUTRAL = Color3.fromRGB(180, 190, 205)
 
+local placedAt = 0
 local HEIGHT_BASIC = 78
 local HEIGHT_FLIGHT = 100
 
@@ -35,11 +37,13 @@ local function build()
 	gui.Name = "VehicleHUD"
 	gui.ResetOnSpawn = false
 	gui.Enabled = false
+	gui:SetAttribute("SpaceYields", true) -- it moves for the others (see place)
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 
 	frame = Instance.new("Frame")
 	frame.AnchorPoint = Vector2.new(0.5, 1)
-	frame.Position = UDim2.new(0.5, 0, 1, -64) -- sits above the control hints (see Hints): their 16 margin + 40 bar + 8 gap
+	frame.Position = UDim2.new(0.5, 0, 1, -16) -- see place
+	frame:SetAttribute("SkinMoves", true)
 	frame.Size = UDim2.fromOffset(420, HEIGHT_BASIC)
 	frame.BackgroundColor3 = Color3.fromRGB(20, 22, 28)
 	frame.BackgroundTransparency = 0.25
@@ -76,6 +80,37 @@ local function build()
 	flightLabel.Parent = frame
 end
 
+-- where the design puts the panel, if it was moved away from the bottom middle
+local function designed(): GuiObject?
+	local design = StarterGui:FindFirstChild("VehicleDesign")
+	local screen = design and design:FindFirstChild("VehicleHUD")
+	local id = frame:GetAttribute("SkinId")
+	for _, element in if screen and id then screen:GetDescendants() else {} do
+		if element:IsA("GuiObject") and element:GetAttribute("SkinId") == id then
+			local x, y = element.Position.X, element.Position.Y
+			local moved = element.AnchorPoint ~= Vector2.new(0.5, 1) or x ~= UDim.new(0.5, 0) or y.Scale ~= 1
+			return if moved then element else nil
+		end
+	end
+	return nil
+end
+
+-- bottom middle, as low as it goes without covering anything that is actually on screen
+local function place()
+	local moved = designed()
+	if moved then
+		frame.AnchorPoint, frame.Position = moved.AnchorPoint, moved.Position
+		return
+	end
+	local screenBottom = gui.AbsolutePosition.Y + gui.AbsoluteSize.Y
+	local at, size = frame.AbsolutePosition, frame.AbsoluteSize
+	if size.X <= 0 then
+		return -- not laid out yet
+	end
+	local bottom = Space.above(Space.panels(gui), at.X, at.X + size.X, screenBottom - 16, size.Y, 8)
+	frame.Position = UDim2.new(0.5, 0, 1, bottom - screenBottom)
+end
+
 -- 13400 -> "13.4k", 820 -> "820"
 local function short(n: number): string
 	if n >= 1000 then
@@ -109,8 +144,10 @@ function HUD.update(ctx)
 	if not gui then
 		build()
 	end
-	-- stay above the hint bar, which gets taller when it wraps (16 margin + the bar + 8 gap)
-	frame.Position = UDim2.new(0.5, 0, 1, -(16 + math.max(Hints.middleHeight(), 40) + 8))
+	if os.clock() - placedAt > 0.2 then
+		placedAt = os.clock()
+		place()
+	end
 	gui.Enabled = not hidden
 	speedLabel.Text = `{math.floor(ctx.speed + 0.5)} studs/s`
 
