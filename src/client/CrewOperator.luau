@@ -104,7 +104,7 @@ end
 local function rescan(vehicle: Model)
 	scan = VehicleScan.scan(vehicle)
 	local used = {}
-	for _, kind in { "hinge", "piston", "motor" } do
+	for _, kind in { "hinge", "piston", "motor", "ram" } do
 		for _, part in scan.modules[kind] do
 			used[part:GetAttribute("Channel") or 1] = true
 		end

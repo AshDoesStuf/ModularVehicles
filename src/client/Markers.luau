@@ -61,7 +61,7 @@ local DRIVEN_COLOR = Color3.fromRGB(90, 220, 130)
 local IDLE_COLOR = Color3.fromRGB(200, 205, 215)
 local ARROW_COLOR = Color3.fromRGB(80, 230, 255)
 
-local JOINT_KINDS = { hinge = true, motor = true, piston = true }
+local JOINT_KINDS = { hinge = true, motor = true, piston = true, ram = true }
 local THRUST_KINDS = { propeller = true, jet = true }
 
 local ARROW_LENGTH = 4

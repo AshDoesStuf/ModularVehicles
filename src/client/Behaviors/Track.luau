@@ -5,6 +5,10 @@
 	Made for vehicles that run on tracks only: mixing tracks and wheels double-counts weight and thrust.
 ]]
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage:WaitForChild("Vehicles").Config)
+
 local Track = {}
 
 local POINTS = 5 -- contact points along each track
@@ -89,6 +93,8 @@ function Track.prepare(ctx, tracks)
 				local cap = math.max(ctx.topSpeed, 1)
 				local fade = if rolling * ctx.throttle > 0 then math.clamp(1 - math.abs(rolling) / cap, 0, 1) else 1
 				drive = ctx.throttle * ctx.driveForce * fade / (#tracks * POINTS)
+			elseif ctx.passive then
+				drive = -rolling * sprung * Config.Drive.RollingResistance -- a towed track rolls freely
 			else
 				drive = -rolling * sprung * 4 -- no throttle: the tracks brake
 			end
@@ -113,7 +119,7 @@ function Track.prepare(ctx, tracks)
 	ctx.groundedWheels += grounded
 
 	-- skid steering, simplified: turn the body toward the wanted yaw rate while the tracks touch ground
-	local contact = grounded / (#tracks * POINTS)
+	local contact = if ctx.passive then 0 else grounded / (#tracks * POINTS) -- a towed track never steers
 	local inertia = ctx.mass * (length * length + width * width) / 12
 	local error = -ctx.steer * TURN_RATE - body.AssemblyAngularVelocity:Dot(up)
 	local yaw = up * error * inertia * TURN_RESPONSE * contact

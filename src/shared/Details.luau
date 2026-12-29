@@ -194,6 +194,12 @@ Items.hitch = {
 	ball(0.7, V3(0, 1.05, 0), STEEL, METAL),
 }
 
+Items.ball_hitch = Items.hitch
+Items.control_hitch = {
+	ycyl(0.4, 0.45, V3(0, 0.8, 0), STEEL, METAL),
+	ball(0.7, V3(0, 1.05, 0), RGB(230, 160, 60), METAL),
+}
+
 -- RC receiver (1 x 0.6 x 1.2): antenna with a red tip
 Items.rc_receiver = {
 	box(V3(0.08, 1.4, 0.08), V3(0.35, 1.0, 0.3), STEEL, METAL),

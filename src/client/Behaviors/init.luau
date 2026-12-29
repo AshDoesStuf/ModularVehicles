@@ -19,7 +19,7 @@ local Stabilizer = require(script.Stabilizer)
 local Behaviors = {
 	order = {
 		"engine", "transmission", "spring", "servo", "handbrake", "turbo",
-		"wheel", "track", "hoverpad", "stabilizer", "limiter", "wing", "propeller", "jet","thruster", "spoiler", "hinge", "motor", "piston",
+		"wheel", "track", "hoverpad", "stabilizer", "limiter", "wing", "propeller", "jet","thruster", "spoiler", "hinge", "motor", "piston", "ram",
 	},
 
 	engine = require(script.Engine),
@@ -41,6 +41,7 @@ local Behaviors = {
 	hinge = require(script.Hinge),
 	motor = require(script.Motor),
 	piston = require(script.Piston),
+	ram = require(script.Ram),
 }
 
 return Behaviors

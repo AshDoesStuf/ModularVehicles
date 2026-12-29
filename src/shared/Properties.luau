@@ -61,6 +61,14 @@ local function flag(name: string, label: string): Spec
 	return { name = name, label = label, type = "boolean", flag = true }
 end
 
+-- Rope settings mean nothing on a Ball or Control Hitch
+local function ropeOnly(spec: Spec): Spec
+	spec.shown = function(part: Instance): boolean
+		return part:GetAttribute("Ball") ~= true
+	end
+	return spec
+end
+
 -- Joint groups (see Config.Channels)
 local GROUP = {
 	name = "Channel",
@@ -187,9 +195,17 @@ local BY_KIND: { [string]: { Spec } } = {
 		{ name = "Control", label = "Key", type = "integer", min = 1, max = #Config.Keys.Release, step = 1, channel = true, names = Config.Weapons.KeyNames },
 		{ name = "AsVehicle", label = "Release as vehicle (off = debris)", type = "boolean", default = false },
 	},
+	ram = {
+		GROUP,
+		integer("Link", "Link to mount", 1, 8),
+		number("MinTravel", "Min extension", -10, 0, 0.5, "studs"),
+		number("MaxTravel", "Max extension", 0, 20, 0.5, "studs"),
+		number("Speed", "Speed", 0.5, 10, 0.5, "studs/s"),
+	},
+	rammount = { integer("Link", "Link", 1, 8) },
 	hitch = {
-		flag("Rope", "Rope (off = rigid bar)"),
-		number("Slack", "Rope slack", 0, 10, 0.5, "studs"),
+		ropeOnly(flag("Rope", "Rope (off = rigid bar)")),
+		ropeOnly(number("Slack", "Rope slack", 0, 10, 0.5, "studs")),
 	},
 	door = { -- only the settings the part has are shown: a swing door has no OpenTravel
 		number("OpenAngle", "Open angle", -150, 150, 5, "deg"),
@@ -247,6 +263,7 @@ local function usedBeside(seat: Instance, cache: { [any]: any }): { [string]: bo
 			hinge = { "joint", "Channel" },
 			motor = { "joint", "Channel" },
 			piston = { "joint", "Channel" },
+			ram = { "joint", "Channel" },
 			hitch = { "hitch" },
 		}
 		for _, part in vehicle:GetChildren() do

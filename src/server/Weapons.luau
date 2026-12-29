@@ -13,6 +13,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Vehicles")
 local Config = require(Shared.Config)
 local Crew = require(Shared.Crew)
+local Towline = require(Shared.Towline)
 local Drivetrain = require(Shared.Drivetrain)
 local Grid = require(Shared.Grid)
 local Remotes = require(Shared.Remotes)
@@ -289,21 +290,27 @@ local function mayRelease(player: Player, vehicle: Model): boolean
 	return table.find(VehicleService.list(player), vehicle) ~= nil
 end
 
-local function onFire(player: Player, vehicle: any, key: any)
+local function onFire(player: Player, vehicle: any, key: any, towed: any)
 	if typeof(vehicle) ~= "Instance" or not CollectionService:HasTag(vehicle, Config.Tags.Vehicle) then
 		return
 	end
 	if vehicle:GetAttribute("Building") or not mayFire(player, vehicle) then
 		return
 	end
-	for _, cannon in vehicle:GetChildren() do
-		if cannon:GetAttribute("Kind") == "cannon" and (cannon:GetAttribute("FireKey") or 1) == key then
-			shoot(vehicle, cannon)
+	-- `towed`: the driver has switched to what is behind their Control Hitch
+	for _, target in if towed == true then Towline.controlled(vehicle) else { vehicle } do
+		if target ~= vehicle and #Crew.sitters(target, Crew.WEAPONS) > 0 then
+			continue -- its own gunner has these
+		end
+		for _, cannon in target:GetChildren() do
+			if cannon:GetAttribute("Kind") == "cannon" and (cannon:GetAttribute("FireKey") or 1) == key then
+				shoot(target, cannon)
+			end
 		end
 	end
 end
 
-local function onRelease(player: Player, vehicle: any, slot: any)
+local function onRelease(player: Player, vehicle: any, slot: any, towed: any)
 	if typeof(vehicle) ~= "Instance" or not CollectionService:HasTag(vehicle, Config.Tags.Vehicle) then
 		return
 	end
@@ -314,12 +321,17 @@ local function onRelease(player: Player, vehicle: any, slot: any)
 		return
 	end
 	lastPress[player] = os.clock()
-	for _, bolt in vehicle:GetChildren() do
-		if bolt:GetAttribute("Kind") == "bolt" and (bolt:GetAttribute("Control") or 1) == slot then
-			fire(vehicle, bolt)
+	for _, target in if towed == true then Towline.controlled(vehicle) else { vehicle } do
+		if target ~= vehicle and not mayRelease(player, target) then
+			continue
 		end
+		for _, bolt in target:GetChildren() do
+			if bolt:GetAttribute("Kind") == "bolt" and (bolt:GetAttribute("Control") or 1) == slot then
+				fire(target, bolt)
+			end
+		end
+		Drivetrain.refresh(target)
 	end
-	Drivetrain.refresh(vehicle)
 end
 
 function Weapons.init()

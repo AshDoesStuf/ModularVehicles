@@ -36,7 +36,15 @@ function HitchLinks.isRope(hitch: BasePart): boolean
 	return hitch:GetAttribute("Rope") ~= false
 end
 
+-- Ball and Control Hitches join ball to ball, after moving the trailer (see Hitches)
+function HitchLinks.isBall(hitch: BasePart): boolean
+	return hitch:GetAttribute("Ball") == true
+end
+
 function HitchLinks.range(hitch: BasePart): number
+	if HitchLinks.isBall(hitch) then
+		return Config.Hitch.SnapRange
+	end
 	return if HitchLinks.isRope(hitch) then Config.Hitch.RopeRange else Config.Hitch.Range
 end
 
@@ -69,6 +77,40 @@ function HitchLinks.rope(towerHitch: BasePart, towedHitch: BasePart): (Instance,
 	rope.Color = ROPE_COLOR
 	rope.Parent = towerHitch
 	return rope, towAttachment
+end
+
+-- Call once the two balls are in the same place
+function HitchLinks.ball(towerHitch: BasePart, towedHitch: BasePart): (Instance, Attachment)
+	local settings = Config.Hitch
+	local tip = HitchLinks.tipOf(towerHitch)
+	local axis = towerHitch.CFrame.UpVector
+	local up = if math.abs(axis.Y) > 0.99 then Vector3.xAxis else Vector3.yAxis
+	-- X along the tow hitch's neck (the swing limit is measured from it); both sides start identical
+	local frame = CFrame.lookAt(tip, tip + axis, up) * CFrame.Angles(0, math.pi / 2, 0)
+
+	local towerEnd = Instance.new("Attachment")
+	towerEnd.Name = "RopeEnd" -- the name Hitches cleans up
+	towerEnd.Parent = towerHitch
+	towerEnd.WorldCFrame = frame
+
+	local towAttachment = Instance.new("Attachment")
+	towAttachment.Name = "TowAttachment"
+	towAttachment.Parent = towedHitch
+	towAttachment.WorldCFrame = frame
+
+	local socket = Instance.new("BallSocketConstraint")
+	socket.Name = "Drawbar"
+	socket.Attachment0 = towerEnd
+	socket.Attachment1 = towAttachment
+	socket.LimitsEnabled = true
+	socket.UpperAngle = settings.SwingAngle
+	socket.TwistLimitsEnabled = true
+	socket.TwistLowerAngle = -settings.TwistLimit
+	socket.TwistUpperAngle = settings.TwistLimit
+	socket.MaxFrictionTorque = settings.Friction
+	socket.Restitution = 0
+	socket.Parent = towerHitch
+	return socket, towAttachment
 end
 
 function HitchLinks.bar(towerHitch: BasePart, towedHitch: BasePart): (Instance, Attachment)

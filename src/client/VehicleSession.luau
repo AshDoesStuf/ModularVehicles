@@ -233,6 +233,61 @@ function VehicleSession:step(dt: number, input)
 	return ctx
 end
 
+-- A hitched vehicle that nobody is driving: suspension and tyre grip, rolling freely. With `joints`
+-- (hinge input, from a Control Hitch) its hinges, motors and pistons run too.
+function VehicleSession:stepPassive(dt: number, joints: { [number]: number }?)
+	if self.dirty then
+		self:_rescan()
+	end
+
+	local body = self.body
+	local ctx = self.ctx
+	local mass = body.AssemblyMass + self.scan.extraMass
+	if body.Anchored or not (mass > 0 and mass < math.huge) then
+		return
+	end
+
+	local cframe = body.CFrame
+	local velocity = body.AssemblyLinearVelocity
+	ctx.passive = true
+	-- where it is being pulled from: its hitch that something else is towing
+	ctx.pullPoint = nil
+	for _, hitch in self.scan.modules.hitch do
+		if hitch:FindFirstChild("TowedBy") then
+			ctx.pullPoint = hitch.Position
+		end
+	end
+	ctx.dt = dt
+	ctx.cf = cframe
+	ctx.up = cframe.UpVector
+	ctx.forward = cframe.LookVector
+	ctx.mass = mass
+	ctx.velocity = velocity
+	ctx.speed = velocity.Magnitude
+	ctx.forwardSpeed = velocity:Dot(ctx.forward)
+	ctx.throttle, ctx.steer = 0, 0
+
+	resetModifiers(ctx)
+
+	local modules = self.scan.modules
+	ctx.hingeInput = joints or {}
+	local kinds = { "spring", "wheel", "track", "hoverpad" }
+	if joints then
+		table.move({ "hinge", "motor", "piston", "ram" }, 1, 4, #kinds + 1, kinds)
+	end
+	for _, kind in kinds do
+		local behavior = Behaviors[kind]
+		if behavior.prepare then
+			behavior.prepare(ctx, modules[kind])
+		end
+		if behavior.step then
+			for _, part in modules[kind] do
+				behavior.step(ctx, part, dt)
+			end
+		end
+	end
+end
+
 function VehicleSession:destroy()
 	self:_releaseParts()
 	if self.ctx.torque then

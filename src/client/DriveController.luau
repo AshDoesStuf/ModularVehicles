@@ -20,6 +20,7 @@ local Shared = ReplicatedStorage:WaitForChild("Vehicles")
 local Config = require(Shared.Config)
 local Crew = require(Shared.Crew)
 local RemoteLink = require(Shared.RemoteLink)
+local Towline = require(Shared.Towline)
 local Remotes = require(Shared.Remotes)
 
 local DriverKeys = require(script.Parent.DriverKeys)
@@ -33,6 +34,8 @@ local Hints = require(script.Parent.Hints)
 local RemoteControl = require(script.Parent.RemoteControl)
 local VehicleSession = require(script.Parent.VehicleSession)
 local ThrottleLock = require(script.Parent.ThrottleLock)
+local Towing = require(script.Parent.Towing)
+local TrailerControl = require(script.Parent.TrailerControl)
 local Thruster = require(script.Parent.Behaviors.Thruster)
 local VehicleEffects = require(script.Parent.VehicleEffects)
 local DamageVisuals = require(script.Parent.DamageVisuals)
@@ -43,7 +46,7 @@ local DriveController = {}
 local player = Players.LocalPlayer
 local session = nil
 
-local JOINT_KINDS = { "hinge", "piston", "motor" }
+local JOINT_KINDS = { "hinge", "piston", "motor", "ram" }
 local lastGroups: { number } = {} -- the groups the vehicle had on the last frame, ascending
 local lastThrottle = 0 -- what W / S were doing on the last frame (the throttle lock needs it)
 local idle = false -- the session is for a vehicle that is kept running, with nobody driving it
@@ -140,7 +143,7 @@ end
 
 local airborne = false
 
-local function driveHints(ctx, groups: { number }, used: { [number]: { [string]: number } }, crew)
+local function driveHints(ctx, groups: { number }, used: { [number]: { [string]: number } }, crew, towed, canSwitch: boolean?)
 	local keys = Config.Keys
 	local modules = ctx.scan.modules
 	local flies = #modules.wing + #modules.propeller + #modules.jet > 0
@@ -185,7 +188,7 @@ local function driveHints(ctx, groups: { number }, used: { [number]: { [string]:
 	end
 
 	local bolts = {}
-	for _, bolt in modules.bolt do
+	for _, bolt in (towed or modules).bolt do
 		bolts[bolt:GetAttribute("Control") or 1] = true
 	end
 	local boltsTaken = #Crew.sitters(ctx.vehicle, Crew.BOLTS) > 0
@@ -195,7 +198,7 @@ local function driveHints(ctx, groups: { number }, used: { [number]: { [string]:
 		end
 	end
 	local cannons = {}
-	for _, cannon in modules.cannon do
+	for _, cannon in (towed or modules).cannon do
 		cannons[cannon:GetAttribute("FireKey") or 1] = true
 	end
 	local weaponsTaken = #Crew.sitters(ctx.vehicle, Crew.WEAPONS) > 0
@@ -212,6 +215,9 @@ local function driveHints(ctx, groups: { number }, used: { [number]: { [string]:
 			end
 		end
 		add(keys.Hitch, if coupled then "Release hitch" else "Couple hitch")
+	end
+	if canSwitch then
+		add(keys.SwitchControl, if towed then "Controlling: trailer" else "Controlling: vehicle", "left")
 	end
 	if #groups > 0 then
 		add(keys.GroupMode, if Groups.isOn() then "Group mode: on" else "Group mode: off", "left")
@@ -255,6 +261,8 @@ local function stopSession()
 		session:destroy()
 		session = nil
 	end
+	Towing.clear()
+	TrailerControl.active = false
 	RemoteControl.detach()
 	CameraView.reset("drive")
 	ThrottleLock.reset()
@@ -347,6 +355,8 @@ local function onStep(dt: number)
 		}
 		CrewLink.apply(session.scan, input) -- co-op seats still work with nobody driving
 		local keptContext = session:step(dt, input)
+		Towing.step(dt, session.vehicle, player.Character, Towline.controlled(session.vehicle))
+		TrailerControl.active = false
 		VehicleEffects.step(keptContext)
 		DamageVisuals.step(keptContext)
 		return
@@ -377,7 +387,15 @@ local function onStep(dt: number)
 		thrusters = thrusterInput(),
 	}
 	CrewLink.apply(session.scan, input) -- co-op seats take over what they control
+	local controlled = Towline.controlled(session.vehicle)
+	TrailerControl.active = TrailerControl.active and #controlled > 0
+	local trailerJoints = nil
+	if TrailerControl.active then
+		input.hinge = {} -- the joint keys belong to the trailer for now
+		trailerJoints = hingeInput()
+	end
 	local ctx = session:step(dt, input)
+	Towing.step(dt, session.vehicle, player.Character, controlled, trailerJoints)
 	local modules = ctx.scan.modules
 	airborne = ctx.groundedWheels == 0 and #modules.wing + #modules.propeller + #modules.jet > 0
 	VehicleEffects.step(ctx)
@@ -387,6 +405,12 @@ local function onStep(dt: number)
 	local crew = CrewLink.delegated(ctx.scan)
 	if crew.joints then
 		groups, used = {}, {} -- somebody else has the joints: no group panel or joint hints
+	end
+	local towedModules = nil
+	if TrailerControl.active then
+		towedModules = Towing.modules(controlled)
+		local _, towedUsed = usedGroups({ scan = { modules = towedModules } })
+		groups, used = {}, towedUsed
 	end
 	lastGroups = groups
 	Groups.clamp(groups)
@@ -404,7 +428,7 @@ local function onStep(dt: number)
 
 	HUD.update(ctx)
 	ComputerPanel.update(session.computer.report)
-	Hints.set("drive", driveHints(ctx, groups, used, crew))
+	Hints.set("drive", driveHints(ctx, groups, used, crew, towedModules, #controlled > 0))
 end
 
 function DriveController.init()
@@ -436,6 +460,8 @@ function DriveController.init()
 			Remotes.SetKeepRunning:FireServer(session.vehicle, session.vehicle:GetAttribute("KeepRunning") ~= true)
 		elseif idle then
 			return -- nobody is driving: nothing else on the keyboard is for this vehicle
+		elseif input.KeyCode == keys.SwitchControl then
+			TrailerControl.active = not TrailerControl.active and #Towline.controlled(session.vehicle) > 0
 		elseif input.KeyCode == keys.ThrottleLock then
 			ThrottleLock.toggle(lastThrottle)
 		elseif input.KeyCode == keys.Computer then
@@ -445,7 +471,7 @@ function DriveController.init()
 		elseif input.KeyCode == keys.Hitch and session.scan and #session.scan.modules.hitch > 0 and not CrewLink.delegated(session.scan).hitch then
 			Remotes.ToggleHitch:FireServer(session.vehicle) -- the server couples or releases (see server/Hitches)
 		elseif table.find(keys.Release, input.KeyCode) then
-			Remotes.Release:FireServer(session.vehicle, table.find(keys.Release, input.KeyCode))
+			Remotes.Release:FireServer(session.vehicle, table.find(keys.Release, input.KeyCode), TrailerControl.active)
 		elseif input.KeyCode == keys.GroupMode then
 			Groups.toggle()
 		elseif input.KeyCode == keys.GroupPrev then

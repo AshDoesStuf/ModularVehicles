@@ -83,9 +83,38 @@ local function nearestPair(vehicle: Model, others: { Model }): (BasePart?, BaseP
 	return bestMine, bestTheirs, bestVehicle
 end
 
--- Joins two hitches with a rope or a rigid bar (HitchLinks), as the tow hitch is set up. The first tows the second.
+-- Moves the trailer so its ball sits on `target`, turned (about the vertical only) so that the two
+-- hitches face each other
+local function snap(towerHitch: BasePart, towedHitch: BasePart, trailer: Model, target: Vector3)
+	local body = trailer.PrimaryPart
+	if body and not body.Anchored then
+		pcall(function()
+			body:SetNetworkOwner(nil) -- so the move isn't overwritten by a client
+		end)
+	end
+	local flat = Vector3.new(1, 0, 1)
+	local wanted = -towerHitch.CFrame.UpVector * flat
+	local facing = towedHitch.CFrame.UpVector * flat
+	local yaw = 0
+	if wanted.Magnitude > 0.3 and facing.Magnitude > 0.3 then
+		yaw = math.atan2(facing:Cross(wanted).Y, facing:Dot(wanted))
+	end
+	local move = CFrame.new(target) * CFrame.Angles(0, yaw, 0) * CFrame.new(-HitchLinks.tipOf(towedHitch))
+	trailer:PivotTo(move * trailer:GetPivot())
+	for _, part in trailer:GetDescendants() do
+		if part:IsA("BasePart") and not part.Anchored then
+			part.AssemblyLinearVelocity = Vector3.zero
+			part.AssemblyAngularVelocity = Vector3.zero
+		end
+	end
+end
+
+-- Joins two hitches with a ball joint, a rope or a rigid bar (HitchLinks), as the tow hitch is set up. The first tows the second.
 local function couple(player: Player, towerHitch: BasePart, towedHitch: BasePart, towedVehicle: Model)
-	local build = if HitchLinks.isRope(towerHitch) then HitchLinks.rope else HitchLinks.bar
+	local build = if HitchLinks.isBall(towerHitch)
+		then HitchLinks.ball
+		elseif HitchLinks.isRope(towerHitch) then HitchLinks.rope
+		else HitchLinks.bar
 	local link, towAttachment = build(towerHitch, towedHitch)
 
 	local towed = Instance.new("ObjectValue")
@@ -104,11 +133,14 @@ local function couple(player: Player, towerHitch: BasePart, towedHitch: BasePart
 	-- The player's client simulates the tower (it is driving it); give it the trailer as well, so the
 	-- two halves of the coupling are simulated in one place
 	local body = towedVehicle.PrimaryPart
-	if body and not body.Anchored then
-		pcall(function()
-			body:SetNetworkOwner(player)
-		end)
-	end
+	-- A moment later, so a trailer that was just moved has reached the client first
+	task.delay(0.2, function()
+		if towedHitch:GetAttribute("Coupled") and body and body.Parent and not body.Anchored then
+			pcall(function()
+				body:SetNetworkOwner(player)
+			end)
+		end
+	end)
 
 	-- Everything that ends a coupling funnels through here, once
 	local ended = false
@@ -204,13 +236,34 @@ local function onToggle(player: Player, vehicleArg: any)
 	end
 	local mine, theirs, trailer = nearestPair(vehicle, others)
 	if not mine or not theirs or not trailer then
-		notify(player, "No free Tow Hitch of yours in reach (rope: " .. Config.Hitch.RopeRange .. " studs, bar: " .. Config.Hitch.Range .. ")")
+		notify(player, "No free hitch of yours in reach")
 		return
 	end
 
 	-- a vehicle that is still in build mode is anchored: let it go so it can be pulled
 	if trailer:GetAttribute("Building") or trailer.PrimaryPart.Anchored then
 		VehicleService.setBuilding(trailer, false, true)
+	end
+	-- A ball or bar coupling starts with the trailer straight behind: a bar welded on at an angle, or
+	-- joint limits centred on a crooked trailer, would steer the tow vehicle for as long as it was coupled
+	if not HitchLinks.isRope(mine) or HitchLinks.isBall(mine) then
+		if vehicle.PrimaryPart.AssemblyLinearVelocity.Magnitude > Config.Hitch.SnapMaxSpeed then
+			notify(player, "Stop before coupling")
+			return
+		end
+		for _, hitch in hitchesOf(trailer) do
+			if isCoupled(hitch) then
+				notify(player, "That trailer is already towing something: couple from the front of the chain back")
+				return
+			end
+		end
+		local tip = HitchLinks.tipOf(mine)
+		local reach = 0 -- ball: the two meet
+		if not HitchLinks.isBall(mine) then
+			-- bar: straight out of the tow hitch, long enough that the two hitch blocks can't overlap
+			reach = math.max((HitchLinks.tipOf(theirs) - tip).Magnitude, Config.Hitch.TipOffset * 2 + 0.5)
+		end
+		snap(mine, theirs, trailer, tip + mine.CFrame.UpVector * reach)
 	end
 	couple(player, mine, theirs, trailer)
 	notify(player, "Hitch coupled")

@@ -37,6 +37,10 @@ function Util.release(part: BasePart)
 	if torque and torque:IsA("Torque") then
 		torque.Torque = Vector3.zero
 	end
+	local ram = part:FindFirstChild("Ram")
+	if ram and ram:IsA("RodConstraint") then
+		ram.Length = ram:GetAttribute("Rest")
+	end
 	local joint = part:FindFirstChild("Joint")
 	if joint and joint:IsA("HingeConstraint") then
 		if joint.ActuatorType == Enum.ActuatorType.Motor then

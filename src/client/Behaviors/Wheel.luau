@@ -98,6 +98,29 @@ local function strutSpringOf(ctx, wheel: BasePart): SpringConstraint?
 	return nil
 end
 
+-- A towed vehicle with two axles can't follow a hitch with every wheel fixed: it drags the tow
+-- vehicle round. So the wheels at the hitch end swivel (like a drawbar trailer's front axle).
+local function markCasters(ctx, wheels)
+	local positions, middle = {}, Vector3.zero
+	for i, wheel in wheels do
+		positions[i] = ctx.cf:PointToObjectSpace(wheel.Position) * Vector3.new(1, 0, 1)
+		middle += positions[i] / #wheels
+	end
+	local toHitch = if ctx.pullPoint
+		then (ctx.cf:PointToObjectSpace(ctx.pullPoint) - middle) * Vector3.new(1, 0, 1)
+		else Vector3.zero
+	local direction = if toHitch.Magnitude > 0.5 then toHitch.Unit else Vector3.zero
+	local low, high = math.huge, -math.huge
+	for _, position in positions do
+		local along = (position - middle):Dot(direction)
+		low, high = math.min(low, along), math.max(high, along)
+	end
+	for i, wheel in wheels do
+		local along = (positions[i] - middle):Dot(direction)
+		ctx.state[wheel].caster = high - low > 2 and along > (low + high) / 2 + 1
+	end
+end
+
 -- front / mid / rear for a wheel that was measured this frame (the body's wheels are cached, see prepare)
 local function axleOfOffset(offsetZ: number): string
 	local deadzone = Config.Build.AxleDeadzone
@@ -163,6 +186,9 @@ function Wheel.prepare(ctx, wheels)
 		zMin, zMax = math.min(zMin, state.localZ), math.max(zMax, state.localZ)
 	end
 	local shares = LoadShare.solve(offsets)
+	if ctx.passive then
+		markCasters(ctx, wheels)
+	end
 
 	-- Suspension sized so each wheel's share of the weight compresses the spring by its full
 	-- travel (the droop) at rest, with the wheel RideGap above the ground (the bump travel).
@@ -339,7 +365,8 @@ function Wheel.step(ctx, wheel: BasePart, dt: number)
 	-- the direction this wheel rolls in: body forward flattened onto the ground, then steered. A wheel
 	-- on an arm rolls along its own axle instead (axle x ground normal), the way round RollSign says.
 	local forward
-	if state.arm then
+	-- a towed wheel goes by its own axle too: the trailer's core may face any way relative to the tow
+	if state.arm or ctx.passive then
 		local roll = wheel.CFrame.RightVector:Cross(normal) * (wheel:GetAttribute("RollSign") or 1)
 		if roll.Magnitude < MIN_ROLL then
 			force.Force = support -- axle pointing at the ground: no rolling direction, just support
@@ -376,7 +403,7 @@ function Wheel.step(ctx, wheel: BasePart, dt: number)
 
 	-- rolling resistance, coasting drag and braking (every wheel, driven or not)
 	local drag = drive.RollingResistance
-	if math.abs(throttle) < 0.05 then
+	if math.abs(throttle) < 0.05 and not ctx.passive then -- a trailer rolls freely
 		drag += drive.CoastBrake
 	end
 	longitudinal -= rolling * drag * sprungMass
@@ -409,6 +436,13 @@ function Wheel.step(ctx, wheel: BasePart, dt: number)
 	local curve = -limit * (wheel:GetAttribute("SideGrip") or 1) * math.sin(tyre.ShapeC * math.atan(tyre.StiffnessB * slip))
 	local cap = sprungMass * math.abs(sliding) * math.min(tyre.MaxLateralRate, 0.5 / math.max(dt, 1 / 240))
 	local lateral = math.clamp(curve, -cap, cap)
+	if ctx.passive then
+		-- full grip on a towed wheel levers the tow vehicle round whenever the trailer is at an angle
+		lateral *= if state.caster then 0 else Config.Hitch.TowedGrip
+		if state.caster then
+			state.skid = 0
+		end
+	end
 
 	-- friction circle: drive/brake and cornering share the same grip
 	local horizontal = forward * longitudinal + right * lateral

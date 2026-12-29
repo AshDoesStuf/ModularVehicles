@@ -44,6 +44,7 @@ Config.Keys = {
     Fire = { Enum.KeyCode.One, Enum.KeyCode.Two, Enum.KeyCode.Three }, -- driving or gunning: hold to fire Cannons
     Release = { Enum.KeyCode.J, Enum.KeyCode.L, Enum.KeyCode.Quote }, -- driving: fire Release Bolts (each bolt picks one in Properties)
     Hitch = Enum.KeyCode.K, -- driving: couple to / release a trailer (needs a Tow Hitch module; K also nudges parts in build mode, which can't clash)
+    SwitchControl = Enum.KeyCode.LeftAlt, -- driving with a Control Hitch coupled: joint and weapon keys go to your vehicle / the towed one
     KeepRunning = Enum.KeyCode.Semicolon, -- driving: keep the vehicle running (thrust, stabilizer, locked throttle) after you leave it, on / off
     ThrottleLock = Enum.KeyCode.C, -- driving: keep the current throttle without holding W (S or this key again releases it)
     -- build mode: move the (anchored) vehicle around
@@ -338,7 +339,10 @@ Config.Hitch = {
     TwistLimit = 30, -- (bar only) degrees it may roll about the drawbar, either way
     Friction = 0, -- (bar only) joint friction torque: raise it to damp trailer sway (0 = swings freely)
     BarThickness = 0.35, -- studs: (bar only) how thick the drawbar looks
-    Cooldown = 0.5 -- seconds between couple / release presses
+    Cooldown = 0.5, -- seconds between couple / release presses
+    SnapRange = 30, -- studs: how far a Ball / Control Hitch reaches to pull a trailer onto its ball
+    TowedGrip = 0.35, -- share of normal sideways grip on towed wheels: lower pulls the tow vehicle less, but slides more
+    SnapMaxSpeed = 5 -- studs/s: the tow vehicle must be slower than this to snap
 }
 
 -- Release Bolt, Booster, Warhead and Respawner (see server/Weapons)

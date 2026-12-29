@@ -617,7 +617,7 @@ local function onClick()
 		Remotes.Place:FireServer(tool.id, hit.Instance, hit.Position, hit.Normal, mirrorArg(), turns, GridState.snap(), material, paint)
 	elseif tool.kind == "channel" then
 		local kind = hit.Instance:GetAttribute("Kind")
-		if kind == "hinge" or kind == "motor" or kind == "piston" or kind == "hingehead" then
+		if kind == "hinge" or kind == "motor" or kind == "piston" or kind == "ram" or kind == "hingehead" then
 			Remotes.SetChannel:FireServer(hit.Instance, tool.channel, mirrorArg())
 		end
 	elseif tool.kind == "flag" and hit.Instance:GetAttribute("Kind") == "wheel" then

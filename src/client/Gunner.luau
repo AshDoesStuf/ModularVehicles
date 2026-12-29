@@ -16,6 +16,7 @@ local Remotes = require(Shared.Remotes)
 
 local Keybinds = require(script.Parent.Keybinds)
 local RemoteControl = require(script.Parent.RemoteControl)
+local TrailerControl = require(script.Parent.TrailerControl)
 
 local Gunner = {}
 
@@ -42,7 +43,7 @@ function Gunner.init()
 			for slot, key in Config.Keys.Fire do
 				local bound = if gunnerSeat then Crew.key(gunnerSeat, `Fire{slot}`, key) else key
 				if UserInputService:IsKeyDown(bound) then
-					Remotes.Fire:FireServer(target, slot)
+					Remotes.Fire:FireServer(target, slot, TrailerControl.active and not gunnerSeat)
 				end
 			end
 		end

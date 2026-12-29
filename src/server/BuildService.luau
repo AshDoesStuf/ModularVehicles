@@ -585,7 +585,7 @@ local function onSetMaterial(player: Player, list: any, materialArg: any, mirror
 end
 
 -- The joints that are driven by a key pair, and so belong to a group
-local CHANNEL_KINDS = { hinge = true, motor = true, piston = true }
+local CHANNEL_KINDS = { hinge = true, motor = true, piston = true, ram = true }
 
 -- Puts a hinge, motor or piston (or its head) on a group, and its mirror twins with it
 local function onSetChannel(player: Player, target: any, channel: any, mirror: any)
