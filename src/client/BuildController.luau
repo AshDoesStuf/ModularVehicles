@@ -29,6 +29,7 @@ local Garage = require(script.Parent.Garage)
 local SettingsMenu = require(script.Parent.SettingsMenu)
 local Hints = require(script.Parent.Hints)
 local Inspector = require(script.Parent.Inspector)
+local LoaderPreview = require(script.Parent.LoaderPreview)
 local Markers = require(script.Parent.Markers)
 local PartInfo = require(script.Parent.PartInfo)
 local PropertiesPanel = require(script.Parent.PropertiesPanel)
@@ -504,6 +505,7 @@ local function onFrame(deltaTime: number)
 	if building and tool.kind == "props" then
 		PropertiesPanel.update(Inspector.selected())
 	end
+	LoaderPreview.update(if building then vehicle else nil)
 
 	if not (building or starting) then
 		PartInfo.close()
@@ -900,6 +902,7 @@ function BuildController.init()
 	EditTool.init(ui.gui, mirrorArg)
 	RemoveTool.init(ui.gui, mirrorArg)
 	Inspector.init(ui.gui, mirrorArg)
+	LoaderPreview.init()
 	paintSelect = BoxSelect.new(ui.gui, Color3.fromRGB(80, 200, 230), paintable)
 	editSelect = BoxSelect.new(ui.gui, Color3.fromRGB(70, 130, 220), function(_vehicle: Model, part: BasePart): BasePart?
 		if (part:GetAttribute("Uid") or 0) <= 1 then

@@ -61,6 +61,9 @@ local function absorb(into: Model, from: Model)
 		part.Parent = into
 		moved[part] = true
 	end
+	if from:GetAttribute("LoadedCargo") then
+		into:SetAttribute("LoadedCargo", true) -- joining it to something else doesn't free up the Loader
+	end
 	VehicleService.remove(from)
 
 	for _, part in moving do
@@ -130,6 +133,9 @@ function Builds.join(player: Player, vehicle: Model): string?
 		elseif into:FindFirstChild("DriverSeat") and from:FindFirstChild("DriverSeat") then
 			refused[other] = true
 			reason = "Not joined: each build already has a Driver Seat"
+		elseif Assembly.hasLoader(into) and Assembly.hasLoader(from) then
+			refused[other] = true
+			reason = "Not joined: each build already has a Loader"
 		elseif Assembly.countParts(into) + Assembly.countParts(from) > Config.Build.MaxPartsPerVehicle then
 			refused[other] = true
 			reason = "Not joined: that would pass the part limit"

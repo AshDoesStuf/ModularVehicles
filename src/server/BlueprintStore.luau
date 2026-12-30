@@ -16,6 +16,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Vehicles")
 local Config = require(Shared.Config)
+local Docking = require(Shared.Docking)
 local Pack = require(script.Parent.BlueprintPack)
 
 local BlueprintStore = {}
@@ -119,7 +120,9 @@ function BlueprintStore.put(player: Player, name: string, data: any): (boolean, 
 	end
 
 	local previous = entry.items[name]
-	entry.items[name] = Pack.pack(data)
+	local packed = Pack.pack(data)
+	packed.dock = Docking.measure(data) -- nil unless a Loader can take it
+	entry.items[name] = packed
 	local size = #HttpService:JSONEncode(entry.items)
 	if size > MAX_BYTES then
 		entry.items[name] = previous
@@ -144,7 +147,7 @@ function BlueprintStore.delete(player: Player, name: string): boolean
 	return true
 end
 
--- A list for the Garage: { { name, body, seat, parts } }, by name, and whether they are being kept for good
+-- A list for the Garage: { { name, body, seat, parts, dock? } }, by name, and whether they are being kept for good
 function BlueprintStore.list(player: Player): ({ any }, boolean)
 	local entry = load(player)
 	local list = {}
@@ -155,6 +158,7 @@ function BlueprintStore.list(player: Player): ({ any }, boolean)
 				body = data.body,
 				seat = data.seat ~= false,
 				parts = data.n or (if type(data.parts) == "table" then #data.parts else 0),
+				dock = data.dock,
 			})
 		end
 	end

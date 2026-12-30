@@ -216,6 +216,16 @@ local function driveHints(ctx, groups: { number }, used: { [number]: { [string]:
 		end
 		add(keys.Hitch, if coupled then "Release hitch" else "Couple hitch")
 	end
+	local loaders = (towed or modules).loader
+	if #loaders > 0 then
+		local holding = false
+		for _, loader in loaders do
+			if loader.Parent and loader.Parent:GetAttribute("Holding") then
+				holding = true
+			end
+		end
+		add(keys.Loader, if holding then "Release vehicle" else "Load vehicle")
+	end
 	if canSwitch then
 		add(keys.SwitchControl, if towed then "Controlling: trailer" else "Controlling: vehicle", "left")
 	end
@@ -470,6 +480,9 @@ function DriveController.init()
 			CameraView.cycle()
 		elseif input.KeyCode == keys.Hitch and session.scan and #session.scan.modules.hitch > 0 and not CrewLink.delegated(session.scan).hitch then
 			Remotes.ToggleHitch:FireServer(session.vehicle) -- the server couples or releases (see server/Hitches)
+		elseif input.KeyCode == keys.Loader then
+			-- see server/Loader, which also checks that there is a Loader to work
+			Remotes.ToggleLoader:FireServer(session.vehicle, TrailerControl.active)
 		elseif table.find(keys.Release, input.KeyCode) then
 			Remotes.Release:FireServer(session.vehicle, table.find(keys.Release, input.KeyCode), TrailerControl.active)
 		elseif input.KeyCode == keys.GroupMode then

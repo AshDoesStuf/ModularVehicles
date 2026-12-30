@@ -36,8 +36,9 @@ local function twinsOf(vehicle: Model, part: BasePart, plane: string?): { BasePa
 end
 
 local function write(part: BasePart, spec: Properties.Spec, value: any)
-	-- an unset seat key is no attribute at all, so it takes no room in a blueprint
-	part:SetAttribute(spec.name, if spec.type == "key" and value == "" then nil else value)
+	-- an unset seat key or blueprint is no attribute at all, so it takes no room in a blueprint
+	local unset = (spec.type == "key" or spec.type == "blueprint") and value == ""
+	part:SetAttribute(spec.name, if unset then nil else value)
 	if spec.flag then
 		-- set by hand: Drivetrain.refresh leaves this wheel's flags alone from now on
 		part:SetAttribute("Manual", true)
@@ -67,7 +68,7 @@ end
 -- One part back to how the Catalog makes it. Wheel flags go back to the drivetrain instead.
 local function resetPart(part: BasePart)
 	for _, spec in Properties.forPart(part) do
-		if spec.type == "key" then
+		if spec.type == "key" or spec.type == "blueprint" then
 			part:SetAttribute(spec.name, nil)
 		elseif spec.flag then
 			part:SetAttribute("Manual", nil)

@@ -43,6 +43,15 @@ function Assembly.countParts(vehicle: Model): number
 	return count
 end
 
+function Assembly.hasLoader(vehicle: Model): boolean
+	for _, child in vehicle:GetChildren() do
+		if child:GetAttribute("Kind") == "loader" then
+			return true
+		end
+	end
+	return false
+end
+
 -- Vehicle parts that touch the given part (its box made a hair bigger, so flush faces count).
 -- The part itself is in the list if it is already on the vehicle.
 local function touching(vehicle: Model, part: BasePart): { BasePart }
@@ -268,6 +277,9 @@ function Assembly.place(
 
 	if itemId == "driver_seat" and vehicle:FindFirstChild("DriverSeat") then
 		return false, "Only one driver seat per vehicle"
+	end
+	if itemId == "loader" and Assembly.hasLoader(vehicle) then
+		return false, "Only one Loader per vehicle"
 	end
 
 	attach(vehicle, itemId, result.cframe, result.host, materialId, paint)

@@ -54,6 +54,7 @@ Restyle and rearrange any screen in Studio: see **[docs/UI.md](docs/UI.md)**.
 | 1 / 2 / 3    | **Driving or gunner seat:** hold to fire Cannons |
 | J / L / '    | **Driving:** fire the Release Bolts set to that key |
 | K            | **Driving:** couple to / release a trailer (needs a Tow Hitch module) |
+| 0            | **Driving:** load / release a saved vehicle (needs a Loader module) |
 | R / T        | **Driving:** move the hinges, motors and pistons in group 1 (G / H group 2, V / N group 3) |
 | M            | **Driving:** group mode on / off. On: only the selected group moves (with R / T) |
 | [ / ]        | **Driving, group mode:** select the previous / next group |
@@ -104,6 +105,20 @@ of your seat first. Only you move; your vehicle stays where it is.
   camera follows the vehicle. P again, B (build mode) or F (get in) ends it; so does going further than
   `Config.Remote.MaxDistance` or dying.
 
+## Loading vehicles
+
+1. Build the vehicle to be carried, add a **Load Point** (on the main body, not on a joint's arm) and save it as a blueprint.
+2. On the carrier, add a **Loader**. In the Properties tab (**6**) click it and pick that blueprint under
+   *Vehicle to load*. A see-through box shows how much room it will take.
+3. Drive the carrier and press **0** to load it, and **0** again to let it go.
+
+The choice can only be changed in build mode, and what is loaded is the blueprint as it was when you left build
+mode. You can have one loaded vehicle out at a time (held or released): delete it in the Garage to load the next.
+A trailer's Loader can be worked from the tow vehicle through a Control Hitch: switch controls to the
+trailer, then press **0**. Entering build mode while still holding it stows it. A blueprint with a Loader of its own can't be loaded.
+Blueprints saved before the Load Point existed can't contain one, so add it and save again. A held vehicle adds
+its weight to the carrier. To drive a released one, sit in it, or give it an RC Receiver.
+
 ## Materials
 
 The **Material** button above the Blocks list picks what the next blocks and slopes are made of: Standard, Wood, Aluminium, Steel, Armour, Glass, Rubber or Ice. Each changes weight, strength, friction and bounce (`shared/Materials.luau`). Modules have no material. Blueprints remember it.
@@ -144,7 +159,9 @@ The **Material** button above the Blocks list picks what the next blocks and slo
 | Swing Door / Sliding Door | A small base with a door panel on it. Walk up and press **E** to open or close it; it stays that way after you get out, and building closes it. **Open angle** / **Slide distance** and **Owner only** are in Properties. You can build onto the panel. |
 | Tow Hitch               | A towing ball on a neck, pointing out of the face it is mounted on (back of a car, front of a trailer). Press **K** while driving: the nearest free hitch of your *other* vehicles is coupled to yours, and K again lets go. By default (the hitch's **Rope** property) it ties a slack rope: it reaches `Config.Hitch.RopeRange` (30 studs), needs no lining up, only pulls when tight (the **Slack** property adds length) and adds no stiffness, so a copter can hover with a car hanging from it. Untick Rope for a rigid drawbar and ball joint within `Config.Hitch.Range` (8 studs, balls must line up); the trailer then swings up to `SwingAngle` (80 degrees) and rolls up to `TwistLimit`, but the bar is stiff and acts as a lever on the tow vehicle. A trailer still in build mode is let go of its anchor when coupled. Entering build mode, flipping upright (Y) or removing a hitch releases it. A hitch can be fitted at both ends of a trailer to tow a chain. |
 | Ball Hitch              | Ball and socket, no rope or bar: press **K** while stopped and your other vehicle is moved so the two hitch balls meet (within `Config.Hitch.SnapRange`). Fit them at the very ends of both vehicles so nothing overlaps. |
-| Control Hitch           | A Ball Hitch for the tow vehicle that also lets you work the towed vehicle's hinges, motors, pistons, cannons and release bolts. **Backslash** switches those keys between your vehicle and the towed one. |
+| Control Hitch           | A Ball Hitch for the tow vehicle that also lets you work the towed vehicle's hinges, motors, pistons, cannons, release bolts and Loader. **Backslash** switches those keys between your vehicle and the towed one. |
+| Loader | Brings out one saved blueprint onto its top face while you drive, and holds it until released. Pick which in Properties (build mode only). **Turn it** spins the loaded vehicle. One per vehicle. See *Loading vehicles*. |
+| Load Point | A blueprint needs one to be loadable. The face pointing away from its mount meets the Loader: put it on the belly to carry a vehicle on a deck, on the roof to hang it under a wing. Weightless. |
 | Hydraulic Ram / Ram Mount | A real linkage: the ram pushes and pulls on the mount with the same **Link** number. Build a bed on a **Pivot**, put a mount under it and a ram on the frame below, then drive the ram with its group keys. |
 | Stabilizer              | A weightless gyro for any vehicle: pulls it level (toward the horizon in the air, toward the ground under the wheels when driving, so it doesn't fight slopes) and damps its spin. Keys you hold take their axis back: Z / X for pitch, A / D for roll in the air, Q / E or steering for yaw. Eases off to half strength with every wheel down. `Strength` and `Damping` are editable in the Properties tab. Several add up, up to `Config.Stabilizer`. |
 

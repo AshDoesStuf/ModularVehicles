@@ -8,6 +8,7 @@
 	  name     the attribute on the part (see `Attributes` in Catalog)
 	  label    what the panel calls it
 	  type     "number" (default) | "integer" | "boolean" | "key" (a KeyCode name, "" = none set)
+	         | "blueprint" (the name of a saved blueprint, "" = none; the server checks it, see Loader.check)
 	  min/max  the allowed range; a value outside it is clamped
 	  step     what the panel's - / + buttons move it by
 	  unit     shown after the label ("deg/s", "studs")
@@ -203,6 +204,10 @@ local BY_KIND: { [string]: { Spec } } = {
 		number("Speed", "Speed", 0.5, 10, 0.5, "studs/s"),
 	},
 	rammount = { integer("Link", "Link", 1, 8) },
+	loader = {
+		{ name = "Payload", label = "Vehicle to load", type = "blueprint", default = "" },
+		number("Turn", "Turn it", -180, 180, 90, "deg"),
+	},
 	hitch = {
 		ropeOnly(flag("Rope", "Rope (off = rigid bar)")),
 		ropeOnly(number("Slack", "Rope slack", 0, 10, 0.5, "studs")),
@@ -395,6 +400,9 @@ function Properties.sanitize(spec: Spec, value: any): any?
 	end
 	if spec.type == "key" then
 		return if value == "" or Crew.keyNamed(value) then value else nil
+	end
+	if spec.type == "blueprint" then
+		return if typeof(value) == "string" and #value <= 24 then value else nil
 	end
 	if typeof(value) ~= "number" or value ~= value or math.abs(value) == math.huge then
 		return nil

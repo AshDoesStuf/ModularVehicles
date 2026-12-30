@@ -43,6 +43,7 @@ Config.Keys = {
     Handbrake = Enum.KeyCode.LeftControl, -- needs a Handbrake module
     Fire = { Enum.KeyCode.One, Enum.KeyCode.Two, Enum.KeyCode.Three }, -- driving or gunning: hold to fire Cannons
     Release = { Enum.KeyCode.J, Enum.KeyCode.L, Enum.KeyCode.Quote }, -- driving: fire Release Bolts (each bolt picks one in Properties)
+    Loader = Enum.KeyCode.Zero, -- driving: load the vehicle picked on the Loader module / release it
     Hitch = Enum.KeyCode.K, -- driving: couple to / release a trailer (needs a Tow Hitch module; K also nudges parts in build mode, which can't clash)
     SwitchControl = Enum.KeyCode.LeftAlt, -- driving with a Control Hitch coupled: joint and weapon keys go to your vehicle / the towed one
     KeepRunning = Enum.KeyCode.Semicolon, -- driving: keep the vehicle running (thrust, stabilizer, locked throttle) after you leave it, on / off
@@ -144,6 +145,11 @@ Config.Build = {
     PlaceCooldown = 0.08,
     AxleDeadzone = 1.5, -- studs either side of the centre of mass that count as the "mid" axle
     DefaultDrivetrain = "AWD" -- "FWD" | "RWD" | "AWD"
+}
+
+-- The Loader module (see server/Loader)
+Config.Loader = {
+    Cooldown = 1 -- seconds between load / release presses
 }
 
 -- Mirroring while building (see Mirror). Planes run through the core's centre.

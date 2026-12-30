@@ -21,6 +21,7 @@ local Zones = require(Shared.Zones)
 local Assembly = require(script.Parent.Assembly)
 local BlockEditor = require(script.Parent.BlockEditor)
 local Builds = require(script.Parent.Builds)
+local Loader = require(script.Parent.Loader)
 local Sounds = require(script.Parent.Sounds)
 local Structure = require(script.Parent.Structure)
 local Hinges = require(script.Parent.Hinges)
@@ -655,6 +656,13 @@ local function onSetProperty(player: Player, list: any, name: any, value: any, m
 	local vehicle = buildingVehicle(player)
 	if not vehicle or editThrottled(player) then
 		return
+	end
+	if name == "Payload" then
+		local allowed, reason = Loader.check(player, value)
+		if not allowed then
+			notify(player, reason or "Can't load that")
+			return
+		end
 	end
 	local failed
 	for _, target in settingsTargets(player, vehicle, list) do

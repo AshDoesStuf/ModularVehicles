@@ -40,6 +40,7 @@ type Garage = { list: { Model }, active: Model?, nextId: number }
 
 local garages: { [Player]: Garage } = {}
 local changedCallbacks: { (Player) -> () } = {}
+local buildingCallbacks: { (Model, boolean) -> () } = {}
 local lastReset: { [Player]: number } = {}
 local RESET_COOLDOWN = 3 -- seconds; must stay longer than the damage mute in reset
 
@@ -52,6 +53,14 @@ local function notifyChanged(player: Player)
 	for _, callback in changedCallbacks do
 		task.spawn(callback, player)
 	end
+end
+
+VehicleService.refresh = notifyChanged
+
+-- Called just before a vehicle's build mode is set (the Building attribute still has the old value).
+-- Callbacks must not yield.
+function VehicleService.onBuilding(callback: (Model, boolean) -> ())
+	table.insert(buildingCallbacks, callback)
 end
 
 local function rootOf(player: Player): BasePart?
@@ -433,8 +442,51 @@ function VehicleService.spawn(
 	return vehicle, nil, skipped
 end
 
+-- A vehicle for a Loader (see Loader): built from a blueprint with its core at `cframe`, without becoming
+-- the active one and without the build zone rules. It is returned still in build mode. Doesn't yield.
+function VehicleService.spawnCargo(player: Player, blueprint: any, cframe: CFrame): (Model?, string?)
+	local garage = garageOf(player)
+	tidy(garage)
+	if #garage.list >= Config.Vehicles.MaxPerPlayer then
+		return nil, `You can only have {Config.Vehicles.MaxPerPlayer} vehicles: delete one in the Garage`
+	end
+	local def = Catalog.bodyDef(blueprint.body)
+	if not def then
+		return nil, "That blueprint can't be rebuilt"
+	end
+
+	local size = def.Size
+	if type(blueprint.bodySize) == "table" then
+		local x, y, z = table.unpack(blueprint.bodySize)
+		if type(x) == "number" and type(y) == "number" and type(z) == "number" then
+			local low, high = Config.Build.MinBlockSize, Config.Build.MaxBlockSize
+			size = Vector3.new(math.clamp(x, low, high), math.clamp(y, low, high), math.clamp(z, low, high))
+		end
+	end
+	local id = garage.nextId
+	garage.nextId += 1
+	local name = `{player.Name} {def.Name} {id}`
+	local vehicle = if def.Virtual then BodyFactory.createVirtual(player, cframe, size, name) else BodyFactory.create(player, blueprint.body, cframe, {
+		seat = blueprint.seat ~= false,
+		name = name,
+		size = size,
+		material = blueprint.material,
+		paint = blueprint.paint,
+	})
+	if table.find(Catalog.DrivetrainModes, blueprint.drivetrain) then
+		vehicle:SetAttribute("Drivetrain", blueprint.drivetrain)
+	end
+	register(player, vehicle, id)
+	Blueprint.restore(vehicle, blueprint)
+	notifyChanged(player)
+	return vehicle
+end
+
 -- `loose` lets go of a build that isn't a vehicle too (a trailer being towed)
 function VehicleService.setBuilding(vehicle: Model, building: boolean, loose: boolean?)
+	for _, callback in buildingCallbacks do
+		callback(vehicle, building)
+	end
 	local body = vehicle.PrimaryPart :: BasePart
 	vehicle:SetAttribute("Building", building)
 	if building then
@@ -465,6 +517,9 @@ function VehicleService.enter(player: Player): (boolean, string?)
 	local root = rootOf(player)
 	if not vehicle or not root then
 		return false, "Spawn a vehicle first"
+	end
+	if vehicle:GetAttribute("Held") then
+		return false, "Release it from the Loader first"
 	end
 	local seat = vehicle:FindFirstChild("DriverSeat") :: BasePart?
 	if not seat then
@@ -506,6 +561,9 @@ function VehicleService.startRemote(player: Player, vehicle: Model): (boolean, s
 	local root = rootOf(player)
 	if not humanoid or humanoid.Health <= 0 or not root then
 		return false, "You have no character"
+	end
+	if vehicle:GetAttribute("Held") then
+		return false, "Release it from the Loader first"
 	end
 	if humanoid.SeatPart then
 		return false, "Get out of your seat first"
@@ -558,7 +616,7 @@ end
 -- Puts the vehicle upright where it is (for when it flips or gets stuck).
 function VehicleService.reset(player: Player)
 	local vehicle = VehicleService.get(player)
-	if not vehicle or vehicle:GetAttribute("Building") then
+	if not vehicle or vehicle:GetAttribute("Building") or vehicle:GetAttribute("Held") then
 		return -- build mode has its own move tools, which respect the zone
 	end
 	local now = os.clock()

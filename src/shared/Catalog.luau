@@ -804,7 +804,7 @@ local modules = {
 		Material = Enum.Material.Metal,
 		Attributes = { Ball = true },
 	},
-	-- A Ball Hitch that also gives the driver the towed vehicle's joints and weapons (Config.Keys.SwitchControl)
+	-- A Ball Hitch that also gives the driver the towed vehicle's joints, weapons and Loader (Config.Keys.SwitchControl)
 	control_hitch = {
 		Module = "hitch",
 		Name = "Control Hitch",
@@ -813,6 +813,27 @@ local modules = {
 		Color = Color3.fromRGB(200, 140, 70),
 		Material = Enum.Material.Metal,
 		Attributes = { Ball = true, Control = true },
+	},
+	-- Brings one saved blueprint out onto itself and holds it until released (see server/Loader)
+	loader = {
+		Module = "loader",
+		Name = "Loader",
+		Size = Vector3.new(3, 0.6, 3),
+		Axis = "Y",
+		Color = Color3.fromRGB(230, 130, 40),
+		Material = Enum.Material.DiamondPlate,
+		-- the blueprint is the Payload attribute, picked in Properties. Turn (degrees) spins it on the Loader.
+		Attributes = { Turn = 0 },
+	},
+	-- A vehicle needs one of these to be loadable; the face pointing away from its mount meets the Loader
+	load_point = {
+		Module = "loadpoint",
+		Name = "Load Point",
+		Size = Vector3.new(1.4, 0.4, 1.4),
+		Axis = "Y",
+		Color = Color3.fromRGB(230, 130, 40),
+		Material = Enum.Material.Metal,
+		Attributes = { Weightless = true },
 	},
 	servo = {
 		Module = "servo",
@@ -983,7 +1004,7 @@ local moduleOrder = {
 	"spoiler", "turbo", "handbrake",
 	"spring_soft", "spring_sport", "strut", "servo", "stabilizer", "tilt_limiter",
 	"hinge", "motor", "pivot", "piston", "screw_piston", "slider", "ram", "ram_mount",
-	"driver_seat", "passenger_seat", "rc_receiver", "camera", "hitch", "ball_hitch", "control_hitch", "track", "hoverpad",
+	"loader", "load_point", "driver_seat", "passenger_seat", "rc_receiver", "camera", "hitch", "ball_hitch", "control_hitch", "track", "hoverpad",
 	"bolt", "booster", "warhead", "respawner", "turntable", "cannon",
 	"door", "sliding_door",
 	"headlight", "tail_light", "underglow", "beacon", "radio",
@@ -1001,7 +1022,7 @@ Catalog.Categories = {
 	{ name = "Power", ids = { "engine", "transmission", "turbo", "thruster", "hoverpad" } },
 	{ name = "Flight", ids = { "wing", "propeller", "jet", "spoiler", "stabilizer", "tilt_limiter" } },
 	{ name = "Water", ids = { "boat_motor", "rudder", "float" } },
-	{ name = "Joints", ids = { "hinge", "motor", "pivot", "piston", "screw_piston", "slider", "turntable", "door", "sliding_door", "ram", "ram_mount", "hitch", "ball_hitch", "control_hitch" } },
+	{ name = "Joints", ids = { "hinge", "motor", "pivot", "piston", "screw_piston", "slider", "turntable", "door", "sliding_door", "ram", "ram_mount", "hitch", "ball_hitch", "control_hitch", "loader", "load_point" } },
 	{ name = "Electronics", ids = { "computer", "altimeter", "speed_sensor", "gyro_sensor", "gps", "range_finder", "radar", "camera", "rc_receiver" } },
 	{ name = "Weapons", ids = { "cannon", "bolt", "booster", "warhead" } },
 	{ name = "Accessories", ids = { "headlight", "tail_light", "underglow", "beacon", "radio" } },

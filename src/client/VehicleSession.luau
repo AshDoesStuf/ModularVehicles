@@ -72,8 +72,22 @@ function VehicleSession:setCharacter(character: Model?)
 		return
 	end
 	self.character = character
-	self.rayParams.FilterDescendantsInstances = { self.vehicle, character }
-	self.groundParams.FilterDescendantsInstances = { self.vehicle, character }
+	self:_updateRayFilter()
+end
+
+-- Rays ignore the vehicle, its driver and whatever its Loader is holding (or a vehicle slung underneath
+-- would be taken for ground, and the wheels would push against their own cargo)
+function VehicleSession:_updateRayFilter()
+	local ignore: { Instance } = { self.vehicle }
+	if self.character then
+		table.insert(ignore, self.character)
+	end
+	local marker = self.vehicle:FindFirstChild("HeldCargo")
+	if marker and marker:IsA("ObjectValue") and marker.Value then
+		table.insert(ignore, marker.Value)
+	end
+	self.rayParams.FilterDescendantsInstances = ignore
+	self.groundParams.FilterDescendantsInstances = ignore
 end
 
 function VehicleSession:_releaseParts()
@@ -97,6 +111,7 @@ function VehicleSession:_rescan()
 	self.scan = VehicleScan.scan(self.vehicle)
 	self.ctx.scan = self.scan
 	self.ctx.state = {}
+	self:_updateRayFilter() -- loading and releasing add and remove the HeldCargo value, which lands here
 	for _, part in self.scan.modules.motor do
 		self.ctx.state[part] = { speed = speeds[part] }
 	end

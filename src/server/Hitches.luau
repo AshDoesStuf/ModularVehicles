@@ -223,6 +223,9 @@ local function onToggle(player: Player, vehicleArg: any)
 		notify(player, "Hitch released")
 		return
 	end
+	if vehicle:GetAttribute("Held") then
+		return
+	end
 	if vehicle:GetAttribute("Building") then
 		notify(player, "Leave build mode before coupling")
 		return
@@ -230,7 +233,7 @@ local function onToggle(player: Player, vehicleArg: any)
 
 	local others = {}
 	for _, other in garage do
-		if other ~= vehicle then
+		if other ~= vehicle and not other:GetAttribute("Held") then
 			table.insert(others, other)
 		end
 	end

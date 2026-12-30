@@ -194,7 +194,12 @@ local function updateWheel(vehicle: Model, body: BasePart, wheel: BasePart, esti
 	entry.spin = (entry.spin + spinRate * dt) % (2 * math.pi)
 
 	-- droop: where is the ground relative to where the wheel rests?
-	rayParams.FilterDescendantsInstances = { vehicle, Players.LocalPlayer.Character }
+	local held = vehicle:FindFirstChild("HeldCargo") -- not ground, see Loader
+	local ignore: { Instance } = { vehicle, Players.LocalPlayer.Character :: Instance }
+	if held and held:IsA("ObjectValue") and held.Value then
+		table.insert(ignore, held.Value)
+	end
+	rayParams.FilterDescendantsInstances = ignore
 	local hit = workspace:Raycast(wheel.Position, -up * (radius + reach + 2.5), rayParams)
 	local droopTarget = reach * NO_GROUND_DROOP
 	if hit then

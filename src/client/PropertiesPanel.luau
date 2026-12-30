@@ -2,7 +2,8 @@
 	PropertiesPanel
 	The panel on the right of the Properties tab: what is selected and one row per setting (see
 	shared/Properties). A number row is a text box with - / + beside it; an on / off row is one button; a
-	key row is a button that takes the next key pressed. The rows scroll when there are many. Pure
+	key row is a button that takes the next key pressed; a blueprint row is a button that steps through the
+	saved blueprints a Loader can take. The rows scroll when there are many. Pure
 	view: Inspector owns the selection and sends the changes, and the values shown are read straight from
 	the part's attributes every frame, so they follow whatever the server has.
 
@@ -26,6 +27,7 @@ local Properties = require(Shared.Properties)
 
 local Keybinds = require(script.Parent.Keybinds)
 local KeybindsSection = require(script.Parent.KeybindsSection)
+local LoaderPreview = require(script.Parent.LoaderPreview)
 local ProgramEditor = require(script.Parent.ProgramEditor)
 
 local PropertiesPanel = {}
@@ -49,6 +51,7 @@ type Row = {
 	box: TextBox?, -- number rows
 	toggle: TextButton?, -- on / off rows
 	key: TextButton?, -- key rows
+	pick: TextButton?, -- blueprint rows
 	holdUntil: number, -- os.clock() until which the box is left alone
 }
 
@@ -219,6 +222,17 @@ local function keyText(value: any): string
 	return if found and text:match("%S") then text:upper() else value
 end
 
+-- The blueprint after `current` among those with a dock: none, then each in turn
+local function nextBlueprint(current: any): string
+	local names = { "" }
+	for _, blueprint in LoaderPreview.blueprints do
+		if blueprint.dock then
+			table.insert(names, blueprint.name)
+		end
+	end
+	return names[(table.find(names, current) or 1) % #names + 1]
+end
+
 local function addRow(parts: { BasePart }, spec: Properties.Spec, order: number)
 	local holder = Instance.new("Frame")
 	holder.LayoutOrder = order
@@ -261,6 +275,16 @@ local function addRow(parts: { BasePart }, spec: Properties.Spec, order: number)
 			end
 		end)
 		row.key = key
+	elseif spec.type == "blueprint" then
+		local pick = button(holder, "")
+		pick.AnchorPoint = Vector2.new(1, 0)
+		pick.Position = UDim2.fromScale(1, 0)
+		pick.Size = UDim2.new(0.5, -4, 1, 0)
+		pick.TextTruncate = Enum.TextTruncate.AtEnd
+		pick.Activated:Connect(function()
+			handlers.onSet(parts, spec.name, nextBlueprint(Properties.valueOf(parts[1], spec)))
+		end)
+		row.pick = pick
 	else
 		local minus = button(holder, "-")
 		minus.Position = UDim2.new(0.5, 0, 0, 0)
@@ -376,7 +400,13 @@ local function refresh()
 				mixed = true
 			end
 		end
-		if row.key then
+		if row.pick then
+			row.pick.Text = if mixed
+				then "MIXED"
+				elseif value ~= "" then value
+				elseif nextBlueprint("") == "" then "None loadable"
+				else "None"
+		elseif row.key then
 			local listening = waiting == row
 			row.key.Text = if listening then "press a key..." elseif mixed then "MIXED" else keyText(value)
 			row.key.BackgroundColor3 = if listening then SELECTED else NORMAL
