@@ -163,6 +163,9 @@ The **Material** button above the Blocks list picks what the next blocks and slo
 | Loader | Brings out one saved blueprint onto its top face while you drive, and holds it until released. Pick which in Properties (build mode only). **Turn it** spins the loaded vehicle. One per vehicle. See *Loading vehicles*. |
 | Load Point | A blueprint needs one to be loadable. The face pointing away from its mount meets the Loader: put it on the belly to carry a vehicle on a deck, on the roof to hang it under a wing. Weightless. |
 | Hydraulic Ram / Ram Mount | A real linkage: the ram pushes and pulls on the mount with the same **Link** number. Build a bed on a **Pivot**, put a mount under it and a ram on the frame below, then drive the ram with its group keys. |
+| Ram (2-click) | The same ram and mount, placed together: click the base, then the part to push. No Link numbers to match; removing one end removes both. |
+| Rope | Click two points. A rope ties them outside build mode and only pulls when tight (**Slack** in Properties), so it does something between parts that move apart, such as an arm on a joint and the frame. |
+| Brace | Click two points to stretch a rigid beam between them at any angle (up to 32 studs). Both ends must be on the same side of a joint. |
 | Stabilizer              | A weightless gyro for any vehicle: pulls it level (toward the horizon in the air, toward the ground under the wheels when driving, so it doesn't fight slopes) and damps its spin. Keys you hold take their axis back: Z / X for pitch, A / D for roll in the air, Q / E or steering for yaw. Eases off to half strength with every wheel down. `Strength` and `Damping` are editable in the Properties tab. Several add up, up to `Config.Stabilizer`. |
 
 ## Sensors and computers

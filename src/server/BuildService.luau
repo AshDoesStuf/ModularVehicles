@@ -13,6 +13,7 @@ local Catalog = require(Shared.Catalog)
 local Placement = require(Shared.Placement)
 local Drivetrain = require(Shared.Drivetrain)
 local Grid = require(Shared.Grid)
+local Links = require(Shared.Links)
 local Materials = require(Shared.Materials)
 local Mirror = require(Shared.Mirror)
 local Remotes = require(Shared.Remotes)
@@ -21,6 +22,7 @@ local Zones = require(Shared.Zones)
 local Assembly = require(script.Parent.Assembly)
 local BlockEditor = require(script.Parent.BlockEditor)
 local Builds = require(script.Parent.Builds)
+local LinkPlacer = require(script.Parent.LinkPlacer)
 local Loader = require(script.Parent.Loader)
 local Sounds = require(script.Parent.Sounds)
 local Structure = require(script.Parent.Structure)
@@ -138,7 +140,7 @@ end
 
 -- Free building: a part clicked onto the ground starts a new build
 local function onStartBuild(player: Player, itemId: any, position: any, turns: any, snapArg: any, materialArg: any, paintArg: any)
-	if typeof(itemId) ~= "string" or not Catalog.Items[itemId] or not isFiniteVector(position) or throttled(player) then
+	if typeof(itemId) ~= "string" or not Catalog.Items[itemId] or Links.spec(itemId) or not isFiniteVector(position) or throttled(player) then
 		return
 	end
 	if typeof(turns) ~= "number" or turns ~= turns or math.abs(turns) >= 1000 then
@@ -188,7 +190,7 @@ local function onPlace(
 )
 	local materialId = Materials.sanitize(materialArg)
 	local paint = Materials.sanitizePaint(paintArg)
-	if typeof(itemId) ~= "string" or not Catalog.Items[itemId] then
+	if typeof(itemId) ~= "string" or not Catalog.Items[itemId] or Links.spec(itemId) then
 		return
 	end
 	if not isFiniteVector(position) or not isFiniteVector(normal) or normal.Magnitude < 0.5 then
@@ -241,6 +243,46 @@ local function onPlace(
 	end
 end
 
+-- One of the two clicks of a two-click item, checked like a single placement
+local function readClick(vehicle: Model, value: any): Links.Click?
+	if typeof(value) ~= "table" or not isFiniteVector(value.position) or not isFiniteVector(value.normal) then
+		return nil
+	end
+	local part = ownPart(vehicle, value.part)
+	if not part or value.normal.Magnitude < 0.5 or not Placement.hitIsPlausible(part, value.position) then
+		return nil
+	end
+	return { part = part, position = value.position, normal = value.normal.Unit }
+end
+
+local function onPlaceLink(player: Player, itemId: any, firstArg: any, secondArg: any, snapArg: any)
+	if typeof(itemId) ~= "string" or not Links.spec(itemId) then
+		return
+	end
+	local vehicle = buildingVehicle(player)
+	if not vehicle or throttled(player) then
+		return
+	end
+	local first, second = readClick(vehicle, firstArg), readClick(vehicle, secondArg)
+	if not first or not second then
+		return
+	end
+	if not inReach(player, first.position) or not inReach(player, second.position) then
+		notify(player, "Too far away")
+		return
+	end
+	local ok, reason = LinkPlacer.place(vehicle, itemId, first, second, Grid.sanitize(snapArg))
+	if not ok then
+		notify(player, reason or "Can't place that here")
+		return
+	end
+	Sounds.play("Place", second.position)
+	local refused = Builds.join(player, vehicle)
+	if refused then
+		notify(player, refused)
+	end
+end
+
 -- Removes a set of parts and their mirror twins, then splits the build once. (One at a time, the
 -- first split could move the rest into another build before they were reached.)
 local function removeParts(player: Player, vehicle: Model, targets: { BasePart }, mirror: any)
@@ -251,6 +293,12 @@ local function removeParts(player: Player, vehicle: Model, targets: { BasePart }
 		if not chosen[part] then
 			chosen[part] = true
 			table.insert(list, part)
+			-- one end of a two-click ram or rope is no use alone: both go
+			local partner = Links.partner(vehicle, part)
+			if partner and not chosen[partner] then
+				chosen[partner] = true
+				table.insert(list, partner)
+			end
 		end
 	end
 	for _, target in targets do
@@ -759,6 +807,7 @@ end
 function BuildService.init()
 	Remotes.SpawnBody.OnServerEvent:Connect(onSpawnBody)
 	Remotes.Place.OnServerEvent:Connect(onPlace)
+	Remotes.PlaceLink.OnServerEvent:Connect(onPlaceLink)
 	Remotes.StartBuild.OnServerEvent:Connect(onStartBuild)
 	Remotes.Remove.OnServerEvent:Connect(onRemove)
 	Remotes.RemoveMany.OnServerEvent:Connect(onRemoveMany)

@@ -15,6 +15,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Vehicles")
 local Drivetrain = require(Shared.Drivetrain)
+local Links = require(Shared.Links)
 local Mirror = require(Shared.Mirror)
 local Properties = require(Shared.Properties)
 
@@ -31,6 +32,11 @@ local function twinsOf(vehicle: Model, part: BasePart, plane: string?): { BasePa
 		if twin.part:GetAttribute("ItemId") == part:GetAttribute("ItemId") then
 			table.insert(list, twin.part)
 		end
+	end
+	-- the two anchors of a rope share its settings
+	local partner = Links.partner(vehicle, part)
+	if partner and partner:GetAttribute("ItemId") == part:GetAttribute("ItemId") then
+		table.insert(list, partner)
 	end
 	return list
 end

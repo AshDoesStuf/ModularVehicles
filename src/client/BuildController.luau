@@ -14,6 +14,7 @@ local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Vehicles")
 local Catalog = require(Shared.Catalog)
 local Config = require(Shared.Config)
+local Links = require(Shared.Links)
 local Materials = require(Shared.Materials)
 local Mirror = require(Shared.Mirror)
 local Placement = require(Shared.Placement)
@@ -29,6 +30,8 @@ local Garage = require(script.Parent.Garage)
 local SettingsMenu = require(script.Parent.SettingsMenu)
 local Hints = require(script.Parent.Hints)
 local Inspector = require(script.Parent.Inspector)
+local LinkLines = require(script.Parent.LinkLines)
+local LinkTool = require(script.Parent.LinkTool)
 local LoaderPreview = require(script.Parent.LoaderPreview)
 local Markers = require(script.Parent.Markers)
 local PartInfo = require(script.Parent.PartInfo)
@@ -203,6 +206,11 @@ local function updateStartGhost()
 		setStatus("Click to switch to this build")
 		return
 	end
+	if tool.kind == "item" and Links.spec(tool.id) then
+		Ghost.hideFrom(1)
+		setStatus("This needs two points on a build: start one with a block first")
+		return
+	end
 	local result = if floor and tool.kind == "item" then resolveStart(floor.Position) else nil
 	if not result then
 		Ghost.hideFrom(1)
@@ -223,7 +231,7 @@ local function onClickOutside()
 	if other then
 		Remotes.SelectVehicle:FireServer(other:GetAttribute("VehicleId"))
 		startingFresh = false
-	elseif floor and tool.kind == "item" then
+	elseif floor and tool.kind == "item" and not Links.spec(tool.id) then
 		local result = resolveStart(floor.Position)
 		if result and result.valid then
 			Remotes.StartBuild:FireServer(tool.id, floor.Position, turns, GridState.snap(), material, paint)
@@ -312,6 +320,16 @@ local function updateGhosts(vehicle: Model, deltaTime: number)
 	end
 
 	local hit = aim(vehicle)
+	if tool.kind == "item" and Links.spec(tool.id) then
+		local snap = GridState.snap()
+		if hit then
+			GridOverlay.show(vehicle, hit.Instance, hit.Position, hit.Normal, snap)
+		else
+			GridOverlay.hide()
+		end
+		setStatus(LinkTool.update(vehicle, hit, tool.id, snap))
+		return
+	end
 	if tool.kind == "item" and not hit then
 		updateStartGhost()
 		return
@@ -506,6 +524,10 @@ local function onFrame(deltaTime: number)
 		PropertiesPanel.update(Inspector.selected())
 	end
 	LoaderPreview.update(if building then vehicle else nil)
+	LinkLines.update(if building then vehicle else nil)
+	if not building or tool.kind ~= "item" or not Links.spec(tool.id) then
+		LinkTool.clear()
+	end
 
 	if not (building or starting) then
 		PartInfo.close()
@@ -537,6 +559,9 @@ local function onRightClick()
 	end
 	if workspace.CurrentCamera.CFrame.LookVector:Dot(press.look) < 0.9999 then
 		return -- the camera was turned
+	end
+	if LinkTool.cancel() then
+		return -- it called off a two-click placement
 	end
 	local vehicle = myVehicle()
 	if not vehicle or vehicle:GetAttribute("Building") ~= true then
@@ -608,6 +633,17 @@ local function onClick()
 	end
 
 	local hit = aim(vehicle)
+	if tool.kind == "item" and Links.spec(tool.id) then
+		if hit then
+			LinkTool.click(vehicle, hit, tool.id, GridState.snap())
+		else
+			local _, other = aimOutside()
+			if other then
+				onClickOutside() -- clicked another build: switch to it
+			end
+		end
+		return
+	end
 	if not hit then
 		if tool.kind == "item" then
 			onClickOutside()

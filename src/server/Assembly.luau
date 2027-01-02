@@ -159,6 +159,30 @@ local function attach(vehicle: Model, itemId: string, cframe: CFrame, host: Base
 	return part
 end
 
+-- One end of a two-click pair (see shared/Links), where Placement.resolve put it
+function Assembly.paired(vehicle: Model, itemId: string, result: any, pair: number)
+	local part = attach(vehicle, itemId, result.cframe, result.host)
+	part:SetAttribute("Pair", pair)
+end
+
+-- A part stretched between two others (a brace). Welded to both, and to anything else it touches.
+function Assembly.span(vehicle: Model, itemId: string, cframe: CFrame, size: Vector3, first: BasePart, second: BasePart)
+	local part = ModuleFactory.create(itemId, false)
+	part.Size = size
+	part.CFrame = cframe
+	part:SetAttribute("Uid", takeUid(vehicle))
+	local group = groupOf(first)
+	part:SetAttribute("Group", group)
+	part.CollisionGroup = if group ~= 0 then Config.Collision.Arm else Config.Collision.Body
+	part.Parent = vehicle
+	Assembly.weldToTouching(vehicle, part)
+	for _, host in { first, second } do
+		weld(part, host)
+	end
+	CollectionService:AddTag(part, Config.Tags.Module)
+	ModuleSetup.setup(vehicle, part)
+end
+
 -- The part everything of a group is ultimately held by: the core for the main body, otherwise the
 -- head of the joint that makes that arm
 local function groupRoot(vehicle: Model, group: number): BasePart?
@@ -211,6 +235,9 @@ function Assembly.restore(
 		part.Size = if axis == "X" then Vector3.new(length, 2, 2)
 			elseif axis == "Y" then Vector3.new(2, length, 2)
 			else Vector3.new(2, 2, length)
+	elseif size and def.TwoPoint and def.TwoPoint.Span then
+		local spec = def.TwoPoint
+		part.Size = Vector3.new(spec.Thickness, spec.Thickness, math.clamp(size.Z, spec.MinLength, spec.MaxLength))
 	elseif size and kind == "block" then
 		part.Size = size
 	end

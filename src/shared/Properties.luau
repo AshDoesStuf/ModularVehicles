@@ -206,6 +206,7 @@ local BY_KIND: { [string]: { Spec } } = {
 		number("Speed", "Speed", 0.5, 10, 0.5, "studs/s"),
 	},
 	rammount = { integer("Link", "Link", 1, 8) },
+	ropeend = { number("Slack", "Rope slack", 0, 20, 0.5, "studs") },
 	loader = {
 		{ name = "Payload", label = "Vehicle to load", type = "blueprint", default = "" },
 		number("Turn", "Turn it", -180, 180, 90, "deg"),

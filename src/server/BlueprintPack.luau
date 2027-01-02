@@ -23,12 +23,13 @@ function Pack.pack(data: any): any
 		local cf = CFrame.new(table.unpack(p.cf))
 		local rx, ry, rz = cf:ToEulerAnglesXYZ()
 		local def = Catalog.Items[p.id]
-		local isBlock = def ~= nil and def.Module == "block" -- only blocks can be resized
+		-- only blocks and braces have a size of their own to keep
+		local sized = def ~= nil and (def.Module == "block" or (def.TwoPoint ~= nil and def.TwoPoint.Span == true))
 		table.insert(parts, {
 			indexOf[p.id], p.uid, p.group, p.head or 0,
 			round(cf.X, 1000), round(cf.Y, 1000), round(cf.Z, 1000),
 			round(rx, 100000), round(ry, 100000), round(rz, 100000),
-			if isBlock then { round(p.size[1], 1000), round(p.size[2], 1000), round(p.size[3], 1000) } else false,
+			if sized then { round(p.size[1], 1000), round(p.size[2], 1000), round(p.size[3], 1000) } else false,
 			if p.attrs and next(p.attrs) then p.attrs else false,
 		})
 	end

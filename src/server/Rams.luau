@@ -1,18 +1,19 @@
 --[[
 	Rams
-	Hydraulic rams: a RodConstraint (ball-jointed at both ends) from each Ram to the Ram Mount with the same
-	Link number. Put the ram on the frame and the mount on a part carried by a Pivot, and lengthening the rod
+	Hydraulic rams: a RodConstraint (ball-jointed at both ends) from each Ram to its Ram Mount: the one
+	placed with it by two clicks, else one with the same Link number. Put the ram on the frame and the mount on a part carried by a Pivot, and lengthening the rod
 	swings that part, like a dump truck bed. The rods only exist outside build mode, made while every joint is
 	at rest. The driver's client changes their length (client/Behaviors/Ram).
 ]]
 
-local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Vehicles")
-local Config = require(Shared.Config)
+local Links = require(Shared.Links)
 local Remotes = require(Shared.Remotes)
+
+local VehicleWatch = require(script.Parent.VehicleWatch)
 
 local Rams = {}
 
@@ -26,7 +27,7 @@ local function partsOf(vehicle: Instance, kind: string): { BasePart }
 	return list
 end
 
-local function clear(vehicle: Instance)
+local function clear(vehicle: Model)
 	for _, ram in partsOf(vehicle, "ram") do
 		for _, name in { "Ram", "RamStart" } do
 			local old = ram:FindFirstChild(name)
@@ -44,24 +45,29 @@ local function clear(vehicle: Instance)
 end
 
 local function build(vehicle: Model)
-	if vehicle:GetAttribute("Building") then
-		return
-	end
 	clear(vehicle)
 	local owner = Players:GetPlayerByUserId(vehicle:GetAttribute("OwnerId") or 0)
 	local mounts = partsOf(vehicle, "rammount")
+	-- rams placed with two clicks have their own mount; the rest share mounts by Link number
+	local paired = {}
+	for _, pair in Links.pairs(vehicle, "ram", "rammount") do
+		paired[pair[1]] = pair[2]
+	end
 	for _, ram in partsOf(vehicle, "ram") do
 		local link = ram:GetAttribute("Link") or 1
-		local mount
-		for _, candidate in mounts do
-			if (candidate:GetAttribute("Link") or 1) == link then
-				mount = candidate
-				break
+		local mount = paired[ram]
+		if not ram:GetAttribute("Pair") then
+			for _, candidate in mounts do
+				if not candidate:GetAttribute("Pair") and (candidate:GetAttribute("Link") or 1) == link then
+					mount = candidate
+					break
+				end
 			end
 		end
 		if not mount then
 			if owner then
-				Remotes.Notify:FireClient(owner, `A Ram on link {link} has no Ram Mount`)
+				local what = if ram:GetAttribute("Pair") then "lost its mount" else `on link {link} has no Ram Mount`
+				Remotes.Notify:FireClient(owner, `A Ram {what}`)
 			end
 			continue
 		end
@@ -96,23 +102,7 @@ local function build(vehicle: Model)
 end
 
 function Rams.init()
-	local function watch(vehicle: Instance)
-		if not vehicle:IsA("Model") then
-			return
-		end
-		vehicle:GetAttributeChangedSignal("Building"):Connect(function()
-			if vehicle:GetAttribute("Building") then
-				clear(vehicle)
-			else
-				task.defer(build, vehicle) -- after the joints have been let go
-			end
-		end)
-		task.defer(build, vehicle)
-	end
-	for _, vehicle in CollectionService:GetTagged(Config.Tags.Vehicle) do
-		watch(vehicle)
-	end
-	CollectionService:GetInstanceAddedSignal(Config.Tags.Vehicle):Connect(watch)
+	VehicleWatch.run(build, clear)
 end
 
 return Rams
