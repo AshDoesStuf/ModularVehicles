@@ -121,6 +121,7 @@ Set these to drive. Values outside the limits are trimmed.
 
 | Name | What it does |
 | --- | --- |
+| `joint(1)` | Where the joint in group 1 is: degrees for a Hinge or Motor, studs for a Piston. With several in the group, the one placed first answers. No sensor needed. |
 | `group(1, 1)` | Move joint group 1. The second number is -1 to 1, like holding its keys. |
 | `thruster(1, true)` | Fire the thrusters on key slot 1. |
 | `fire(1)` | Fire cannons on key 1. Only while you drive from the seat or by remote, with nobody in a gunner seat. |

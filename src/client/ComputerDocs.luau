@@ -87,6 +87,7 @@ return {
 			{ "term", "lights", "true or false. Headlights, tail lights, underglow and beacons." },
 			{ "term", "beacon", "true or false. Flashes the Beacon on its own." },
 			{ "head", "Parts" },
+			{ "term", "joint(1)", "Where the joint in group 1 is: degrees for a Hinge or Motor, studs for a Piston. With several in the group, the one placed first answers. No sensor needed." },
 			{ "term", "group(1, 1)", "Move joint group 1. The second number is -1 to 1, like holding its keys." },
 			{ "term", "thruster(1, true)", "Fire the thrusters on key slot 1." },
 			{ "term", "fire(1)", "Fire cannons on key 1. Only while you drive from the seat or by remote, with nobody in a gunner seat." },

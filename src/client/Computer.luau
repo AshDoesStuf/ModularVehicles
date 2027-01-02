@@ -207,6 +207,29 @@ local function rangeFinder(ctx, port: number): number
 	return nearest
 end
 
+-- Where the joint in a group is: degrees for a hinge or motor, studs for a piston. With several in the
+-- group, the one placed first answers.
+local function jointPosition(ctx, group: number): number
+	local first, constraint = nil, nil
+	for _, kind in { "hinge", "motor", "piston" } do
+		for _, part in ctx.scan.modules[kind] do
+			if (part:GetAttribute("Channel") or 1) == group and (not first or byUid(part, first)) then
+				local found = part:FindFirstChild("Joint")
+				if found then
+					first, constraint = part, found
+				end
+			end
+		end
+	end
+	if not constraint then
+		error(`joint({group}) needs a Hinge, Motor or Piston in group {group}`, 0)
+	end
+	if constraint:IsA("HingeConstraint") then
+		return constraint.CurrentAngle
+	end
+	return constraint.CurrentPosition
+end
+
 -- Readings don't change within a frame, so each is worked out once (raycasts and radar cost something)
 local function cached(cache: { [string]: number }, key: string, work: () -> number): number
 	local value = cache[key]
@@ -247,6 +270,12 @@ local function run(unit, ctx, player: { [string]: number }, cache: { [string]: n
 			local port = if args.n == 0 then 1 else slot(args[1], Config.Computer.Ports, "range")
 			return cached(cache, "range" .. port, function()
 				return rangeFinder(ctx, port)
+			end)
+		end,
+		joint = function(args)
+			local group = slot(args[1], Config.Channels.Count, "group")
+			return cached(cache, "joint" .. group, function()
+				return jointPosition(ctx, group)
 			end)
 		end,
 		group = function(args)

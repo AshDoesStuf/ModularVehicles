@@ -60,6 +60,7 @@ Program.HOST_FUNCTIONS = {
 	print = { 0, MAX_ARGS },
 	show = { 2, 2 },
 	range = { 0, 1 },
+	joint = { 1, 1 },
 	group = { 2, 2 },
 	thruster = { 2, 2 },
 	fire = { 1, 1 },
