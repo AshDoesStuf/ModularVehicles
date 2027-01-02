@@ -166,6 +166,11 @@ local function hints(current: Seat, vehicle: Model, systems: Crew.Systems)
 	end
 	if current:GetAttribute(Crew.WEAPONS) == true then
 		local cannons = slotsOf("cannon", "FireKey")
+		for _, kind in { "saw", "flamethrower" } do
+			for slot in slotsOf(kind, "FireKey") do
+				cannons[slot] = true
+			end
+		end
 		for slot in keys.Fire do
 			if cannons[slot] then
 				add(fireKey(current, slot), `Fire {slot}`)

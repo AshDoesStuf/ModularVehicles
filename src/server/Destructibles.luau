@@ -1,9 +1,10 @@
 --[[
 	Destructibles
-	Any Model or Part tagged `Destructible` in Studio shatters when a vehicle rams it or a cannon /
-	warhead blast wears its Health down, and comes back later.
+	Any Model or Part tagged `Destructible` in Studio can be smashed by ramming it or by cannon /
+	warhead blasts. In a Model every part breaks on its own, so a hit only takes out what it reaches.
+	A broken part is only hidden (its welds switched off), and comes back later.
 
-	Optional attributes on the tagged object:
+	Optional attributes, on a part or on any model above it (the nearest one wins):
 	  Health       blast damage it takes before breaking
 	  RamSpeed     studs/s a vehicle has to be doing to smash it
 	  RespawnTime  seconds until it comes back; 0 or less = never
@@ -26,8 +27,10 @@ local Destructibles = {}
 local cfg = Config.Destructibles
 local tag = Config.Tags.Destructible
 
-type State = { template: Instance, health: number }
-local states: { [Instance]: State } = {}
+type State = { root: Instance, health: number, cframe: CFrame }
+local states: { [BasePart]: State } = {} -- one per breakable part; taken out while it is broken
+local broken: { [BasePart]: boolean } = {}
+local lastSound = 0
 local pieceCount = 0
 local random = Random.new()
 
@@ -35,9 +38,22 @@ local folder = Instance.new("Folder")
 folder.Name = "DestructiblePieces"
 folder.Parent = workspace
 
-local function setting(object: Instance, name: string): number
-	local value = object:GetAttribute(name)
-	return if typeof(value) == "number" then value else (cfg :: any)[name]
+local function log(...)
+	if cfg.Debug then
+		print("[Destructibles]", ...)
+	end
+end
+
+local function setting(part: BasePart, name: string): number
+	local object: Instance? = part
+	while object and object ~= workspace do
+		local value = object:GetAttribute(name)
+		if typeof(value) == "number" then
+			return value
+		end
+		object = object.Parent
+	end
+	return (cfg :: any)[name]
 end
 
 local function partsOf(object: Instance): { BasePart }
@@ -93,53 +109,92 @@ local function shatter(part: BasePart, push: Vector3, budget: number)
 	end
 end
 
--- Is a vehicle sitting where the object would reappear?
-local function blocked(parts: { BasePart }): boolean
-	for _, part in parts do
-		for _, other in workspace:GetPartBoundsInBox(part.CFrame, part.Size) do
-			local model = other:FindFirstAncestorOfClass("Model")
-			if model and CollectionService:HasTag(model, Config.Tags.Vehicle) then
-				return true
-			end
+-- Is a vehicle sitting where the part would reappear?
+local function blocked(part: BasePart, cframe: CFrame): boolean
+	for _, other in workspace:GetPartBoundsInBox(cframe, part.Size) do
+		local model = other:FindFirstAncestorOfClass("Model")
+		if model and CollectionService:HasTag(model, Config.Tags.Vehicle) then
+			return true
 		end
 	end
 	return false
 end
 
-local function respawn(template: Instance, parent: Instance)
-	if not parent:IsDescendantOf(game) then
-		return
+-- Makes a part vanish without removing it. Returns what puts it back.
+local function hide(part: BasePart): () -> ()
+	local undo: { () -> () } = {}
+	local function set(object: any, property: string, value: any)
+		local old = object[property]
+		object[property] = value
+		table.insert(undo, function()
+			object[property] = old
+		end)
 	end
-	if blocked(partsOf(template)) then
-		task.delay(cfg.RetryDelay, respawn, template, parent)
-		return
-	end
-	template.Parent = parent -- still tagged, so it is picked up again
-end
-
-function Destructibles.smash(object: Instance, push: Vector3)
-	local state = states[object]
-	local parent = object.Parent
-	if not state or not parent or not object:IsDescendantOf(workspace) then
-		return
-	end
-	states[object] = nil
-	local delay = setting(object, "RespawnTime")
-	local parts = partsOf(object)
-	local budget = math.max(1, math.floor(cfg.PiecesPerObject / math.max(#parts, 1)))
-	local position = nil
-	for _, part in parts do
-		if part.Transparency < 1 then
-			position = position or part.Position
-			shatter(part, push, budget)
+	-- welds first, so anchoring this part doesn't freeze everything joined to it
+	for _, joint in part:GetJoints() do
+		if joint:IsA("WeldConstraint") or joint:IsA("JointInstance") then
+			set(joint, "Enabled", false)
 		end
 	end
-	object:Destroy()
-	if position then
-		Sounds.play("Crash", position, 0.7)
+	set(part, "Anchored", true)
+	set(part, "CanCollide", false)
+	set(part, "CanQuery", false)
+	set(part, "CanTouch", false)
+	set(part, "Transparency", 1)
+	for _, child in part:GetDescendants() do
+		if child:IsA("Decal") then -- textures too
+			set(child, "Transparency", 1)
+		elseif
+			child:IsA("LayerCollector")
+			or child:IsA("Light")
+			or child:IsA("ParticleEmitter")
+			or child:IsA("Fire")
+			or child:IsA("Smoke")
+			or child:IsA("ProximityPrompt")
+		then
+			set(child, "Enabled", false)
+		end
 	end
+	return function()
+		-- backwards, so the welds come on again after the part is back in place
+		for index = #undo, 1, -1 do
+			undo[index]()
+		end
+	end
+end
+
+local add: (part: BasePart, root: Instance) -> ()
+
+local function respawn(part: BasePart, state: State, restore: () -> ())
+	if not broken[part] or not part.Parent then
+		return
+	end
+	if blocked(part, state.cframe) then
+		task.delay(cfg.RetryDelay, respawn, part, state, restore)
+		return
+	end
+	part.CFrame = state.cframe
+	restore()
+	broken[part] = nil
+	add(part, state.root)
+end
+
+function Destructibles.smash(part: BasePart, push: Vector3)
+	local state = states[part]
+	if not state or not part:IsDescendantOf(workspace) then
+		return
+	end
+	states[part] = nil
+	broken[part] = true
+	local delay = setting(part, "RespawnTime")
+	shatter(part, push, cfg.PiecesPerPart)
+	if os.clock() - lastSound > 0.15 then -- one crash, however many parts go at once
+		lastSound = os.clock()
+		Sounds.play("Crash", part.Position, 0.7)
+	end
+	local restore = hide(part)
 	if delay > 0 then
-		task.delay(delay, respawn, state.template, parent)
+		task.delay(delay, respawn, part, state, restore)
 	end
 end
 
@@ -157,27 +212,26 @@ end
 
 -- A cannon shell or warhead going off
 function Destructibles.blast(position: Vector3, radius: number, damage: number)
-	local broken = {}
-	for object, state in states do
-		if not object:IsDescendantOf(workspace) then
+	local destroyed = {}
+	local touched = workspace:GetPartBoundsInRadius(position, radius)
+	local breakable, toughest = 0, 0
+	for _, part in touched do
+		local state = states[part]
+		if not state then
 			continue
 		end
-		local nearest = math.huge
-		for _, part in partsOf(object) do
-			nearest = math.min(nearest, distanceTo(part, position))
-		end
-		if nearest > radius then
-			continue
-		end
+		local nearest = math.min(distanceTo(part, position), radius)
 		state.health -= damage * (1 - nearest / radius / 2)
+		breakable += 1
+		toughest = math.max(toughest, state.health)
 		if state.health <= 0 then
-			table.insert(broken, object)
+			table.insert(destroyed, part)
 		end
 	end
-	for _, object in broken do
-		local part = partsOf(object)[1]
-		local away = if part then part.Position - position else Vector3.yAxis
-		Destructibles.smash(object, (away + Vector3.yAxis).Unit * cfg.BlastPush)
+	log(`blast reached {#touched} parts, {breakable} breakable, {#destroyed} broke, most health left {math.round(toughest)}`)
+	for _, part in destroyed do
+		local away = part.Position - position
+		Destructibles.smash(part, (away + Vector3.yAxis).Unit * cfg.BlastPush)
 	end
 end
 
@@ -200,19 +254,6 @@ local function ram(vehicle: Model)
 		end
 	end
 
-	local targets = {}
-	for object in states do
-		if speed >= setting(object, "RamSpeed") and object:IsDescendantOf(workspace) then
-			table.insert(targets, object)
-		end
-	end
-	if #targets == 0 then
-		return
-	end
-	local params = OverlapParams.new()
-	params.FilterType = Enum.RaycastFilterType.Include
-	params.FilterDescendantsInstances = targets
-
 	local owner = Players:GetPlayerByUserId(vehicle:GetAttribute("OwnerId") or 0)
 	local ahead = cfg.LookAhead + (if owner then owner:GetNetworkPing() * 2 else 0)
 	local move = velocity * math.min(ahead, cfg.MaxLookAhead)
@@ -220,23 +261,44 @@ local function ram(vehicle: Model)
 	local steps = math.clamp(math.ceil(move.Magnitude / math.max(math.min(size.X, size.Z), 2)), 1, 8)
 
 	for step = 0, steps do
-		for _, part in workspace:GetPartBoundsInBox(box + move * (step / steps), size, params) do
-			local object: Instance? = part
-			while object and not states[object] do
-				object = object.Parent
-			end
-			if object then
-				Destructibles.smash(object, velocity * cfg.RamCarry + Vector3.yAxis * cfg.Scatter)
+		for _, part in workspace:GetPartBoundsInBox(box + move * (step / steps), size) do
+			if states[part] and speed >= setting(part, "RamSpeed") then
+				Destructibles.smash(part, velocity * cfg.RamCarry + Vector3.yAxis * cfg.Scatter)
 			end
 		end
 	end
 end
 
-local function register(object: Instance)
-	if object:IsDescendantOf(folder) then
+function add(part: BasePart, root: Instance)
+	if states[part] or broken[part] or part:IsA("Terrain") or part.Transparency >= 1 then
 		return
 	end
-	states[object] = { template = object:Clone(), health = setting(object, "Health") }
+	states[part] = { root = root, health = setting(part, "Health"), cframe = part.CFrame }
+end
+
+local watching: { [Instance]: RBXScriptConnection } = {}
+
+local function register(object: Instance)
+	for _, part in partsOf(object) do
+		add(part, object)
+	end
+	watching[object] = object.DescendantAdded:Connect(function(child)
+		if child:IsA("BasePart") then
+			add(child, object)
+		end
+	end)
+end
+
+local function unregister(object: Instance)
+	if watching[object] then
+		watching[object]:Disconnect()
+		watching[object] = nil
+	end
+	for part, state in states do
+		if state.root == object then
+			states[part] = nil
+		end
+	end
 end
 
 function Destructibles.init()
@@ -244,9 +306,12 @@ function Destructibles.init()
 		register(object)
 	end
 	CollectionService:GetInstanceAddedSignal(tag):Connect(register)
-	CollectionService:GetInstanceRemovedSignal(tag):Connect(function(object)
-		states[object] = nil
-	end)
+	CollectionService:GetInstanceRemovedSignal(tag):Connect(unregister)
+	local count = 0
+	for _ in states do
+		count += 1
+	end
+	log(`{#CollectionService:GetTagged(tag)} tagged objects, {count} breakable parts`)
 	RunService.Heartbeat:Connect(function()
 		if next(states) == nil then
 			return

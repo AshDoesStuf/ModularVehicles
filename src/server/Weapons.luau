@@ -21,6 +21,7 @@ local Remotes = require(Shared.Remotes)
 local Assembly = require(script.Parent.Assembly)
 local Damage = require(script.Parent.Damage)
 local Destructibles = require(script.Parent.Destructibles)
+local Melee = require(script.Parent.Melee)
 local Structure = require(script.Parent.Structure)
 local PvP = require(script.Parent.PvP)
 local Sounds = require(script.Parent.Sounds)
@@ -308,6 +309,10 @@ local function onFire(player: Player, vehicle: any, key: any, towed: any)
 			if cannon:GetAttribute("Kind") == "cannon" and (cannon:GetAttribute("FireKey") or 1) == key then
 				shoot(target, cannon)
 			end
+			local kind = cannon:GetAttribute("Kind")
+			if (kind == "saw" or kind == "flamethrower") and (cannon:GetAttribute("FireKey") or 1) == key then
+				Melee.press(cannon)
+			end
 		end
 	end
 end
@@ -340,6 +345,7 @@ function Weapons.init()
 	Remotes.Release.OnServerEvent:Connect(onRelease)
 	Remotes.Fire.OnServerEvent:Connect(onFire)
 	RunService.Heartbeat:Connect(stepShells)
+	Melee.init()
 	Players.PlayerRemoving:Connect(function(player)
 		lastPress[player] = nil
 	end)

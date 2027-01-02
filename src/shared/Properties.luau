@@ -192,6 +192,8 @@ local BY_KIND: { [string]: { Spec } } = {
 	cannon = {
 		{ name = "FireKey", label = "Fire key", type = "integer", min = 1, max = #Config.Keys.Fire, step = 1, channel = true, names = Config.Weapons.FireKeyNames },
 	},
+	saw = {},
+	flamethrower = {},
 	bolt = {
 		{ name = "Control", label = "Key", type = "integer", min = 1, max = #Config.Keys.Release, step = 1, channel = true, names = Config.Weapons.KeyNames },
 		{ name = "AsVehicle", label = "Release as vehicle (off = debris)", type = "boolean", default = false },
@@ -252,6 +254,32 @@ local BY_KIND: { [string]: { Spec } } = {
 	},
 }
 
+-- Saw and Flamethrower: how they switch on, and which fire key does it
+for _, kind in { "saw", "flamethrower" } do
+	table.insert(BY_KIND[kind], {
+		name = "Activation",
+		label = "Activation",
+		type = "integer",
+		min = 1,
+		max = 3,
+		step = 1,
+		names = { "Hold", "Toggle", "Always on" },
+	})
+	table.insert(BY_KIND[kind], {
+		name = "FireKey",
+		label = "Fire key",
+		type = "integer",
+		min = 1,
+		max = #Config.Keys.Fire,
+		step = 1,
+		channel = true,
+		names = Config.Weapons.FireKeyNames,
+		shown = function(part: Instance): boolean
+			return part:GetAttribute("Activation") ~= 3
+		end,
+	})
+end
+
 -- Which key slots / joint groups the parts beside a seat listen to, as "thruster1", "joint2", ...
 local function usedBeside(seat: Instance, cache: { [any]: any }): { [string]: boolean }
 	local vehicle = seat.Parent
@@ -264,6 +292,8 @@ local function usedBeside(seat: Instance, cache: { [any]: any }): { [string]: bo
 		local sources = {
 			thruster = { "thruster", "Control" },
 			cannon = { "cannon", "FireKey" },
+			saw = { "cannon", "FireKey" },
+			flamethrower = { "cannon", "FireKey" },
 			bolt = { "bolt", "Control" },
 			hinge = { "joint", "Channel" },
 			motor = { "joint", "Channel" },

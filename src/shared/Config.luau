@@ -249,6 +249,7 @@ Config.Collision = {
 
 -- Things tagged "Destructible" (see server/Destructibles)
 Config.Destructibles = {
+	Debug = false, -- print what each blast hit to the Output window
 	Health = 30, -- blast damage needed; a direct cannon hit does up to Weapons.ShellDamage
 	RamSpeed = 25, -- studs/s needed to smash it by driving into it
 	MinRamSpeed = 10, -- slower vehicles are not checked at all, whatever an object's RamSpeed says
@@ -261,7 +262,7 @@ Config.Destructibles = {
 	Scatter = 12, -- random extra speed per piece
 	PieceSize = 2, -- studs, roughly
 	MaxCuts = 4, -- per axis of one part
-	PiecesPerObject = 48,
+	PiecesPerPart = 24,
 	MaxPieces = 300, -- in the whole world at once
 	PieceDensity = 0.1, -- light, so pieces don't shove vehicles around
 	PieceLifetime = 6,
@@ -392,6 +393,30 @@ Config.Weapons = {
     ShellRadius = 5, -- studs: blast of a shell
     ShellDamage = 45, -- at the centre; half of it at the edge
     RespawnDelay = 8 -- seconds after something on a Respawner is lost
+}
+
+-- Ram Spikes, Saw Blade and Flamethrower (see server/Melee)
+Config.Melee = {
+	Tick = 0.15, -- seconds between damage checks
+	HoldGrace = 0.35, -- seconds without a key message before it counts as let go
+	Spike = {
+		Reach = 1.2, -- studs from the part's centre to the middle of the spikes
+		Box = Vector3.new(2, 1.6, 2),
+		LookAhead = 0.08, -- seconds
+		MinSpeed = 12, -- studs/s of closing speed before they hurt
+		DamagePerSpeed = 1.2,
+		Cooldown = 0.6, -- seconds before the same vehicle can be stabbed again
+	},
+	Saw = {
+		Reach = 1.8, -- studs from the part's centre to the blade's
+		Box = Vector3.new(0.8, 3, 3),
+		Damage = 10, -- per tick
+	},
+	Flame = {
+		Range = 10, -- studs
+		Radius = 2.2, -- at the far end
+		Damage = 5, -- per tick
+	},
 }
 
 -- Boats (client/Marine). Drags and responses are fractions per second; turn rates are radians per second.

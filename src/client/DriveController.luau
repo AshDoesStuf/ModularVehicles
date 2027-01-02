@@ -201,6 +201,13 @@ local function driveHints(ctx, groups: { number }, used: { [number]: { [string]:
 	for _, cannon in (towed or modules).cannon do
 		cannons[cannon:GetAttribute("FireKey") or 1] = true
 	end
+	for _, kind in { "saw", "flamethrower" } do
+		for _, weapon in (towed or modules)[kind] do
+			if weapon:GetAttribute("Activation") ~= 3 then
+				cannons[weapon:GetAttribute("FireKey") or 1] = true
+			end
+		end
+	end
 	local weaponsTaken = #Crew.sitters(ctx.vehicle, Crew.WEAPONS) > 0
 	for slot, key in keys.Fire do
 		if cannons[slot] and not weaponsTaken then

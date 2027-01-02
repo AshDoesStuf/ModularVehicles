@@ -187,6 +187,96 @@ Items.cannon = {
 	{ Shape = Enum.PartType.Cylinder, Size = Vector3.new(2, 0.6, 0.6), Offset = Vector3.new(0, 0.1, -2.4), Rotation = Vector3.new(0, 90, 0), Color = Color3.fromRGB(40, 42, 50) },
 }
 
+-- Ram spikes (2 x 0.5 x 2): four stepped points
+Items.spike = {
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(-0.372, 0.76, -0.119), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(-0.372, 0.76, -0.374), Rotation = Vector3.new(-180, -89.005, -180), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(-0.118, 0.76, -0.369), Rotation = Vector3.new(-180, 0, -180), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(-0.118, 0.76, -0.114), Rotation = Vector3.new(-0, 88.502, -0), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(-0.372, 0.76, 0.38), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(-0.372, 0.76, 0.125), Rotation = Vector3.new(-180, -89.005, -180), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(-0.118, 0.76, 0.13), Rotation = Vector3.new(-180, 0, -180), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(-0.118, 0.76, 0.385), Rotation = Vector3.new(-0, 88.502, -0), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(0.142, 0.76, -0.119), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(0.143, 0.76, -0.374), Rotation = Vector3.new(-180, -89.005, -180), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(0.397, 0.76, -0.369), Rotation = Vector3.new(-180, 0, -180), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(0.397, 0.76, -0.114), Rotation = Vector3.new(-0, 88.502, -0), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(0.142, 0.76, 0.393), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(0.143, 0.76, 0.138), Rotation = Vector3.new(-180, -89.008, -180), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(0.397, 0.76, 0.143), Rotation = Vector3.new(-180, 0, -180), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(0.397, 0.76, 0.397), Rotation = Vector3.new(-0, 88.504, -0), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(0.134, 0.76, 0.873), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(0.134, 0.76, 0.619), Rotation = Vector3.new(-180, -89.005, -180), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(0.389, 0.76, 0.623), Rotation = Vector3.new(-180, 0, -180), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(0.389, 0.76, 0.878), Rotation = Vector3.new(-0, 88.502, -0), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(-0.372, 0.76, 0.873), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(-0.372, 0.76, 0.619), Rotation = Vector3.new(-180, -89.005, -180), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(-0.118, 0.76, 0.623), Rotation = Vector3.new(-180, 0, -180), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(-0.118, 0.76, 0.878), Rotation = Vector3.new(-0, 88.502, -0), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(0.622, 0.76, 0.403), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(0.622, 0.76, 0.148), Rotation = Vector3.new(-180, -89.004, -180), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(0.877, 0.76, 0.153), Rotation = Vector3.new(-180, 0, -180), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(0.877, 0.76, 0.408), Rotation = Vector3.new(-0, 88.501, -0), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(0.628, 0.76, -0.127), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(0.628, 0.76, -0.381), Rotation = Vector3.new(-180, -89.005, -180), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(0.882, 0.76, -0.377), Rotation = Vector3.new(-180, 0, -180), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(0.882, 0.76, -0.122), Rotation = Vector3.new(-0, 88.502, -0), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(0.142, 0.76, -0.607), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(0.143, 0.76, -0.862), Rotation = Vector3.new(-180, -89.005, -180), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(0.397, 0.76, -0.857), Rotation = Vector3.new(-180, 0, -180), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(0.397, 0.76, -0.603), Rotation = Vector3.new(-0, 88.502, -0), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(-0.372, 0.76, -0.607), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(-0.372, 0.76, -0.862), Rotation = Vector3.new(-180, -89.005, -180), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(-0.118, 0.76, -0.857), Rotation = Vector3.new(-180, 0, -180), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(-0.118, 0.76, -0.603), Rotation = Vector3.new(-0, 88.502, -0), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(-0.858, 0.76, -0.131), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(-0.857, 0.76, -0.385), Rotation = Vector3.new(-180, -89.005, -180), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(-0.603, 0.76, -0.381), Rotation = Vector3.new(-180, 0, -180), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(-0.603, 0.76, -0.126), Rotation = Vector3.new(-0, 88.502, -0), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(-0.858, 0.76, 0.393), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(-0.857, 0.76, 0.138), Rotation = Vector3.new(-180, -89.005, -180), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(-0.603, 0.76, 0.143), Rotation = Vector3.new(-180, 0, -180), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(-0.603, 0.76, 0.397), Rotation = Vector3.new(-0, 88.502, -0), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(0.628, 0.76, 0.873), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(0.628, 0.76, 0.619), Rotation = Vector3.new(-180, -89.005, -180), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(0.882, 0.76, 0.623), Rotation = Vector3.new(-180, 0, -180), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(0.882, 0.76, 0.878), Rotation = Vector3.new(-0, 88.502, -0), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(-0.858, 0.76, 0.873), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(-0.857, 0.76, 0.619), Rotation = Vector3.new(-180, -89.005, -180), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(-0.603, 0.76, 0.623), Rotation = Vector3.new(-180, 0, -180), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(-0.603, 0.76, 0.878), Rotation = Vector3.new(-0, 88.502, -0), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(-0.858, 0.76, -0.607), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(-0.857, 0.76, -0.862), Rotation = Vector3.new(-180, -89.005, -180), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(-0.603, 0.76, -0.857), Rotation = Vector3.new(-180, 0, -180), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(-0.603, 0.76, -0.603), Rotation = Vector3.new(-0, 88.502, -0), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(0.628, 0.76, -0.607), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(0.628, 0.76, -0.862), Rotation = Vector3.new(-180, -89.003, -180), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(0.882, 0.76, -0.858), Rotation = Vector3.new(-180, 0, -180), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+	{ Size = Vector3.new(0.255, 1.019, 0.255), Offset = Vector3.new(0.882, 0.76, -0.603), Rotation = Vector3.new(-0, 88.501, -0), Color = Color3.fromRGB(163, 162, 165), Material = Enum.Material.Plastic, Shape = Enum.PartType.CornerWedge },
+}
+
+-- Saw (1.4 x 0.8 x 1.4): an arm holding a toothed disc; "blade" parts spin (client/SawVisuals).
+-- The disc's centre matches Config.Melee.Saw.Reach
+Items.saw = { box(V3(0.4, 1.4, 0.3), V3(0.3, 1.1, 0), DARK, METAL) }
+do
+	local disc = xcyl(0.15, 2.5, V3(0, 1.8, 0), STEEL, METAL)
+	disc.Role = "blade"
+	table.insert(Items.saw, disc)
+	for tooth = 0, 7 do
+		local angle = tooth * math.pi / 4
+		local spec = box(V3(0.14, 0.4, 0.4), V3(0, 1.8 + math.cos(angle) * 1.25, math.sin(angle) * 1.25), STEEL, METAL)
+		spec.Rotation = V3(tooth * 45 + 20, 0, 0)
+		spec.Role = "blade"
+		table.insert(Items.saw, spec)
+	end
+end
+
+-- Flamethrower (1.2 x 2 x 1.2): nozzle on the far face, fuel tank on the side
+Items.flamethrower = {
+	ycyl(0.6, 0.6, V3(0, 1.25, 0), DARK, METAL),
+	ycyl(1.6, 0.6, V3(0.8, 0, 0), RGB(200, 50, 50), METAL),
+}
+
 -- Tow hitch (1.2 cube): a neck and a ball on the +Y face. The ball's centre (y = 1.05) is where the drawbar
 -- plugs in, so it matches Config.Hitch.TipOffset
 Items.hitch = {

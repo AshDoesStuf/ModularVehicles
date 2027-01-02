@@ -286,9 +286,10 @@ A **Strut** is a joint like the Slider, but with a spring in it. Mount it on a f
 
 In Studio, add the `Destructible` tag to any Part or Model (crates, fences, walls, signs). Vehicles smash it by
 driving into it fast enough, cannon shells and warheads wear its health down, and it comes back after a while.
-Tag the whole Model, not the parts inside it, and keep it Anchored (or weld it together).
+In a Model every part breaks on its own, so tag the building once and
+split big walls into several parts. Anchored builds work best: what is left stays standing.
 
-Per-object attributes (all optional, defaults in `Config.Destructibles`): `Health`, `RamSpeed` (studs/s),
+Attributes on a part or a model above it (all optional, defaults in `Config.Destructibles`): `Health`, `RamSpeed` (studs/s),
 `RespawnTime` (seconds, 0 = never).
 
 ## Crash damage and repair

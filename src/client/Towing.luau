@@ -68,7 +68,7 @@ end
 
 -- The modules of all the controlled vehicles together, by Kind (for the key hints)
 function Towing.modules(controlled: { Model }): { [string]: { BasePart } }
-	local merged = { hinge = {}, motor = {}, piston = {}, ram = {}, bolt = {}, cannon = {}, loader = {} }
+	local merged = { hinge = {}, motor = {}, piston = {}, ram = {}, bolt = {}, cannon = {}, saw = {}, flamethrower = {}, loader = {} }
 	for _, vehicle in controlled do
 		local session = sessions[vehicle]
 		if session and session.scan then
