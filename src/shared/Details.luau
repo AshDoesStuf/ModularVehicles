@@ -271,15 +271,39 @@ Items.radio = join(speaker(-0.63), speaker(0.63), {
 	ycyl(1.1, 0.06, V3(0.85, 1.05, -0.3), CHROME, METAL),
 })
 
+-- `Role` marks the details client/MarineVisuals moves: "swivel" turns with the steering, "cowl"
+-- turns and also shakes with the engine, "prop" / "blade" as below. No Role = bolted to the hull.
+local function role(name, spec)
+	spec.Role = name
+	return spec
+end
+
+local function pitched(spec, rotation)
+	spec.Rotation = rotation
+	return spec
+end
+
 Items.boat_motor = {
-	box(V3(1.2, 0.9, 1.1), V3(0.1, 0.85, 0), RGB(40, 90, 150), METAL), -- cowl
+	role("cowl", box(V3(1.2, 0.9, 1.1), V3(0.1, 0.85, 0), RGB(40, 90, 150), METAL)),
+	role("cowl", box(V3(1.22, 0.1, 1.12), V3(0.1, 0.65, 0), STEEL, METAL)), -- trim stripe
 	box(V3(0.6, 0.4, 0.7), V3(-0.5, 0.45, 0), DARK, METAL), -- bracket
-	box(V3(0.35, 1.5, 0.3), V3(0.2, -0.35, 0), STEEL, METAL), -- leg
-	box(V3(0.8, 0.3, 0.3), V3(0.3, -1.05, 0), DARK, METAL), -- gearcase
-	box(V3(0.12, 0.9, 0.2), V3(0.72, -1.05, 0), BLACK), -- blades
-	box(V3(0.12, 0.2, 0.9), V3(0.72, -1.05, 0), BLACK),
+	role("swivel", box(V3(0.35, 1.5, 0.3), V3(0.2, -0.35, 0), STEEL, METAL)), -- leg
+	role("swivel", box(V3(0.8, 0.3, 0.3), V3(0.3, -1.05, 0), DARK, METAL)), -- gearcase
+	role("prop", pitched(box(V3(0.08, 0.9, 0.22), V3(0.78, -1.05, 0), BLACK), V3(0, 25, 0))),
+	role("prop", pitched(box(V3(0.08, 0.22, 0.9), V3(0.78, -1.05, 0), BLACK), V3(0, 0, 25))),
+	role("prop", xcyl(0.24, 0.28, V3(0.8, -1.05, 0), STEEL, METAL)), -- hub
 }
 HideBox.boat_motor = true
+
+Items.rudder = {
+	box(V3(0.3, 0.3, 0.3), V3(-0.65, 0.55, 0), DARK, METAL), -- upper mount
+	box(V3(0.3, 0.2, 0.3), V3(-0.65, -0.45, 0), DARK, METAL), -- lower mount
+	role("blade", ycyl(2.1, 0.18, V3(-0.45, 0.1, 0), STEEL, METAL)), -- stock
+	role("blade", box(V3(1.15, 1.5, 0.16), V3(0.15, -0.4, 0))), -- blade, in the part's colour
+	role("blade", box(V3(0.12, 1.3, 0.1), V3(0.74, -0.4, 0), DARK, METAL)), -- trailing edge
+	role("blade", box(V3(0.7, 0.14, 0.16), V3(-0.1, 1.08, 0), DARK, METAL)), -- tiller arm
+}
+HideBox.rudder = true
 
 Items.thruster = {
 	xcyl(0.5, 1.15, V3(-0.45, 0, 0), STEEL, METAL),

@@ -22,11 +22,12 @@ local Damage = require(script.Parent.Damage)
 local PvP = require(script.Parent.PvP)
 local Weapons = require(script.Parent.Weapons)
 local Respawn = require(script.Parent.Respawn)
+local Destructibles = require(script.Parent.Destructibles)
 local ZoneService = require(script.Parent.ZoneService)
 
 -- parts on a swinging arm pass through the rest of the vehicle (and other arms) but hit the world
 local collision = Config.Collision
-for _, name in { collision.Body, collision.Arm, collision.Debris } do
+for _, name in { collision.Body, collision.Arm, collision.Debris, collision.Cargo } do
 	if not PhysicsService:IsCollisionGroupRegistered(name) then
 		PhysicsService:RegisterCollisionGroup(name)
 	end
@@ -54,6 +55,7 @@ Damage.init()
 PvP.init()
 Weapons.init()
 Respawn.init()
+Destructibles.init()
 
 require(ReplicatedStorage.Vehicles.Remotes).ToggleLights.OnServerEvent:Connect(function(player)
 	local vehicle = VehicleService.get(player)

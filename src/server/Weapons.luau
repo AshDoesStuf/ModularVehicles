@@ -20,6 +20,7 @@ local Remotes = require(Shared.Remotes)
 
 local Assembly = require(script.Parent.Assembly)
 local Damage = require(script.Parent.Damage)
+local Destructibles = require(script.Parent.Destructibles)
 local Structure = require(script.Parent.Structure)
 local PvP = require(script.Parent.PvP)
 local Sounds = require(script.Parent.Sounds)
@@ -45,6 +46,7 @@ local function detonate(source: BasePart, radius: number?, damage: number?)
 	explosion.ExplosionType = Enum.ExplosionType.NoCraters
 	explosion.Parent = workspace
 	Sounds.play("Explosion", position)
+	Destructibles.blast(position, blastRadius, blastDamage)
 
 	local hits = {}
 	for _, part in workspace:GetPartBoundsInRadius(position, blastRadius) do

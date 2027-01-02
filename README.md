@@ -282,6 +282,15 @@ A **Strut** is a joint like the Slider, but with a spring in it. Mount it on a f
 - Anti-roll bars only act on ordinary wheels. Off-road / Sport Springs only change ordinary wheels' travel; a strut's own *Damping* is set on the strut.
 - Tuning knobs for all struts are in `Config.Strut`.
 
+## Destructible objects
+
+In Studio, add the `Destructible` tag to any Part or Model (crates, fences, walls, signs). Vehicles smash it by
+driving into it fast enough, cannon shells and warheads wear its health down, and it comes back after a while.
+Tag the whole Model, not the parts inside it, and keep it Anchored (or weld it together).
+
+Per-object attributes (all optional, defaults in `Config.Destructibles`): `Health`, `RamSpeed` (studs/s),
+`RespawnTime` (seconds, 0 = never).
+
 ## Crash damage and repair
 
 Out of build mode, a vehicle takes damage in crashes (`server/Damage.luau`, tuned in `Config.Damage`). The server watches the driver's speed; a sudden push from something solid (a wall, a landing, another vehicle) hurts the parts that touched it on the side the push came from. A part's health is its volume times `HealthPerVolume`, scaled by its kind (wheels are tougher, wings and propellers weaker). At 0 health a part is destroyed, and a hit harder than a part's weld strength snaps it off along with whatever hung only from it. The core and the driver's seat never take damage.

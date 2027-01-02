@@ -66,6 +66,7 @@ local function applyDetails(part: BasePart, itemId: string)
 	for _, spec in list do
 		local detail = Instance.new("Part")
 		detail.Name = "Detail"
+		detail:SetAttribute("Role", spec.Role) -- which ones move, see client/MarineVisuals
 		detail.TopSurface = Enum.SurfaceType.Smooth
 		detail.BottomSurface = Enum.SurfaceType.Smooth
 		if spec.Shape then

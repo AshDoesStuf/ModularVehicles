@@ -95,6 +95,7 @@ local function spawnItem(id)
 		local rotation = spec.Rotation or Vector3.zero
 		local part = Instance.new("Part")
 		part.Name = "Detail"
+		part:SetAttribute("Role", spec.Role) -- kept through export, see client/MarineVisuals
 		if spec.Shape then
 			part.Shape = spec.Shape
 		end
@@ -170,6 +171,10 @@ local function exportModel()
 			else nil
 		if shape then
 			table.insert(fields, `Shape = Enum.PartType.{shape}`)
+		end
+		local role = part:GetAttribute("Role")
+		if role then
+			table.insert(fields, `Role = "{role}"`)
 		end
 		table.insert(lines, `\t\{ {table.concat(fields, ", ")} },`)
 	end

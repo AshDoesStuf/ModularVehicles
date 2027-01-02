@@ -18,6 +18,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("Vehicles").Config)
 
+local Telemetry = require(script.Parent.Telemetry)
+
 local Marine = {}
 
 local Cell = 4 -- terrain voxel size
@@ -64,6 +66,13 @@ function Marine.step(ctx)
 	local dt = math.min(ctx.dt, 1 / 30) -- a lag spike must not fire the boat off
 	local body = ctx.body
 	local modules = ctx.scan.modules
+
+	-- recorded before the dry-land return below, so they still move out of the water
+	for _, kind in { "boatmotor", "rudder" } do
+		for _, part in modules[kind] do
+			Telemetry.recordMarine(part, ctx.throttle, ctx.steer)
+		end
+	end
 
 	local centre, size = ctx.vehicle:GetBoundingBox()
 	local wet = wetness(centre, size)

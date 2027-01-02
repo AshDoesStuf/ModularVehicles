@@ -101,20 +101,39 @@ function VehicleSession:_releaseParts()
 	end
 end
 
+-- where each kind of joint keeps the position (or speed) the player left it at
+local JOINT_STATE = { motor = "speed", hinge = "angle", piston = "length", ram = "extension" }
+
 function VehicleSession:_rescan()
-	-- a part breaking off or being added must not stop motors that are spinning
-	local speeds = {}
-	for part, state in self.ctx.state do
-		speeds[part] = state.speed
-	end
-	self:_releaseParts()
+	-- Children come and go while driving (a part breaks off, the Loader takes or drops a vehicle).
+	-- That must not put joints back to rest, so only parts that are really gone are released.
+	local old, oldState = self.scan, self.ctx.state
 	self.scan = VehicleScan.scan(self.vehicle)
 	self.ctx.scan = self.scan
 	self.ctx.state = {}
-	self:_updateRayFilter() -- loading and releasing add and remove the HeldCargo value, which lands here
-	for _, part in self.scan.modules.motor do
-		self.ctx.state[part] = { speed = speeds[part] }
+
+	local present = {}
+	for kind, parts in self.scan.modules do
+		for _, part in parts do
+			present[part] = true
+			local key = JOINT_STATE[kind]
+			local state = oldState[part]
+			if key and state then
+				self.ctx.state[part] = { [key] = state[key] }
+			end
+		end
 	end
+	if old then
+		for _, parts in old.modules do
+			for _, part in parts do
+				if not present[part] then
+					Util.release(part)
+				end
+			end
+		end
+	end
+
+	self:_updateRayFilter() -- loading and releasing add and remove the HeldCargo value, which lands here
 	self.dirty = false
 end
 

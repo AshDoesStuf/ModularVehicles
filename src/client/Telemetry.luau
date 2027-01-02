@@ -36,6 +36,22 @@ function Telemetry.thrust(propeller: BasePart, maxAge: number): number?
 	return nil
 end
 
+local marine: { [BasePart]: { throttle: number, steer: number, time: number } } = setmetatable({}, { __mode = "k" })
+
+-- What Marine is feeding a boat motor or rudder, so MarineVisuals can match it for the local driver
+function Telemetry.recordMarine(part: BasePart, throttle: number, steer: number)
+	marine[part] = { throttle = throttle, steer = steer, time = os.clock() }
+end
+
+-- Throttle and steer (-1 to 1), or nil if the physics hasn't updated them within maxAge seconds
+function Telemetry.marine(part: BasePart, maxAge: number): (number?, number?)
+	local record = marine[part]
+	if record and os.clock() - record.time <= maxAge then
+		return record.throttle, record.steer
+	end
+	return nil, nil
+end
+
 -- The recorded steering angle, or nil if the physics hasn't updated it within maxAge seconds
 function Telemetry.steer(wheel: BasePart, maxAge: number): number?
 	local time = times[wheel]

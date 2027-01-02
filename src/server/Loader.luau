@@ -88,6 +88,42 @@ function Loader.check(player: Player, name: any): (boolean, string?)
 	return true
 end
 
+-- Arm parts pass through anything in the Body group, which would let a released vehicle fall through
+-- the carrier's truck bed or crane. So a released vehicle gets its own group, which arms do hit.
+-- Its own arms still have to pass through it, hence the NoCollisionConstraints.
+local NO_COLLIDE = "CargoNoCollide"
+
+local function setCargoCollision(cargo: Model, on: boolean)
+	local groups = Config.Collision
+	local bodies, arms = {}, {}
+	for _, part in cargo:GetDescendants() do
+		if part:IsA("NoCollisionConstraint") and part.Name == NO_COLLIDE then
+			part:Destroy()
+		elseif part:IsA("BasePart") then
+			if part.CollisionGroup == groups.Body or part.CollisionGroup == groups.Cargo then
+				part.CollisionGroup = if on then groups.Cargo else groups.Body
+				if part.CanCollide then
+					table.insert(bodies, part)
+				end
+			elseif part.CollisionGroup == groups.Arm and part.CanCollide then
+				table.insert(arms, part)
+			end
+		end
+	end
+	if not on then
+		return
+	end
+	for _, arm in arms do
+		for _, body in bodies do
+			local constraint = Instance.new("NoCollisionConstraint")
+			constraint.Name = NO_COLLIDE
+			constraint.Part0 = arm
+			constraint.Part1 = body
+			constraint.Parent = arm
+		end
+	end
+end
+
 -- Lets go of whatever `carrier` is holding. Returns the vehicle that was let go, if any.
 function Loader.release(carrier: Model): Model?
 	local entry = held[carrier]
@@ -107,6 +143,7 @@ function Loader.release(carrier: Model): Model?
 	local cargo = entry.cargo
 	if cargo.Parent then
 		cargo:SetAttribute("Held", nil)
+		setCargoCollision(cargo, true)
 		Damage.mute(cargo, 1)
 		if not cargo:GetAttribute("Building") then
 			setSeats(cargo, true)
@@ -267,6 +304,9 @@ local function onBuilding(vehicle: Model, building: boolean)
 		if carrier then
 			Loader.release(carrier) -- it is about to be anchored and moved on its own
 		end
+		if vehicle:GetAttribute("LoadedCargo") then
+			setCargoCollision(vehicle, false) -- build mode sorts its parts into groups as usual
+		end
 		local cargo = Loader.release(vehicle)
 		if cargo then
 			local owner = ownerOf(vehicle)
@@ -279,6 +319,14 @@ local function onBuilding(vehicle: Model, building: boolean)
 	elseif vehicle:GetAttribute("Building") then
 		-- leaving build mode (not just getting back in): read the picked blueprint now
 		payloads[vehicle] = nil
+		if vehicle:GetAttribute("LoadedCargo") then
+			-- after build mode has finished changing, when any new joint heads exist
+			task.defer(function()
+				if vehicle.Parent and not vehicle:GetAttribute("Held") and not vehicle:GetAttribute("Building") then
+					setCargoCollision(vehicle, true)
+				end
+			end)
+		end
 		local loader = partOfKind(vehicle, "loader")
 		local owner = ownerOf(vehicle)
 		local name = loader and loader:GetAttribute("Payload")

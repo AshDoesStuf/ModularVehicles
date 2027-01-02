@@ -10,6 +10,7 @@ Config.Tags = {
     Zone = "BuildZone", -- put this tag on a Part in Studio to make it a build zone (see shared/Zones)
     Road = "road" -- put this tag on a part or model and tyres grip harder on it (Config.Tyre.RoadGrip)
 }
+Config.Tags.Destructible = "Destructible" -- put this tag on a part or model and it can be smashed
 
 Config.Zones = {
     FloorSlack = 0.5, -- studs a part may dip below the bottom of its zone's box
@@ -242,7 +243,28 @@ Config.Strut = {
 Config.Collision = {
     Body = "VehicleBody",
     Arm = "VehicleArm",
+    Cargo = "VehicleCargo", -- released from a Loader: unlike Body, arms collide with it
     Debris = "VehicleDebris" -- parts that broke off a vehicle (see server/Damage): they never collide with each other
+}
+
+-- Things tagged "Destructible" (see server/Destructibles)
+Config.Destructibles = {
+	Health = 30, -- blast damage needed; a direct cannon hit does up to Weapons.ShellDamage
+	RamSpeed = 25, -- studs/s needed to smash it by driving into it
+	MinRamSpeed = 10, -- slower vehicles are not checked at all, whatever an object's RamSpeed says
+	RespawnTime = 20, -- seconds; 0 or less = stays broken
+	RetryDelay = 2, -- seconds between tries while a vehicle is parked where it respawns
+	LookAhead = 0.1, -- seconds of travel checked ahead of a vehicle, plus the owner's ping
+	MaxLookAhead = 0.4,
+	RamCarry = 0.8, -- how much of the vehicle's velocity the pieces get
+	BlastPush = 45, -- studs/s pieces are thrown by a blast
+	Scatter = 12, -- random extra speed per piece
+	PieceSize = 2, -- studs, roughly
+	MaxCuts = 4, -- per axis of one part
+	PiecesPerObject = 48,
+	MaxPieces = 300, -- in the whole world at once
+	PieceDensity = 0.1, -- light, so pieces don't shove vehicles around
+	PieceLifetime = 6,
 }
 
 -- Crash damage and snapping welds (see server/Damage). Every number here is a starting point: set Debug
