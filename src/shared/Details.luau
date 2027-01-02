@@ -513,6 +513,13 @@ Items.booster = {
 	ycyl(0.05, 0.8, V3(0, 1.19, 0), RGB(255, 140, 40), NEON),
 }
 
+-- Seeker: a glass eye pointing out of the face it is mounted on
+Items.seeker = {
+	ycyl(0.15, 1.1, V3(0, 0.65, 0), DARK, METAL),
+	ball(0.75, V3(0, 0.75, 0), RGB(90, 180, 255), Enum.Material.Glass),
+	ball(0.25, V3(0, 1.05, 0), RED, NEON),
+}
+
 -- Warhead: hazard bands and a fuse
 Items.warhead = {
 	box(V3(1.68, 0.22, 1.68), V3(0, -0.2, 0), YELLOW),

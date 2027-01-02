@@ -395,6 +395,17 @@ Config.Weapons = {
     RespawnDelay = 8 -- seconds after something on a Respawner is lost
 }
 
+-- Seeker (see server/Missiles)
+Config.Missiles = {
+	LockRange = 500, -- studs
+	LockAngle = 45, -- degrees either side of the nose that a target can be picked in
+	LockOwn = false, -- true lets it chase your own other vehicles, handy for testing alone
+	TurnRate = 90, -- degrees per second: lower is easier to dodge
+	Accel = 120, -- studs/s^2 per Booster
+	MaxSpeed = 180, -- studs/s
+	FuelTime = 6, -- seconds of powered, guided flight
+}
+
 -- Ram Spikes, Saw Blade and Flamethrower (see server/Melee)
 Config.Melee = {
 	Tick = 0.15, -- seconds between damage checks

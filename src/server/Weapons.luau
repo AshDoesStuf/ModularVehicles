@@ -22,6 +22,7 @@ local Assembly = require(script.Parent.Assembly)
 local Damage = require(script.Parent.Damage)
 local Destructibles = require(script.Parent.Destructibles)
 local Melee = require(script.Parent.Melee)
+local Missiles = require(script.Parent.Missiles)
 local Structure = require(script.Parent.Structure)
 local PvP = require(script.Parent.PvP)
 local Sounds = require(script.Parent.Sounds)
@@ -173,6 +174,21 @@ local function fire(vehicle: Model, bolt: BasePart)
 		end
 	end
 
+	-- a Seeker takes over the flight; a chunk released as a vehicle is flown by its owner instead
+	local seeker: BasePart? = nil
+	local boosters, warheads = 0, {}
+	for _, part in chunk do
+		local kind = part.Parent and part:GetAttribute("Kind")
+		if kind == "seeker" and not launched then
+			seeker = part
+		elseif kind == "booster" then
+			boosters += 1
+		elseif kind == "warhead" then
+			table.insert(warheads, part)
+		end
+	end
+	local guided = seeker ~= nil and boosters > 0
+
 	local boosted = {}
 	for _, part in chunk do
 		if part.Parent then
@@ -189,10 +205,21 @@ local function fire(vehicle: Model, bolt: BasePart)
 	end
 	for _, part in chunk do
 		if part.Parent and part:GetAttribute("Kind") == "booster" then
-			boost(part)
+			if not guided then
+				boost(part)
+			end
 		elseif part.Parent and part:GetAttribute("Kind") == "warhead" then
 			arm(part, chunk, vehicle)
 		end
+	end
+	if guided then
+		Missiles.launch(seeker :: BasePart, chunk, vehicle, boosters, function()
+			for _, warhead in warheads do
+				if warhead.Parent then
+					detonate(warhead)
+				end
+			end
+		end)
 	end
 end
 
@@ -345,6 +372,7 @@ function Weapons.init()
 	Remotes.Release.OnServerEvent:Connect(onRelease)
 	Remotes.Fire.OnServerEvent:Connect(onFire)
 	RunService.Heartbeat:Connect(stepShells)
+	Missiles.init()
 	Melee.init()
 	Players.PlayerRemoving:Connect(function(player)
 		lastPress[player] = nil

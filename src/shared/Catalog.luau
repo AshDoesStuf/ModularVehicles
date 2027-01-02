@@ -772,6 +772,15 @@ local modules = {
 		Color = Color3.fromRGB(235, 120, 60),
 		Material = Enum.Material.Metal,
 	},
+	seeker = {
+		Module = "seeker",
+		Name = "Seeker",
+		Mirrorable = true,
+		Size = Vector3.new(1.2, 1.2, 1.2),
+		Axis = "Y",
+		Color = Color3.fromRGB(225, 228, 235),
+		Material = Enum.Material.Metal,
+	},
 	warhead = {
 		Module = "warhead",
 		Name = "Warhead",
@@ -1034,7 +1043,7 @@ local moduleOrder = {
 	"spring_soft", "spring_sport", "strut", "servo", "stabilizer", "tilt_limiter",
 	"hinge", "motor", "pivot", "piston", "screw_piston", "slider", "ram", "ram_mount",
 	"loader", "load_point", "driver_seat", "passenger_seat", "rc_receiver", "camera", "hitch", "ball_hitch", "control_hitch", "track", "hoverpad",
-	"bolt", "booster", "warhead", "respawner", "turntable", "cannon", "spike", "saw", "flamethrower",
+	"bolt", "booster", "warhead", "seeker", "respawner", "turntable", "cannon", "spike", "saw", "flamethrower",
 	"door", "sliding_door",
 	"headlight", "tail_light", "underglow", "beacon", "radio",
 	"computer", "altimeter", "speed_sensor", "gyro_sensor", "gps", "range_finder", "radar",
@@ -1053,7 +1062,7 @@ Catalog.Categories = {
 	{ name = "Water", ids = { "boat_motor", "rudder", "float" } },
 	{ name = "Joints", ids = { "hinge", "motor", "pivot", "piston", "screw_piston", "slider", "turntable", "door", "sliding_door", "ram", "ram_mount", "hitch", "ball_hitch", "control_hitch", "loader", "load_point" } },
 	{ name = "Electronics", ids = { "computer", "altimeter", "speed_sensor", "gyro_sensor", "gps", "range_finder", "radar", "camera", "rc_receiver" } },
-	{ name = "Weapons", ids = { "cannon", "spike", "saw", "flamethrower", "bolt", "booster", "warhead" } },
+	{ name = "Weapons", ids = { "cannon", "spike", "saw", "flamethrower", "bolt", "booster", "warhead", "seeker" } },
 	{ name = "Accessories", ids = { "headlight", "tail_light", "underglow", "beacon", "radio" } },
 	{ name = "Seats", ids = { "driver_seat", "passenger_seat", "respawner" } },
 }

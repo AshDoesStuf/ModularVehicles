@@ -79,6 +79,7 @@ local TEXT = {
 	bolt = { "Releases parts.", "Drops everything held on only through this bolt.", "Press {Release} while driving. Pick the key in Properties." },
 	booster = { "Propels a released chunk.", "Fires briefly once released, pushing toward the face it is mounted on.", "Put it at the back of anything held by a Release Bolt." },
 	warhead = { "Explodes on impact.", "Arms after release and explodes when the chunk hits something.", "Build it onto a chunk held by a Release Bolt." },
+	seeker = { "Homes in on vehicles.", "Steers a released chunk at the nearest vehicle you are allowed to hit.", "Put it on the nose, with a Booster and a Warhead, behind a Release Bolt set to debris." },
 	respawner = { "Replaces lost parts.", "Rebuilds what was held through it after it is fired or destroyed.", "Put it between the vehicle and the parts, e.g. under a missile." },
 	cannon = { "Fires shells.", "Shoots explosive shells, then reloads.", "Hold {Fire} while driving or in a gunner seat." },
 	spike = { "Stabs what you ram.", "Hurts vehicles you drive into. Faster hits do more damage.", "Mount it facing the way you charge." },
