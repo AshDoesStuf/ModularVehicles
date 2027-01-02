@@ -58,8 +58,7 @@ end
 -- Cosmetic only: small decorative parts (see Details.luau) held on by a plain Weld. They are
 -- children of the module, massless, non-colliding and invisible to spatial queries, and they use a
 -- Weld rather than a WeldConstraint so Assembly's connectivity search never sees them.
-local function applyDetails(part: BasePart, itemId: string)
-	local list = Details.Items[itemId]
+local function applyDetails(part: BasePart, list)
 	if not list then
 		return
 	end
@@ -90,6 +89,11 @@ local function applyDetails(part: BasePart, itemId: string)
 		weld.Parent = detail
 		detail.Parent = part
 	end
+end
+
+-- A joint's head is made by server/Hinges, not by create, so it gets its details through this
+function ModuleFactory.decorateHead(head: BasePart, itemId: string)
+	applyDetails(head, Details.Heads[itemId])
 end
 
 function ModuleFactory.create(itemId: string, asGhost: boolean, materialId: string?, paint: string?): BasePart
@@ -162,7 +166,7 @@ function ModuleFactory.create(itemId: string, asGhost: boolean, materialId: stri
 	part:SetAttribute("ItemId", itemId)
 	-- a mesh replaces the box's look, so details (which are shaped around the box) are skipped for it
 	if not applyModel(part, itemId) then
-		applyDetails(part, itemId)
+		applyDetails(part, Details.Items[itemId])
 		if Details.HideBox[itemId] then
 			part.Transparency = 1 -- the ghost is built earlier and keeps showing the box
 		end

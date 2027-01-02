@@ -21,7 +21,10 @@
 	HideBox lists items whose own box is made invisible once placed, for when the details are the
 	whole look (the build ghost still shows the box). The box keeps colliding and snapping as before.
 	An item that has a mesh in Models.luau skips its details and is never hidden.
-	Blocks, wheels and joint heads have no details.
+	Blocks and wheels have no details. Joint heads have their own list, `Heads`, keyed by the id of the
+	joint they belong to, with offsets in the HEAD's local axes (a disc head's +X points up). Head
+	details turn and slide with the head. Pistons' rods and tracks are drawn on the client (see
+	client/PistonVisuals and TrackVisuals).
 ]]
 
 local Items = {}
@@ -401,4 +404,226 @@ Items.thruster = {
 	xcyl(0.06, 0.8, V3(0.69, 0, 0), BLACK),
 }
 
-return { Items = Items, HideBox = HideBox }
+---------------------------------------------------------------------------------------------------
+-- Joints. The base's details stay put, the head's (Heads, below) move with it.
+
+local BRASS = RGB(205, 165, 80)
+local RED = RGB(200, 50, 50)
+local YELLOW = RGB(240, 195, 60)
+local GLASS = RGB(140, 190, 220)
+local NEON = Enum.Material.Neon
+
+-- four copies of a bolt head, at (+-x, y, +-z)
+local function bolts(x, y, z, color)
+	local out = {}
+	for _, sx in { -1, 1 } do
+		for _, sz in { -1, 1 } do
+			table.insert(out, ycyl(0.12, 0.22, V3(sx * x, y, sz * z), color or STEEL, METAL))
+		end
+	end
+	return out
+end
+
+-- two cheek plates holding a pin through the drum of a hinge head (the axle is X, at y = 1)
+local function yoke(plate, pin, thickness)
+	local out = {}
+	for _, side in { -1, 1 } do
+		local x = side * (1 + thickness / 2)
+		table.insert(out, box(V3(thickness, 1.2, 0.8), V3(x, 0.4, 0), plate, METAL))
+		table.insert(out, xcyl(thickness, 0.8, V3(x, 1, 0), plate, METAL)) -- rounded top
+		table.insert(out, xcyl(0.1, 0.4, V3(side * (1.05 + thickness), 1, 0), pin, METAL))
+	end
+	return out
+end
+
+Items.hinge = join(yoke(DARK, STEEL, 0.18), bolts(0.72, 0.55, 0.76))
+Items.pivot = join(yoke(STEEL, BRASS, 0.12), bolts(0.72, 0.55, 0.76, BRASS))
+
+Items.turntable = join(bolts(0.84, 0.55, 0.84), {
+	box(V3(2.1, 0.18, 2.1), V3(0, -0.3, 0), DARK, METAL),
+	ball(0.18, V3(0, 0, -1), YELLOW, NEON), -- marks the front
+})
+
+-- cooling fins and a terminal box
+Items.motor = join(bolts(0.84, 0.55, 0.84), {
+	box(V3(2.14, 0.1, 2.14), V3(0, -0.25, 0), DARK, METAL),
+	box(V3(2.14, 0.1, 2.14), V3(0, 0, 0), DARK, METAL),
+	box(V3(2.14, 0.1, 2.14), V3(0, 0.25, 0), DARK, METAL),
+	box(V3(0.25, 0.5, 0.7), V3(1.15, 0, 0), BLACK),
+})
+
+-- a gland collar round the rod (seen once the piston extends)
+local function pistonBase(trim)
+	return join(bolts(0.8, 0.55, 0.8), {
+		ycyl(0.12, 1.7, V3(0, 0.55, 0), STEEL, METAL),
+		box(V3(2.1, 0.16, 2.1), V3(0, -0.28, 0), trim, METAL),
+		zcyl(0.2, 0.4, V3(0.55, 0, 1.08), BRASS, METAL), -- hose ports
+		zcyl(0.2, 0.4, V3(-0.55, 0, 1.08), BRASS, METAL),
+	})
+end
+Items.piston = pistonBase(DARK)
+Items.screw_piston = pistonBase(RED)
+
+-- two guide rails with end stops, along the sliding axis
+Items.slider = {
+	box(V3(2, 0.14, 0.22), V3(0, 0.53, 0.65), STEEL, METAL),
+	box(V3(2, 0.14, 0.22), V3(0, 0.53, -0.65), STEEL, METAL),
+	box(V3(0.18, 0.4, 1.8), V3(1.09, 0.4, 0), DARK, METAL),
+	box(V3(0.18, 0.4, 1.8), V3(-1.09, 0.4, 0), DARK, METAL),
+}
+
+-- guide posts at the corners of the sprung head
+Items.strut = {}
+for _, x in { -1.14, 1.14 } do
+	for _, z in { -0.75, 0.75 } do
+		table.insert(Items.strut, ycyl(1.3, 0.22, V3(x, 0.3, z), STEEL, METAL))
+		table.insert(Items.strut, ycyl(0.16, 0.34, V3(x, 0.98, z), DARK, METAL))
+		table.insert(Items.strut, box(V3(0.3, 0.3, 0.34), V3(x * 0.95, -0.3, z), DARK, METAL))
+	end
+end
+
+-- Rams
+Items.ram = {
+	ycyl(0.5, 0.95, V3(0, 0.7, 0), DARK, METAL),
+	ycyl(0.12, 1.05, V3(0, 0.95, 0), STEEL, METAL),
+	zcyl(0.2, 0.3, V3(0, 0, 0.68), BRASS, METAL),
+}
+-- the ram's rod ends at the mount's centre, so the pin goes through there
+Items.ram_mount = {
+	xcyl(1.16, 0.34, V3(0, 0, 0), STEEL, METAL),
+	box(V3(1.08, 0.1, 1.08), V3(0, -0.24, 0), DARK, METAL),
+}
+
+---------------------------------------------------------------------------------------------------
+-- Other modules that were a bare box
+
+-- Release bolt: the big bolt head with a hazard plate
+Items.bolt = join(bolts(0.72, 0.55, 0.72, DARK), {
+	box(V3(2.08, 0.16, 2.08), V3(0, 0.2, 0), BLACK),
+	ycyl(0.25, 1, V3(0, 0.6, 0), STEEL, METAL),
+	ycyl(0.2, 0.55, V3(0, 0.8, 0), RED, METAL),
+})
+
+-- Booster: nozzle on top, fuel bands round the body
+Items.booster = {
+	box(V3(1.48, 0.14, 1.48), V3(0, -0.35, 0), DARK, METAL),
+	box(V3(1.48, 0.14, 1.48), V3(0, 0.25, 0), DARK, METAL),
+	ycyl(0.3, 0.9, V3(0, 0.82, 0), STEEL, METAL),
+	ycyl(0.25, 1.15, V3(0, 1.05, 0), DARK, METAL),
+	ycyl(0.05, 0.8, V3(0, 1.19, 0), RGB(255, 140, 40), NEON),
+}
+
+-- Warhead: hazard bands and a fuse
+Items.warhead = {
+	box(V3(1.68, 0.22, 1.68), V3(0, -0.2, 0), YELLOW),
+	box(V3(1.68, 0.22, 1.68), V3(0, 0.25, 0), BLACK),
+	ycyl(0.3, 0.8, V3(0, 0.92, 0), DARK, METAL),
+	ball(0.45, V3(0, 1.15, 0), RED, NEON),
+}
+
+Items.respawner = join(bolts(0.76, 0.55, 0.76), {
+	ycyl(0.1, 1.5, V3(0, 0.54, 0), DARK, METAL),
+	ycyl(0.06, 1.2, V3(0, 0.6, 0), RGB(120, 255, 230), NEON),
+	ycyl(0.08, 0.8, V3(0, 0.62, 0), DARK, METAL),
+})
+
+-- Loader: a raised rim with a target plate
+Items.loader = {
+	box(V3(3.1, 0.14, 0.2), V3(0, 0.35, 1.45), BLACK),
+	box(V3(3.1, 0.14, 0.2), V3(0, 0.35, -1.45), BLACK),
+	box(V3(0.2, 0.14, 2.7), V3(1.45, 0.35, 0), YELLOW),
+	box(V3(0.2, 0.14, 2.7), V3(-1.45, 0.35, 0), YELLOW),
+	ycyl(0.08, 1.4, V3(0, 0.32, 0), DARK, METAL),
+	ycyl(0.04, 0.6, V3(0, 0.37, 0), YELLOW, NEON),
+}
+Items.load_point = {
+	ycyl(0.1, 0.9, V3(0, 0.24, 0), DARK, METAL),
+	ycyl(0.12, 0.35, V3(0, 0.3, 0), YELLOW, NEON),
+}
+
+-- Float: hoops and a walkway strip (in the part's colour and black)
+Items.float = {
+	box(V3(3.08, 3.08, 0.25), V3(0, 0, -2.6), DARK),
+	box(V3(3.08, 3.08, 0.25), V3(0, 0, 2.6), DARK),
+	box(V3(1.4, 0.1, 6), V3(0, 1.54, 0), BLACK, Enum.Material.DiamondPlate),
+}
+
+-- Driver seat (faces -Z): backrest and headrest, like the passenger seat
+Items.driver_seat = {
+	box(V3(2, 1.4, 0.2), V3(0, 1.1, 0.9)),
+	box(V3(1, 0.5, 0.25), V3(0, 1.95, 0.9)),
+	box(V3(0.25, 1.3, 0.04), V3(0, 1.1, 0.78), RED),
+}
+
+---------------------------------------------------------------------------------------------------
+-- Joint heads, in the head's own axes
+
+local Heads = {}
+
+-- a drum along X: knuckle bands and a flange where parts bolt on
+local function drum(trim)
+	return {
+		box(V3(1.5, 0.16, 0.76), V3(0, 0.42, 0), STEEL, METAL),
+		xcyl(0.14, 1.08, V3(-0.62, 0, 0), trim, METAL),
+		xcyl(0.14, 1.08, V3(0.62, 0, 0), trim, METAL),
+		xcyl(0.5, 1.06, V3(0, 0, 0), DARK, METAL),
+	}
+end
+Heads.hinge = drum(BLACK)
+Heads.pivot = drum(BRASS)
+
+-- a disc (up is +X): toothed rim and stripes, so you can see it turn
+local function disc(teeth, stripe)
+	local out = {
+		xcyl(0.06, 1.7, V3(0.49, 0, 0), DARK, METAL),
+		box(V3(0.06, 0.24, 1.5), V3(0.51, 0, 0), STEEL, METAL),
+		box(V3(0.06, 0.6, 0.24), V3(0.515, 0.45, 0), stripe),
+	}
+	for i = 0, teeth - 1 do
+		local angle = i * 2 * math.pi / teeth
+		local spec = box(V3(0.4, 0.16, 0.24), V3(-0.2, math.cos(angle), math.sin(angle)), STEEL, METAL)
+		spec.Rotation = V3(math.deg(angle), 0, 0)
+		table.insert(out, spec)
+	end
+	return out
+end
+Heads.turntable = disc(16, YELLOW)
+Heads.motor = disc(8, RED)
+
+Heads.piston = join(bolts(0.76, 0.54, 0.76), {
+	box(V3(2.08, 0.16, 2.08), V3(0, -0.3, 0), DARK, METAL),
+	box(V3(1.1, 0.08, 1.1), V3(0, 0.5, 0), STEEL, METAL),
+})
+-- one red flute among steel ones shows the spin
+Heads.screw_piston = join(bolts(0.76, 0.54, 0.76), {
+	box(V3(0.24, 0.9, 0.08), V3(0, 0, -1.04), RED, METAL),
+	box(V3(0.24, 0.9, 0.08), V3(0, 0, 1.04), STEEL, METAL),
+	box(V3(0.08, 0.9, 0.24), V3(-1.04, 0, 0), STEEL, METAL),
+	box(V3(0.08, 0.9, 0.24), V3(1.04, 0, 0), STEEL, METAL),
+})
+Heads.slider = join(bolts(0.76, 0.54, 0.76), {
+	box(V3(2.08, 0.2, 0.34), V3(0, -0.34, 0.65), DARK, METAL), -- shoes on the rails
+	box(V3(2.08, 0.2, 0.34), V3(0, -0.34, -0.65), DARK, METAL),
+})
+Heads.strut = join(bolts(0.76, 0.54, 0.76), {
+	box(V3(2.08, 0.16, 2.08), V3(0, 0.3, 0), DARK, METAL),
+})
+
+-- Swing door (4 x 6 x 0.5, hinged on its -X edge)
+Heads.door = {
+	box(V3(2.8, 1.9, 0.08), V3(0, 1.5, 0.27), GLASS, Enum.Material.Glass),
+	box(V3(2.8, 1.9, 0.08), V3(0, 1.5, -0.27), GLASS, Enum.Material.Glass),
+	box(V3(3, 2.4, 0.58), V3(0, -1.4, 0), RGB(125, 90, 60)),
+	box(V3(0.2, 0.7, 0.9), V3(1.5, -0.1, 0), STEEL, METAL), -- handle
+	ycyl(0.8, 0.34, V3(-2, 2, 0), DARK, METAL), -- knuckles
+	ycyl(0.8, 0.34, V3(-2, -2, 0), DARK, METAL),
+}
+Heads.sliding_door = {
+	box(V3(2.8, 1.9, 0.6), V3(0, 1.4, 0), GLASS, Enum.Material.Glass),
+	box(V3(3.6, 0.15, 0.6), V3(0, -0.5, 0), DARK, METAL),
+	box(V3(3.6, 0.15, 0.6), V3(0, -1.7, 0), DARK, METAL),
+	box(V3(0.18, 0.9, 0.8), V3(1.65, 0.1, 0), STEEL, METAL), -- handle
+	box(V3(4.04, 0.2, 0.62), V3(0, 2.9, 0), DARK, METAL), -- top runner
+}
+
+return { Items = Items, Heads = Heads, HideBox = HideBox }

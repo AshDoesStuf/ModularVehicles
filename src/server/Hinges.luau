@@ -39,6 +39,7 @@ local Shared = ReplicatedStorage:WaitForChild("Vehicles")
 local Catalog = require(Shared.Catalog)
 local Config = require(Shared.Config)
 local LoadShare = require(Shared.LoadShare)
+local ModuleFactory = require(Shared.ModuleFactory)
 
 local Doors = require(script.Parent.Doors)
 
@@ -217,6 +218,7 @@ function Hinges.create(vehicle: Model, base: BasePart, uid: number): BasePart
 	head:SetAttribute("Uid", uid)
 	head:SetAttribute("Group", uid)
 	head:SetAttribute("Rest", spec.Offset)
+	ModuleFactory.decorateHead(head, base:GetAttribute("ItemId"))
 
 	local link = Instance.new("ObjectValue")
 	link.Name = "Base"
